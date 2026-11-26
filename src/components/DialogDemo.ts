@@ -1,21 +1,31 @@
+import { UiSchema } from "@effect/ui"
 import * as Dialog from "@radix-ui/react-dialog"
-import type { View } from "@effect/ui"
-import type { Elements } from "../package"
+import { Schema } from "effect"
+import { component } from "../package"
 
-export function DialogDemo<Msg>(
-  h: View.WithTags<Msg, unknown, Elements>,
-  { open, count, onOpenChange, onIncrement }: {
-    open: boolean
-    count: number
-    onOpenChange: (open: boolean) => Msg
-    onIncrement: Msg
-  }
-) {
-  return h.section.attr("aria-label", "Dialog demo").children(
+const Message = UiSchema.TaggedEnum({
+  OpenChanged: { open: Schema.Boolean },
+  Increment: {}
+})
+const Events = UiSchema.TaggedEnum({ IncrementRequested: {} })
+
+export const DialogDemo = component({
+  name: "DialogDemo",
+  props: Schema.Struct({ count: Schema.Number }),
+  model: Schema.Struct({ open: Schema.Boolean }),
+  message: Message,
+  events: Events
+}).make({
+  init: () => ({ open: false }),
+  update: {
+    OpenChanged: ($, { open }) => $.evolve({ open: () => open }),
+    Increment: ($) => $.emit(Events.IncrementRequested())
+  },
+  view: (h, { open }) => h.section.attr("aria-label", "Dialog demo").children(
     h.h2.children("Radix UI dialog"),
     h.p.children("Context, a portal, and asChild composition through the generic bridge."),
     h.react(Dialog.Root, { open })
-      .on("onOpenChange", ([open]) => onOpenChange(open))
+      .on("onOpenChange", ([open]) => Message.OpenChanged({ open }))
       .children(
         h.react(Dialog.Trigger, { asChild: true }).children(
           h.button.children("Open dialog")
@@ -27,8 +37,8 @@ export function DialogDemo<Msg>(
             h.react(Dialog.Description).children(
               "This dialog is portaled into the document body. Effect UI controls its open state."
             ),
-            h.p.children(`Effect UI count: ${count}`),
-            h.button.on("click", onIncrement).children("Increment inside dialog"),
+            h.p.children(`Effect UI count: ${h.props.count}`),
+            h.button.on("click", Message.Increment()).children("Increment inside dialog"),
             h.react(Dialog.Close, { asChild: true }).children(
               h.button.children("Close dialog")
             )
@@ -36,4 +46,4 @@ export function DialogDemo<Msg>(
         )
       )
   )
-}
+})

@@ -1,15 +1,20 @@
+import { UiSchema } from "@effect/ui"
 import { Accordion, Badge, Button, Card, Group, Progress, Slider, Stack, Text } from "@mantine/core"
-import type { View } from "@effect/ui"
-import type { Elements } from "../package"
+import { Schema } from "effect"
+import { component } from "../package"
 
-export function MantineDemo<Msg>(
-  h: View.WithTags<Msg, unknown, Elements>,
-  { value, onChange }: {
-    value: number
-    onChange: (value: number) => Msg
-  }
-) {
-  return h.section.attr("aria-label", "Mantine demo").children(
+const Message = UiSchema.TaggedEnum({ LevelChanged: { value: Schema.Number } })
+
+export const MantineDemo = component({
+  name: "MantineDemo",
+  model: Schema.Struct({ value: Schema.Number }),
+  message: Message
+}).make({
+  init: () => ({ value: 40 }),
+  update: {
+    LevelChanged: ($, { value }) => $.evolve({ value: () => value })
+  },
+  view: (h, { value }) => h.section.attr("aria-label", "Mantine demo").children(
     h.h2.children("Mantine"),
     h.p.children("Styled React components using the same generic bridge."),
     h.react(Card<"div">, { withBorder: true, shadow: "sm", radius: "md", padding: "lg" }).children(
@@ -29,10 +34,10 @@ export function MantineDemo<Msg>(
           labelAlwaysOn: true,
           marks: [{ value: 0, label: "0%" }, { value: 50, label: "50%" }, { value: 100, label: "100%" }],
           mb: "md"
-        }).on("onChange", ([value]) => onChange(value)),
+        }).on("onChange", ([value]) => Message.LevelChanged({ value })),
         h.react(Progress, { value, color: "indigo", size: "lg", radius: "xl", "aria-label": "Project progress" }),
         h.react(Button<"button">, { variant: "light", color: "indigo" })
-          .on("onClick", onChange(40)).children("Reset progress"),
+          .on("onClick", Message.LevelChanged({ value: 40 })).children("Reset progress"),
         h.react(Accordion, { variant: "separated", defaultValue: "about" }).children(
           h.react(Accordion.Item, { value: "about" }).children(
             h.react(Accordion.Control).children("How is this rendered?"),
@@ -50,4 +55,4 @@ export function MantineDemo<Msg>(
       )
     )
   )
-}
+})

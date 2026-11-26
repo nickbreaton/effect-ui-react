@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { Renderer } from "@effect/ui"
-import { Effect, Exit, Scope } from "effect"
+import { Effect, Exit, Schema, Scope } from "effect"
 import { act } from "react"
 import { expect, test } from "vitest"
 import { App } from "./app"
-import { createReactHost } from "./package"
+import { component, createReactHost } from "./package"
+import { MantineProvider } from "@mantine/core"
+import { MantineDemo } from "./components/MantineDemo"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -32,7 +34,7 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
       incrementButton.click()
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    expect(app.model()).toMatchObject({ count: 1, selectedDate: null })
+    expect(app.model()).toEqual({ count: 1 })
     expect(element.querySelector(".app > p")?.textContent).toBe("Effect UI count: 1")
 
     const calendar = element.querySelector('[aria-label="Calendar demo"]')!
@@ -42,10 +44,9 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
       day.click()
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    expect(app.model()?.selectedDate).toBeInstanceOf(Date)
-    expect(calendar.querySelector('p[role="status"]')?.textContent).toBe(
-      `Selected date: ${app.model()!.selectedDate!.toLocaleDateString()}`
-    )
+    const selectedDateText = calendar.querySelector('p[role="status"]')?.textContent
+    expect(selectedDateText).toMatch(/^Selected date: /)
+    expect(app.model()).toEqual({ count: 1 })
     expect(calendar.querySelector('[aria-selected="true"]')).not.toBeNull()
 
     // DayPicker's internal navigation state survives an Effect UI update.
@@ -57,12 +58,12 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(calendar.querySelector(".rdp-month_caption")?.textContent).toBe(month)
+    expect(calendar.querySelector('p[role="status"]')?.textContent).toBe(selectedDateText)
 
     await act(async () => {
       Array.from(calendar.querySelectorAll("button")).find((b) => b.textContent === "Clear date")!.click()
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    expect(app.model()?.selectedDate).toBeNull()
     expect(calendar.querySelector('p[role="status"]')?.textContent).toBe("No date selected.")
     expect(calendar.querySelector('[aria-selected="true"]')).toBeNull()
 
@@ -77,7 +78,7 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
     const trigger = Array.from(element.querySelectorAll("button")).find((b) => b.textContent === "Open dialog")!
     await act(async () => { trigger.focus() })
     await click(trigger)
-    expect(app.model()?.dialogOpen).toBe(true)
+    expect(trigger.getAttribute("aria-expanded")).toBe("true")
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
     expect(dialog).not.toBeNull()
     expect(element.contains(dialog)).toBe(false) // Rendered through a body portal.
@@ -87,9 +88,10 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
     const countBeforeDialogClick = app.model()!.count
     await click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Increment inside dialog")!)
     expect(app.model()!.count).toBe(countBeforeDialogClick + 1)
+    expect(dialog.textContent).toContain(`Effect UI count: ${app.model()!.count}`)
     expect(document.querySelector('[role="dialog"]')).toBe(dialog)
     await click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Close dialog")!)
-    expect(app.model()?.dialogOpen).toBe(false)
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
     expect(document.querySelector('[role="dialog"]')).toBeNull()
 
     expect(document.activeElement).toBe(trigger)
@@ -99,7 +101,7 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    expect(app.model()?.dialogOpen).toBe(false)
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
     expect(document.querySelector('[role="dialog"]')).toBeNull()
 
     const mantine = element.querySelector('[aria-label="Mantine demo"]')!
@@ -109,7 +111,6 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
       slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }))
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    expect(app.model()?.level).toBe(41)
     expect(slider.getAttribute("aria-valuenow")).toBe("41")
     expect(mantine.textContent).toContain("41% complete")
 
@@ -120,7 +121,6 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
     expect(accordion.getAttribute("aria-expanded")).toBe("true")
     expect(slider.getAttribute("aria-valuenow")).toBe("41")
     await click(Array.from(mantine.querySelectorAll("button")).find((b) => b.textContent === "Reset progress")!)
-    expect(app.model()?.level).toBe(40)
     expect(slider.getAttribute("aria-valuenow")).toBe("40")
   } finally {
     await act(async () => {
@@ -145,4 +145,46 @@ test("host supports moving and removing existing nodes", () => {
   host.remove(b)
   expect(container.children).toEqual([a])
   expect(host.parentOf(b)).toBeUndefined()
+})
+
+test("separate MantineDemo instances own independent models", async () => {
+  const Pair = component({
+    name: "Pair",
+    model: Schema.Struct({}),
+    message: Schema.Never
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.react(MantineProvider, { defaultColorScheme: "light" }).children(
+      MantineDemo(h, { key: "first" }),
+      MantineDemo(h, { key: "second" })
+    )
+  })
+  const renderer = createReactHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  let unmount = () => {}
+  try {
+    const app = await Effect.runPromise(
+      Renderer.mount(Pair, {}, renderer.container).pipe(
+        Effect.provideService(Renderer.Renderer, { host: renderer.host }),
+        Scope.provide(scope)
+      )
+    )
+    await act(async () => { unmount = renderer.renderInto(element) })
+    const sliders = element.querySelectorAll<HTMLElement>('[role="slider"]')
+    expect(sliders).toHaveLength(2)
+    await act(async () => {
+      sliders[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(sliders[0].getAttribute("aria-valuenow")).toBe("41")
+    expect(sliders[1].getAttribute("aria-valuenow")).toBe("40")
+    expect(app.model()).toEqual({})
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      unmount()
+    })
+  }
 })

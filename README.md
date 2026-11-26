@@ -20,9 +20,11 @@ checks actual React DOM updates, hook state preservation, and host node moves.
 - `src/package/render-view.ts`: internal pure-view conversion used by the builders.
 - `src/package/convertible-builder.ts`: local builder extensions for `.toReactElement()`.
 - `src/package/component.ts`: component constructor reusing the HTML vocabulary.
-- `src/app.ts`: shared model, messages, provider, and composition of the demos.
-- `src/components/`: calendar, Radix dialog, and Mantine demo views. These receive
-  current values and message constructors from the app, keeping state in one root.
+- `src/app.ts`: shared counter, provider, and composition of the demos.
+- `src/components/`: full Effect UI components, each with its own model, message
+  schema, init, update, and view. The calendar owns its selection, Mantine owns
+  its progress, and the dialog owns its open state. The dialog receives the
+  shared count through props and emits `IncrementRequested` to the app.
 - `src/main.ts`: Effect UI mount, single React root, and teardown on Vite reload.
 
 ```ts
@@ -74,6 +76,9 @@ child components, slot outlets, `.on` handlers, headless parts, refs, and `onMou
 are rejected explicitly because there is no owning runtime for this content.
 React callback props remain ordinary functions and retain their return values.
 The accordion keeps its own React state across model updates.
+The demos are mounted as ordinary Effect UI children: `CalendarDemo(h, {})` and
+`MantineDemo(h, {})`. Each instance has independent state and a runtime-managed
+lifecycle. `DialogDemo` demonstrates props and `onEmit` for parent communication.
 Mantine's polymorphic components are specialized at the call site (for example,
 `h.react(Button<"button">, props)`) to retain their default element's prop types.
 This is a TypeScript instantiation expression, with no runtime wrapper or custom

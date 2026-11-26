@@ -1,6 +1,7 @@
 // Compile-time checks run by `pnpm build`; this file is not imported by the app.
 import { DayPicker, type DateRange } from "@daypicker/react"
-import type { View } from "@effect/ui"
+import { View } from "@effect/ui"
+import type { ReactNode } from "react"
 import { expectTypeOf } from "vitest"
 import type { Elements } from "./component"
 
@@ -15,6 +16,12 @@ function Choice(_props:
 function Required(_props: { title: string; onSave?: () => void }) { return null }
 
 export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
+  expectTypeOf(h.strong.children("Label").class("label").toReactElement()).toEqualTypeOf<ReactNode>()
+  expectTypeOf(h.react(Required, { title: "Label" }).children("Child").toReactElement()).toEqualTypeOf<ReactNode>()
+  // @ts-expect-error Conversion cannot satisfy Effect service requirements.
+  h.div.children(new View.ContainerBuilder<Message, "ExampleService">("div")).toReactElement()
+  // @ts-expect-error Void elements retain their original builder API.
+  h.input.children("Not allowed")
   h.react(DayPicker, { mode: "single" }).on("onSelect", ([date, trigger, modifiers, event]) => {
     expectTypeOf(date).toEqualTypeOf<Date | undefined>()
     expectTypeOf(trigger).toEqualTypeOf<Date>()

@@ -1,6 +1,8 @@
 import { Renderer } from "@effect/ui"
 import { Effect, Exit, Scope } from "effect"
 import { createRoot } from "react-dom/client"
+import { MantineProvider } from "@mantine/core"
+import "@mantine/core/styles.css"
 import { App } from "./app"
 import { createReactHost } from "./package"
 import "./style.css"
@@ -15,7 +17,7 @@ await Effect.runPromise(
 )
 
 const root = createRoot(document.getElementById("root")!)
-root.render(<renderer.Root />)
+root.render(<MantineProvider defaultColorScheme="light"><renderer.Root /></MantineProvider>)
 
 if (import.meta.hot) {
   import.meta.hot.dispose(async () => {

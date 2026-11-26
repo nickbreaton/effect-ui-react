@@ -1,5 +1,6 @@
 import { Renderer } from "@effect/ui"
-import { createElement, Fragment, useSyncExternalStore, type ElementType, type ReactNode } from "react"
+import { toReactElement } from "./to-react-element"
+import { createElement, Fragment, useSyncExternalStore, type ReactNode } from "react"
 
 // These are plain objects. Only React creates real DOM nodes.
 export interface HostNode {
@@ -31,46 +32,7 @@ export function createReactHost() {
 
   function toReact(node: HostNode): ReactNode {
     if (node.tag === "$text") return node.text
-    const { $component, $props, ...properties } = node.props
-    const props: Record<string, unknown> = {
-      ...node.attrs, ...properties,
-      ...($props as Record<string, unknown> | undefined),
-      key: node.id
-    }
-    if ("class" in props) {
-      props.className = props.class
-      delete props.class
-    }
-    if ("for" in props) {
-      props.htmlFor = props.for
-      delete props.for
-    }
-    // Component event names are callback prop names; dispatch all their arguments.
-    // Callbacks needing return values should be passed directly through props.
-    const binding = node.events
-    for (const name of Object.keys(binding?.handlers ?? {})) {
-      if (node.tag === "$react") {
-        props[name] = (...args: unknown[]) => {
-          binding!.dispatch(name, binding!.handlers[name], args)
-        }
-        continue
-      }
-      if (name !== "click") throw new Error(`Unsupported HTML event: ${name}`)
-      props.onClick = (event: React.MouseEvent) => {
-        // Effect UI dispatches to the innermost handler, not every ancestor.
-        event.stopPropagation()
-        const options = binding!.options[name]
-        if (options?.preventDefault === "always") event.preventDefault()
-        binding!.dispatch(name, binding!.handlers[name], {}, (options) => {
-          if (options.preventDefault) event.preventDefault()
-        })
-      }
-    }
-    const type = node.tag === "$react" ? $component as ElementType : node.tag
-    // Omit the children argument when absent, preserving children passed in props.
-    return node.children.length === 0
-      ? createElement(type, props)
-      : createElement(type, props, ...node.children.map(toReact))
+    return toReactElement(node, node.children.map(toReact), node.id, node.events)
   }
 
   const host: Renderer.Host<HostNode> = {

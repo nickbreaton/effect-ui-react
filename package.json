@@ -14,6 +14,8 @@
   "dependencies": {
     "@daypicker/react": "^10.0.2",
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@22128c6",
+    "@mantine/core": "^9.8.2",
+    "@mantine/hooks": "^9.8.2",
     "@radix-ui/react-dialog": "^1.3.1",
     "effect": "4.1.7",
     "react": "^19.3.1",

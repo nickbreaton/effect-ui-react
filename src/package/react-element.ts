@@ -1,5 +1,6 @@
 import { View } from "@effect/ui"
 import type { ComponentProps, ElementType } from "react"
+import { withToReact, type ConvertibleContainer } from "./convertible-builder"
 
 type Arguments<F> = NonNullable<F> extends (...args: infer A) => unknown ? A : never
 
@@ -27,23 +28,23 @@ export interface ReactElement<Msg> {
   <C extends ElementType, const P extends ComponentProps<C>>(
     component: C,
     props: CheckedProps<C, P>
-  ): View.ContainerBuilder<Msg, never, CallbackArguments<MatchingProps<ComponentProps<C>, P>>>
+  ): ConvertibleContainer<Msg, never, CallbackArguments<MatchingProps<ComponentProps<C>, P>>>
   <C extends ElementType>(
     component: C,
     ...args: {} extends ComponentProps<C> ? [] : [props: never]
-  ): View.ContainerBuilder<Msg, never, CallbackArguments<MatchingProps<ComponentProps<C>, {}>>>
+  ): ConvertibleContainer<Msg, never, CallbackArguments<MatchingProps<ComponentProps<C>, {}>>>
 }
 
 export function reactElement<C extends ElementType, const P extends ComponentProps<C>>(
   component: C,
   props: CheckedProps<C, P>
-): View.ContainerBuilder<never, never, CallbackArguments<MatchingProps<ComponentProps<C>, P>>>
+): ConvertibleContainer<never, never, CallbackArguments<MatchingProps<ComponentProps<C>, P>>>
 export function reactElement<C extends ElementType>(
   component: C,
   ...args: {} extends ComponentProps<C> ? [] : [props: never]
-): View.ContainerBuilder<never, never, CallbackArguments<MatchingProps<ComponentProps<C>, {}>>>
+): ConvertibleContainer<never, never, CallbackArguments<MatchingProps<ComponentProps<C>, {}>>>
 export function reactElement(component: ElementType, props?: object): unknown {
-  return new View.ContainerBuilder<never>("$react")
+  return withToReact(new View.ContainerBuilder<never>("$react"))
     .prop("$component", component)
     .prop("$props", props ?? {})
 }

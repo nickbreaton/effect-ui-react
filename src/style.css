@@ -2,7 +2,7 @@
 .app { max-width: 680px; margin: 64px auto; padding: 24px; }
 section { margin-top: 32px; padding-top: 16px; border-top: 1px solid #ddd; }
 button { cursor: pointer; }
-button:not(.rdp-root button) { padding: 8px 12px; }
+.app > button, .app > section > button, .dialog-content button { padding: 8px 12px; }
 .rdp-root { --rdp-accent-color: #4338ca; margin: 20px 0; }
 .dialog-overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); }
 .dialog-content { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100vw - 64px)); padding: 24px; border-radius: 12px; background: white; box-shadow: 0 16px 48px rgb(0 0 0 / 20%); }

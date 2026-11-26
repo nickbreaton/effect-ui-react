@@ -1,6 +1,7 @@
 import { UiSchema } from "@effect/ui"
 import { DayPicker } from "@daypicker/react"
 import * as Dialog from "@radix-ui/react-dialog"
+import { Accordion, Badge, Button, Card, Group, Progress, Slider, Stack, Text } from "@mantine/core"
 import "@daypicker/react/style.css"
 import { Schema } from "effect"
 import { useState, type ReactNode } from "react"
@@ -9,7 +10,8 @@ import { component } from "./package"
 const Message = UiSchema.TaggedEnum({
   Increment: {},
   DateSelected: { date: Schema.NullOr(Schema.Date) },
-  DialogChanged: { open: Schema.Boolean }
+  DialogChanged: { open: Schema.Boolean },
+  LevelChanged: { value: Schema.Number }
 })
 
 // An ordinary React component: hooks and function-valued props work normally.
@@ -35,15 +37,17 @@ export const App = component({
   model: Schema.Struct({
     count: Schema.Number,
     selectedDate: Schema.NullOr(Schema.Date),
-    dialogOpen: Schema.Boolean
+    dialogOpen: Schema.Boolean,
+    level: Schema.Number
   }),
   message: Message
 }).make({
-  init: () => ({ count: 0, selectedDate: null, dialogOpen: false }),
+  init: () => ({ count: 0, selectedDate: null, dialogOpen: false, level: 40 }),
   update: {
     Increment: ($) => $.evolve({ count: (n) => n + 1 }),
     DateSelected: ($, { date }) => $.evolve({ selectedDate: () => date }),
-    DialogChanged: ($, { open }) => $.evolve({ dialogOpen: () => open })
+    DialogChanged: ($, { open }) => $.evolve({ dialogOpen: () => open }),
+    LevelChanged: ($, { value }) => $.evolve({ level: () => value })
   },
   view: (h, model) => h.main.class("app").children(
     h.h1.children("Effect UI → React → DOM"),
@@ -90,6 +94,47 @@ export const App = component({
             )
           )
         )
+    ),
+    h.section.attr("aria-label", "Mantine demo").children(
+      h.h2.children("Mantine"),
+      h.p.children("Styled React components using the same generic bridge."),
+      h.react(Card<"div">, { withBorder: true, shadow: "sm", radius: "md", padding: "lg" }).children(
+        h.react(Stack, { gap: "lg" }).children(
+          h.react(Group, { justify: "space-between" }).children(
+            h.react(Text<"p">, { fw: 600 }).children("Project progress"),
+            h.react(Badge<"div">, { variant: "light", color: "indigo" }).children(`${model.level}%`)
+          ),
+          h.react(Text<"p">, { size: "sm", c: "dimmed" }).children(
+            "Move the slider. Effect UI owns the value; Mantine handles the UI."
+          ),
+          h.react(Slider, {
+            value: model.level,
+            color: "indigo",
+            thumbLabel: "Project progress",
+            label: (value: number) => h.strong.children(`${value}% complete`).toReactElement(),
+            labelAlwaysOn: true,
+            marks: [{ value: 0, label: "0%" }, { value: 50, label: "50%" }, { value: 100, label: "100%" }],
+            mb: "md"
+          }).on("onChange", ([value]) => Message.LevelChanged({ value })),
+          h.react(Progress, { value: model.level, color: "indigo", size: "lg", radius: "xl", "aria-label": "Project progress" }),
+          h.react(Button<"button">, { variant: "light", color: "indigo" })
+            .on("onClick", Message.LevelChanged({ value: 40 })).children("Reset progress"),
+          h.react(Accordion, { variant: "separated", defaultValue: "about" }).children(
+            h.react(Accordion.Item, { value: "about" }).children(
+              h.react(Accordion.Control).children("How is this rendered?"),
+              h.react(Accordion.Panel).children(
+                "These are ordinary Mantine components, rendered directly through h.react. No component-specific adapter is involved."
+              )
+            ),
+            h.react(Accordion.Item, { value: "state" }).children(
+              h.react(Accordion.Control).children("Who owns the state?"),
+              h.react(Accordion.Panel).children(
+                "Effect UI owns the slider value. Mantine owns which accordion panels are expanded."
+              )
+            )
+          )
+        )
+      )
     )
   )
 })

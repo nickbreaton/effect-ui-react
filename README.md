@@ -17,6 +17,8 @@ checks actual React DOM updates, hook state preservation, and host node moves.
 - `src/package/index.ts`: public entry point for the reusable library code.
 - `src/package/react-host.tsx`: host operations and snapshot publication.
 - `src/package/react-element.ts`: generic `h.react(Component, props)` builder.
+- `src/package/render-view.ts`: internal pure-view conversion used by the builders.
+- `src/package/convertible-builder.ts`: local builder extensions for `.toReactElement()`.
 - `src/package/component.ts`: component constructor reusing the HTML vocabulary.
 - `src/app.tsx`: standard HTML builders and an ordinary React component with hooks.
 - `src/main.tsx`: Effect UI mount, single React root, and teardown on Vite reload.
@@ -48,6 +50,32 @@ example uses `h.react(Dialog.Root)` and its compound components directly, with
 Effect UI controlling `open` through `onOpenChange`. Its portal, context, focus
 management, and `asChild` trigger/close buttons run inside React.
 
+The [Mantine](https://mantine.dev/core/slider/) example adds a styled card,
+slider, progress bar, button, badges, and accordion. `MantineProvider` wraps the
+React root and its bundled CSS is imported in `src/main.tsx`. The slider value
+lives in the Effect UI model; its `label` render callback is passed as a normal
+prop and uses `.toReactElement()` to return an Effect UI view as React content:
+
+```ts
+label: (value: number) => h.strong.children(`${value}% complete`).toReactElement()
+```
+
+`.toReactElement()` is available on this package's HTML/SVG and `h.react` builders,
+including chained and shorthand forms. Its conversion helper is internal to the
+library. Upstream Effect UI builders and prototypes are not modified.
+
+Converted content can include text, holes, arrays, element builders, and ordinary React
+components declared with `h.react`. Conversion uses the same element rendering as the
+host, without mounting another Effect UI root. Keys are preserved. Effect UI
+child components, slot outlets, `.on` handlers, headless parts, refs, and `onMount`
+are rejected explicitly because there is no owning runtime for this content.
+React callback props remain ordinary functions and retain their return values.
+The accordion keeps its own React state across model updates.
+Mantine's polymorphic components are specialized at the call site (for example,
+`h.react(Button<"button">, props)`) to retain their default element's prop types.
+This is a TypeScript instantiation expression, with no runtime wrapper or custom
+renderer mapping. The library code has no Mantine dependency.
+
 ## Deliberately limited
 
 This proves the rendering path, not full HTML-host compatibility. It reuses the
@@ -56,7 +84,7 @@ browser host's imperative services. It handles text, attributes (`class` and
 `for` translated), properties, children, and basic HTML clicks. Click handlers
 receive an empty payload; richer HTML event payloads, full HTML/SVG property
 normalization, controlled inputs, DOM refs/commands, Effect UI mount callbacks,
-render callbacks returning Effect UI builders, SSR, and hydration are not implemented.
+stateful Effect UI components inside render callbacks, SSR, and hydration are not implemented.
 The root is client-only and reconverts the full tree at each commit.
 
 Effect UI is not published on npm yet. Its snapshot dependency is pinned to

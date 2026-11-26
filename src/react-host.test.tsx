@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { Renderer } from "@effect/ui"
+import { MantineProvider } from "@mantine/core"
 import { Effect, Exit, Scope } from "effect"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
@@ -9,7 +10,7 @@ import { createReactHost } from "./package"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-test("calendar and Radix dialog work through the generic React host", async () => {
+test("calendar, Radix dialog, and Mantine work through the generic React host", async () => {
   const renderer = createReactHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
@@ -23,7 +24,7 @@ test("calendar and Radix dialog work through the generic React host", async () =
         Scope.provide(scope)
       )
     )
-    await act(async () => { root.render(<renderer.Root />) })
+    await act(async () => { root.render(<MantineProvider defaultColorScheme="light"><renderer.Root /></MantineProvider>) })
 
     const buttons = element.querySelectorAll("button")
     expect(buttons.length).toBeGreaterThan(3)
@@ -105,6 +106,7 @@ test("calendar and Radix dialog work through the generic React host", async () =
     await click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Close dialog")!)
     expect(app.model()?.dialogOpen).toBe(false)
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+
     expect(document.activeElement).toBe(trigger)
 
     await click(trigger)
@@ -114,6 +116,27 @@ test("calendar and Radix dialog work through the generic React host", async () =
     })
     expect(app.model()?.dialogOpen).toBe(false)
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+
+    const mantine = element.querySelector('[aria-label="Mantine demo"]')!
+    const slider = mantine.querySelector<HTMLElement>('[role="slider"]')!
+    expect(slider.getAttribute("aria-valuenow")).toBe("40")
+    await act(async () => {
+      slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(app.model()?.level).toBe(41)
+    expect(slider.getAttribute("aria-valuenow")).toBe("41")
+    expect(mantine.textContent).toContain("41% complete")
+
+    const accordion = Array.from(mantine.querySelectorAll("button")).find((b) => b.textContent?.includes("Who owns the state?"))!
+    await click(accordion)
+    expect(accordion.getAttribute("aria-expanded")).toBe("true")
+    await click(buttons[0])
+    expect(accordion.getAttribute("aria-expanded")).toBe("true")
+    expect(slider.getAttribute("aria-valuenow")).toBe("41")
+    await click(Array.from(mantine.querySelectorAll("button")).find((b) => b.textContent === "Reset progress")!)
+    expect(app.model()?.level).toBe(40)
+    expect(slider.getAttribute("aria-valuenow")).toBe("40")
   } finally {
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))

@@ -15,21 +15,24 @@ checks actual React DOM updates, hook state preservation, and host node moves.
 ## Read the code
 
 - `src/package/index.ts`: public entry point for the reusable library code.
-- `src/package/react-host.tsx`: host operations and snapshot publication.
+- `src/package/react-host.ts`: host operations and snapshot publication.
 - `src/package/react-element.ts`: generic `h.react(Component, props)` builder.
 - `src/package/render-view.ts`: internal pure-view conversion used by the builders.
 - `src/package/convertible-builder.ts`: local builder extensions for `.toReactElement()`.
 - `src/package/component.ts`: component constructor reusing the HTML vocabulary.
-- `src/app.tsx`: standard HTML builders and an ordinary React component with hooks.
-- `src/main.tsx`: Effect UI mount, single React root, and teardown on Vite reload.
+- `src/app.ts`: shared model, messages, provider, and composition of the demos.
+- `src/components/`: calendar, Radix dialog, and Mantine demo views. These receive
+  current values and message constructors from the app, keeping state in one root.
+- `src/main.ts`: Effect UI mount, single React root, and teardown on Vite reload.
 
-```tsx
+```ts
 h.react(AnyReactComponent, { /* inferred component props */ })
   .children(h.p.children("An Effect UI child"))
 ```
 
-Pass React callbacks, component references, or JSX render callbacks directly in
-the props object. Use `.on("callbackProp", message)` to dispatch an Effect UI
+Pass React callbacks and component references directly in the props object.
+For render callbacks, return a builder's `.toReactElement()` result.
+Use `.on("callbackProp", message)` to dispatch an Effect UI
 message from a React callback; callback handlers receive the arguments as an array.
 Callbacks needing return values should be passed directly in props.
 Callback names and their argument tuples are inferred from the component's props.
@@ -52,7 +55,7 @@ management, and `asChild` trigger/close buttons run inside React.
 
 The [Mantine](https://mantine.dev/core/slider/) example adds a styled card,
 slider, progress bar, button, badges, and accordion. `MantineProvider` wraps the
-React root and its bundled CSS is imported in `src/main.tsx`. The slider value
+application through `h.react` and its bundled CSS is imported in `src/main.ts`. The slider value
 lives in the Effect UI model; its `label` render callback is passed as a normal
 prop and uses `.toReactElement()` to return an Effect UI view as React content:
 
@@ -75,6 +78,12 @@ Mantine's polymorphic components are specialized at the call site (for example,
 `h.react(Button<"button">, props)`) to retain their default element's prop types.
 This is a TypeScript instantiation expression, with no runtime wrapper or custom
 renderer mapping. The library code has no Mantine dependency.
+
+All source files use `.ts`, and JSX is disabled in `tsconfig.json`. Application
+code uses Effect UI builders exclusively; React `createElement` belongs inside
+the library and its test fixtures. `renderer.renderInto(element)` mounts the
+React root and returns an unmount function, keeping React element creation out
+of application startup as well.
 
 ## Deliberately limited
 

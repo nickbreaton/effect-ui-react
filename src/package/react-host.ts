@@ -1,6 +1,7 @@
 import { Renderer } from "@effect/ui"
 import { toReactElement } from "./to-react-element"
 import { createElement, Fragment, useSyncExternalStore, type ReactNode } from "react"
+import { createRoot } from "react-dom/client"
 
 // These are plain objects. Only React creates real DOM nodes.
 export interface HostNode {
@@ -85,5 +86,12 @@ export function createReactHost() {
     return useSyncExternalStore(store.subscribe, store.getSnapshot)
   }
 
-  return { host, container, Root }
+  /** Mount the React subscription root and return its cleanup function. */
+  function renderInto(element: Element | DocumentFragment): () => void {
+    const root = createRoot(element)
+    root.render(createElement(Root))
+    return () => root.unmount()
+  }
+
+  return { host, container, Root, renderInto }
 }

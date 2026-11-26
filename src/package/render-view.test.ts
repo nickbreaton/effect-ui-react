@@ -2,7 +2,7 @@
 import { Component, Mount, Renderer, View } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
-import { act, useState } from "react"
+import { act, createElement, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
@@ -27,7 +27,7 @@ test("converts text, holes, arrays, attributes, and nested builders", () => {
 
 test("can return an ordinary React component and preserve its children prop", () => {
   function Label({ value, children }: { value: number; children?: React.ReactNode }) {
-    return <strong>{value}% {children}</strong>
+    return createElement("strong", null, value, "% ", children)
   }
   const content = renderView(reactElement(Label, { value: 40, children: "complete" }))
   expect(renderToStaticMarkup(content)).toBe("<strong>40% complete</strong>")
@@ -48,7 +48,7 @@ test("rejects runtime-dependent content, including nested handlers", () => {
 test("preserves React component state when keyed pure views reorder", async () => {
   function Counter({ name }: { name: string }) {
     const [count, setCount] = useState(0)
-    return <button onClick={() => setCount((n) => n + 1)}>{name}: {count}</button>
+    return createElement("button", { onClick: () => setCount((n) => n + 1) }, name, ": ", count)
   }
   const element = document.createElement("div")
   const root = createRoot(element)
@@ -75,7 +75,7 @@ test("toReactElement works across our builder chains without modifying upstream 
     init: () => undefined,
     update: {},
     view: (h) => {
-      function Label({ children }: { children?: React.ReactNode }) { return <b>{children}</b> }
+      function Label({ children }: { children?: React.ReactNode }) { return createElement("b", null, children) }
       output = [
         h.div.class("card").children(h.strong("Strong")).toReactElement(),
         h.span("Shorthand").attr("data-kind", "test").toReactElement(),

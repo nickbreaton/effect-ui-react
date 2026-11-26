@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
 import { Renderer } from "@effect/ui"
-import { MantineProvider } from "@mantine/core"
 import { Effect, Exit, Scope } from "effect"
 import { act } from "react"
-import { createRoot } from "react-dom/client"
 import { expect, test } from "vitest"
 import { App } from "./app"
 import { createReactHost } from "./package"
@@ -15,7 +13,7 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
-  const root = createRoot(element)
+  let unmount = () => {}
 
   try {
     const app = await Effect.runPromise(
@@ -24,31 +22,18 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
         Scope.provide(scope)
       )
     )
-    await act(async () => { root.render(<MantineProvider defaultColorScheme="light"><renderer.Root /></MantineProvider>) })
+    await act(async () => { unmount = renderer.renderInto(element) })
 
     const buttons = element.querySelectorAll("button")
     expect(buttons.length).toBeGreaterThan(3)
     expect(element.querySelector("main")?.className).toBe("app")
-    expect(element.textContent).toContain("This child uses the Effect UI HTML API.")
-
-    await act(async () => { buttons[2].click() })
-    expect(buttons[2].textContent).toBe("React local count: 1")
-
+    const incrementButton = buttons[0]
     await act(async () => {
-      buttons[0].click()
+      incrementButton.click()
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(app.model()).toMatchObject({ count: 1, selectedDate: null })
-    expect(element.querySelector("section p")?.textContent).toBe("Effect UI count: 1")
-    expect(buttons[2].textContent).toBe("React local count: 1")
-    expect(element.querySelectorAll("button")[2]).toBe(buttons[2])
-
-    await act(async () => {
-      buttons[1].click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    expect(app.model()).toMatchObject({ count: 2, selectedDate: null })
-    expect(element.querySelector("section p")?.textContent).toBe("Effect UI count: 2")
+    expect(element.querySelector(".app > p")?.textContent).toBe("Effect UI count: 1")
 
     const calendar = element.querySelector('[aria-label="Calendar demo"]')!
     const day = calendar.querySelector<HTMLButtonElement>(".rdp-day_button")!
@@ -140,7 +125,7 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
   } finally {
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))
-      root.unmount()
+      unmount()
     })
     element.remove()
   }

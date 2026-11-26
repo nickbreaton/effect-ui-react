@@ -4,9 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog"
 import "@daypicker/react/style.css"
 import { Schema } from "effect"
 import { useState, type ReactNode } from "react"
-import { NavLink, Route, Routes } from "react-router"
 import { component } from "./package"
-import { DetailsPage, NotFoundPage, OverviewPage } from "./route-examples"
 
 const Message = UiSchema.TaggedEnum({
   Increment: {},
@@ -92,18 +90,6 @@ export const App = component({
             )
           )
         )
-    ),
-    h.section.attr("aria-label", "Router demo").children(
-      h.h2.children("React Router"),
-      h.nav.attr("aria-label", "Example routes").children(
-        h.react(NavLink, { to: "/", end: true }).children("Overview"),
-        h.react(NavLink, { to: "/details/calendar" }).children("Calendar details")
-      ),
-      h.react(Routes).children(
-        h.react(Route, { path: "/", Component: OverviewPage }),
-        h.react(Route, { path: "/details/:name", Component: DetailsPage }),
-        h.react(Route, { path: "*", Component: NotFoundPage })
-      )
     )
   )
 })

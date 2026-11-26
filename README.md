@@ -20,7 +20,6 @@ checks actual React DOM updates, hook state preservation, and host node moves.
 - `src/package/component.ts`: component constructor reusing the HTML vocabulary.
 - `src/app.tsx`: standard HTML builders and an ordinary React component with hooks.
 - `src/main.tsx`: Effect UI mount, single React root, and teardown on Vite reload.
-- `src/route-examples.tsx`: ordinary React route components using router hooks.
 
 ```tsx
 h.react(AnyReactComponent, { /* inferred component props */ })
@@ -48,14 +47,6 @@ The [Radix UI dialog](https://www.radix-ui.com/primitives/docs/components/dialog
 example uses `h.react(Dialog.Root)` and its compound components directly, with
 Effect UI controlling `open` through `onOpenChange`. Its portal, context, focus
 management, and `asChild` trigger/close buttons run inside React.
-
-[React Router](https://reactrouter.com/start/declarative/routing) wraps the
-renderer root in `BrowserRouter`. The demo builds `NavLink`, `Routes`, and `Route`
-elements using `h.react`; route components demonstrate `useParams` and
-`useNavigate`. Try `/` and `/details/calendar`, including browser Back/Forward.
-Effect UI state persists while routes change. This is React Router declarative
-routing, not an integration with Effect UI's own Router. Production hosting must
-serve `index.html` for client route URLs. All examples remain outside `src/package`.
 
 ## Deliberately limited
 

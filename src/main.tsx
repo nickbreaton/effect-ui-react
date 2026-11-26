@@ -1,7 +1,6 @@
 import { Renderer } from "@effect/ui"
 import { Effect, Exit, Scope } from "effect"
 import { createRoot } from "react-dom/client"
-import { BrowserRouter } from "react-router"
 import { App } from "./app"
 import { createReactHost } from "./package"
 import "./style.css"
@@ -16,7 +15,7 @@ await Effect.runPromise(
 )
 
 const root = createRoot(document.getElementById("root")!)
-root.render(<BrowserRouter><renderer.Root /></BrowserRouter>)
+root.render(<renderer.Root />)
 
 if (import.meta.hot) {
   import.meta.hot.dispose(async () => {

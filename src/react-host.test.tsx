@@ -3,14 +3,13 @@ import { Renderer } from "@effect/ui"
 import { Effect, Exit, Scope } from "effect"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
-import { MemoryRouter } from "react-router"
 import { expect, test } from "vitest"
 import { App } from "./app"
 import { createReactHost } from "./package"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-test("calendar, Radix dialog, and routing work through the generic React host", async () => {
+test("calendar and Radix dialog work through the generic React host", async () => {
   const renderer = createReactHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
@@ -24,7 +23,7 @@ test("calendar, Radix dialog, and routing work through the generic React host", 
         Scope.provide(scope)
       )
     )
-    await act(async () => { root.render(<MemoryRouter><renderer.Root /></MemoryRouter>) })
+    await act(async () => { root.render(<renderer.Root />) })
 
     const buttons = element.querySelectorAll("button")
     expect(buttons.length).toBeGreaterThan(3)
@@ -89,16 +88,6 @@ test("calendar, Radix dialog, and routing work through the generic React host", 
       // Radix restores focus on a timer after React commits the unmount.
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
     }
-    const router = element.querySelector('[aria-label="Router demo"]')!
-    const detailsLink = router.querySelector<HTMLAnchorElement>('a[href="/details/calendar"]')!
-    await click(detailsLink)
-    expect(router.textContent).toContain("Details for calendar")
-    expect(detailsLink.getAttribute("aria-current")).toBe("page")
-    await click(buttons[0])
-    expect(router.textContent).toContain("Details for calendar")
-    await click(router.querySelector<HTMLButtonElement>("button")!)
-    expect(router.textContent).toContain("This route is rendered by React Router")
-
     const trigger = Array.from(element.querySelectorAll("button")).find((b) => b.textContent === "Open dialog")!
     await act(async () => { trigger.focus() })
     await click(trigger)

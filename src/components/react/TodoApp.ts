@@ -1,5 +1,7 @@
+import { AsyncResult } from "effect/reactivity"
 import { component } from "../../package"
 import { initialTodoModel, TodoMessage, TodoModel } from "../../todo"
+import { AddTodo, ClearCompletedTodos, ToggleTodo, WatchTodos } from "../../todo-store"
 import { TodoCheckbox } from "./TodoCheckbox"
 import { TodoField } from "./TodoField"
 import { TuiButton } from "./TuiButton"
@@ -7,7 +9,10 @@ import { TuiButton } from "./TuiButton"
 export const ReactTodoApp = component({
   name: "ReactTodoApp",
   model: TodoModel,
-  message: TodoMessage
+  message: TodoMessage,
+  queries: {
+    items: { query: WatchTodos, args: () => ({}) }
+  }
 }).make({
   init: initialTodoModel,
   update: {
@@ -15,26 +20,17 @@ export const ReactTodoApp = component({
     Added: ($) => {
       const text = $.model.draft.trim()
       if (text.length === 0) return $.evolve({ error: () => "Enter a todo" })
-      const id = $.model.nextId
       return $.evolve({
         draft: () => "",
-        error: () => undefined,
-        nextId: (n) => n + 1,
-        items: (items) => [...items, { id, text, completed: false }]
-      })
+        error: () => undefined
+      }).run(AddTodo.make({ text }))
     },
-    Toggled: ($, { id, checked }) =>
-      $.evolve({
-        items: (items) =>
-          items.map((item) => (item.id === id ? { ...item, completed: checked } : item))
-      }),
-    ClearedCompleted: ($) =>
-      $.evolve({
-        items: (items) => items.filter((item) => !item.completed)
-      })
+    Toggled: ($, { id, checked }) => $.run(ToggleTodo.make({ id, checked })),
+    ClearedCompleted: ($) => $.run(ClearCompletedTodos.make({}))
   },
   view: (h, model) => {
-    const hasCompleted = model.items.some((item) => item.completed)
+    const items = AsyncResult.getOrElse(h.queries.items, () => [])
+    const hasCompleted = items.some((item) => item.completed)
     return h.div.class("space-y-4").children(
       h.form.on("submit", TodoMessage.Added(), { preventDefault: "always" }).children(
         TodoField(h, {
@@ -50,7 +46,7 @@ export const ReactTodoApp = component({
         })
       ),
       h.ul.class("m-0 list-none space-y-1 p-0").children(
-        model.items.map((item) =>
+        items.map((item) =>
           h.li.key(String(item.id)).children(
             TodoCheckbox(h, {
               key: String(item.id),
@@ -65,7 +61,7 @@ export const ReactTodoApp = component({
           )
         )
       ),
-      h.div.children(
+      h.div.class("pt-4").children(
         TuiButton(h, {
           props: {
             label: "[Clear Completed]",

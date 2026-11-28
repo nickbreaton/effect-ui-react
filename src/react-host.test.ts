@@ -1,16 +1,20 @@
 // @vitest-environment happy-dom
 import { Renderer } from "@effect/ui"
 import { BrowserHost } from "@effect/ui/html"
-import { Effect, Exit, Scope } from "effect"
+import { Effect, Exit, Layer, Scope } from "effect"
+import { KeyValueStore } from "effect/persistence"
 import { act } from "react"
 import { expect, test } from "vitest"
 import { DomTodoApp } from "./components/effect-ui/TodoApp"
-import { createReactHost } from "./package"
 import { ReactTodoApp } from "./components/react/TodoApp"
+import { createReactHost } from "./package"
+import { TodoHandlersLayer } from "./todo-store"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+const testTodoLayer = () => TodoHandlersLayer.pipe(Layer.provide(KeyValueStore.layerMemory))
 
 async function setInputValue(input: HTMLInputElement, value: string, isReact: boolean) {
   const run = async () => {
@@ -108,24 +112,27 @@ test("React renderer panel (Base UI) supports full todo workflow", async () => {
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
-  let unmount = () => {}
+
+  const layer = Layer.effectDiscard(
+    Effect.gen(function*() {
+      yield* Renderer.mount(ReactTodoApp, {}, renderer.container).pipe(
+        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+      )
+      const unmount = renderer.renderInto(element)
+      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    })
+  ).pipe(Layer.provide(testTodoLayer()))
 
   try {
-    await Effect.runPromise(
-      Renderer.mount(ReactTodoApp, {}, renderer.container).pipe(
-        Effect.provideService(Renderer.Renderer, { host: renderer.host }),
-        Scope.provide(scope)
-      )
-    )
     await act(async () => {
-      unmount = renderer.renderInto(element)
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
     })
 
     await verifyTodoPanel(element, true)
   } finally {
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))
-      unmount()
     })
     element.remove()
   }
@@ -137,16 +144,77 @@ test("DOM renderer panel (@effect/ui-kit) supports identical todo workflow", asy
   const element = document.createElement("div")
   document.body.append(element)
 
+  const layer = BrowserHost.mount(DomTodoApp, {}, element, { head: false }).pipe(
+    Layer.provide(testTodoLayer())
+  )
+
   try {
-    await Effect.runPromise(
-      BrowserHost.mountEffect(DomTodoApp, {}, element, { head: false }).pipe(
-        Scope.provide(scope)
-      )
-    )
+    await Effect.runPromise(Layer.buildWithScope(layer, scope))
+    await flush()
     await verifyTodoPanel(element, false)
   } finally {
     await Effect.runPromise(Scope.close(scope, Exit.void))
     element.remove()
+  }
+})
+
+test("React and Effect UI panels stay live-synced through one shared TodoStore layer", async () => {
+  const scope = Effect.runSync(Scope.make())
+  const reactEl = document.createElement("div")
+  const domEl = document.createElement("div")
+  document.body.append(reactEl, domEl)
+
+  const reactPanel = Layer.effectDiscard(
+    Effect.gen(function*() {
+      const renderer = createReactHost()
+      yield* Renderer.mount(ReactTodoApp, {}, renderer.container).pipe(
+        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+      )
+      const unmount = renderer.renderInto(reactEl)
+      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    })
+  )
+
+  const domPanel = BrowserHost.mount(DomTodoApp, {}, domEl, { head: false })
+  const main = Layer.mergeAll(reactPanel, domPanel).pipe(Layer.provide(testTodoLayer()))
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(main, scope))
+      await flush()
+    })
+
+    expect(rowTexts(reactEl)).toEqual(["- [ ] Existing todo", "- [x] Another todo"])
+    expect(rowTexts(domEl)).toEqual(["- [ ] Existing todo", "- [x] Another todo"])
+
+    // Add a todo in the React panel -> DOM panel updates too.
+    const reactInput = reactEl.querySelector<HTMLInputElement>('input[type="text"]')!
+    await setInputValue(reactInput, "Synced todo", true)
+    await submitForm(reactEl.querySelector("form")!, true)
+    expect(rowTexts(reactEl)).toEqual(["- [ ] Existing todo", "- [x] Another todo", "- [ ] Synced todo"])
+    expect(rowTexts(domEl)).toEqual(["- [ ] Existing todo", "- [x] Another todo", "- [ ] Synced todo"])
+
+    // Toggle a todo in the DOM panel -> React panel updates too.
+    await act(async () => {
+      domEl.querySelectorAll<HTMLElement>("li label")[0]!.click()
+      await flush()
+    })
+    expect(rowTexts(domEl)).toEqual(["- [x] Existing todo", "- [x] Another todo", "- [ ] Synced todo"])
+    expect(rowTexts(reactEl)).toEqual(["- [x] Existing todo", "- [x] Another todo", "- [ ] Synced todo"])
+
+    // Clear completed in React panel -> DOM panel clears too.
+    const reactClear = Array.from(reactEl.querySelectorAll("button")).find(
+      (b) => b.textContent === "[Clear Completed]"
+    )!
+    await clickElement(reactClear, true)
+    expect(rowTexts(reactEl)).toEqual(["- [ ] Synced todo"])
+    expect(rowTexts(domEl)).toEqual(["- [ ] Synced todo"])
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    reactEl.remove()
+    domEl.remove()
   }
 })
 

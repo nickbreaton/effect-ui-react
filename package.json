@@ -13,6 +13,7 @@
   "packageManager": "pnpm@10.14.0",
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@effect/platform-browser": "4.1.7",
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@22128c6",
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@22128c6",
     "effect": "4.1.7",

@@ -19,6 +19,9 @@ Inside the library and its test fixtures, use React `createElement` when needed.
 
 - Avoid `useRef`, `useEffect`, and `useLayoutEffect` in the React host and bridge.
   Subscribe React components to Effect UI state strictly with `useSyncExternalStore`.
+  The only explicitly approved exception is the isomorphic `useLayoutEffect` in
+  `src/package/react-host.ts` that restores controlled input caret selection
+  post-commit. Confirm with the user before introducing any additional exception.
 - Avoid timing hacks and manual scheduling in library and application code
   (`queueMicrotask`, `requestAnimationFrame`, `setTimeout`, `setInterval`,
   `Promise.resolve().then(...)`, `flushSync`, `startTransition`,

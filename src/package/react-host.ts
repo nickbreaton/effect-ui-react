@@ -1,8 +1,68 @@
 import { Renderer } from "@effect/ui"
 import { Predicate } from "effect"
-import { createElement, Fragment, useSyncExternalStore, type ComponentType, type ReactNode } from "react"
+import {
+  createElement,
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode
+} from "react"
 import { createRoot } from "react-dom/client"
 import { type EventHandlerCache, toReactElement } from "./to-react-element"
+
+const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect
+
+interface PendingSelection {
+  readonly element: HTMLInputElement | HTMLTextAreaElement
+  readonly value: string
+  readonly start: number
+  readonly end: number
+  readonly direction: "forward" | "backward" | "none" | undefined
+}
+
+function isComposingEvent(value: unknown): boolean {
+  if (!Predicate.isObject(value)) return false
+  const rec = value as Record<string, unknown>
+  if (rec.isComposing === true) return true
+  if (
+    Predicate.isObject(rec.nativeEvent) &&
+    (rec.nativeEvent as Record<string, unknown>).isComposing === true
+  ) {
+    return true
+  }
+  if (Predicate.isObject(rec.event)) {
+    return isComposingEvent(rec.event)
+  }
+  return false
+}
+
+function isComposingPayload(payload: unknown): boolean {
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      if (isComposingEvent(item)) return true
+    }
+    return false
+  }
+  return isComposingEvent(payload)
+}
+
+function offsetIn(current: string, next: string, offset: number): number {
+  const max = Math.min(current.length, next.length)
+  let prefix = 0
+  while (prefix < max && current.charCodeAt(prefix) === next.charCodeAt(prefix)) prefix++
+  if (offset <= prefix) return offset
+  let suffix = 0
+  while (
+    suffix < max - prefix &&
+    current.charCodeAt(current.length - 1 - suffix) === next.charCodeAt(next.length - 1 - suffix)
+  ) {
+    suffix++
+  }
+  const fromEnd = current.length - offset
+  return fromEnd <= suffix ? next.length - fromEnd : Math.min(offset, next.length - suffix)
+}
 
 interface BoundaryStore {
   readonly subscribe: (listener: () => void) => () => void
@@ -65,14 +125,81 @@ function sameKeys(
 
 export function createReactHost() {
   let nextId = 0
+  let pendingSelection: PendingSelection | undefined
   const dirtyBoundaries = new Set<HostNode>()
   const boundaryComponents = new Map<string, ComponentType<{ readonly store: BoundaryStore }>>()
+
+  function captureActiveSelection(payload: unknown) {
+    if (typeof document === "undefined" || isComposingPayload(payload)) return
+    const active = document.activeElement
+    if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) return
+    try {
+      const start = active.selectionStart
+      const end = active.selectionEnd
+      if (start === null || end === null) return
+      pendingSelection = {
+        element: active,
+        value: active.value,
+        start,
+        end,
+        direction: active.selectionDirection ?? undefined
+      }
+    } catch {
+      // Input types without text selection (e.g. checkbox, file, number).
+    }
+  }
+
+  function restorePendingSelection() {
+    const pending = pendingSelection
+    if (pending === undefined) return
+    pendingSelection = undefined
+    if (
+      typeof document === "undefined" ||
+      document.activeElement !== pending.element
+    ) {
+      return
+    }
+    const shown = pending.element.value
+    if (shown !== pending.value && pending.start === pending.end && pending.end === pending.value.length) {
+      return
+    }
+    const start = shown === pending.value ? pending.start : offsetIn(pending.value, shown, pending.start)
+    const end = pending.end === pending.start
+      ? start
+      : shown === pending.value
+        ? pending.end
+        : offsetIn(pending.value, shown, pending.end)
+    try {
+      if (
+        pending.element.selectionStart !== start ||
+        pending.element.selectionEnd !== end
+      ) {
+        pending.element.setSelectionRange(start, end, pending.direction)
+      }
+    } catch {
+      // Ignore inputs that no longer support selection ranges.
+    }
+  }
+
+  function useBoundarySnapshot(store: BoundaryStore): ReactNode {
+    const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+    // Explicitly approved exception to the AGENTS.md rule against useLayoutEffect /
+    // useEffect in the React host: Effect UI flushes asynchronously on a microtask,
+    // so React's synchronous restoreControlledState snaps controlled input values
+    // back before commit and jumps the caret to the end. Restoring selection here
+    // post-commit fixes controlled text inputs across all React components.
+    // Any additional violations of the AGENTS.md rule must be confirmed before doing.
+    useIsomorphicLayoutEffect(() => {
+      restorePendingSelection()
+    }, [snapshot])
+    return snapshot
+  }
 
   function getBoundaryComponent(name: string): ComponentType<{ readonly store: BoundaryStore }> {
     let Boundary = boundaryComponents.get(name)
     if (Boundary === undefined) {
       const Component = ({ store }: { readonly store: BoundaryStore }) =>
-        useSyncExternalStore(store.subscribe, store.getSnapshot)
+        useBoundarySnapshot(store)
       Object.defineProperty(Component, "name", { value: name })
       Component.displayName = name
       Boundary = Component
@@ -257,7 +384,14 @@ export function createReactHost() {
     },
     setEvents: (target, handlers, dispatch, options) => {
       const prevHandlers = target.events?.handlers
-      target.events = { handlers, dispatch, options }
+      target.events = {
+        handlers,
+        dispatch: (event, handler, payload, onMessage) => {
+          captureActiveSelection(payload)
+          return dispatch(event, handler, payload, onMessage)
+        },
+        options
+      }
       if (target.handlerCache !== undefined) {
         for (const name of target.handlerCache.keys()) {
           if (!(name in handlers)) target.handlerCache.delete(name)
@@ -294,7 +428,7 @@ export function createReactHost() {
   const rootStore = container.boundary!.store
 
   function Root() {
-    return useSyncExternalStore(rootStore.subscribe, rootStore.getSnapshot)
+    return useBoundarySnapshot(rootStore)
   }
 
   /** Mount the React subscription root and return its cleanup function. */

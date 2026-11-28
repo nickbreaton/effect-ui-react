@@ -1,16 +1,102 @@
 // @vitest-environment happy-dom
 import { Renderer } from "@effect/ui"
-import { Effect, Exit, Schema, Scope } from "effect"
+import { BrowserHost } from "@effect/ui/html"
+import { Effect, Exit, Scope } from "effect"
 import { act } from "react"
 import { expect, test } from "vitest"
-import { App } from "./app"
-import { component, createReactHost } from "./package"
-import { MantineProvider } from "@mantine/core"
-import { MantineDemo } from "./components/MantineDemo"
+import { DomTodoApp } from "./components/effect-ui/TodoApp"
+import { createReactHost } from "./package"
+import { ReactTodoApp } from "./components/react/TodoApp"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-test("calendar, Radix dialog, and Mantine work through the generic React host", async () => {
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+async function setInputValue(input: HTMLInputElement, value: string, isReact: boolean) {
+  const run = async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    setter?.call(input, value)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+    await flush()
+  }
+  if (isReact) await act(run)
+  else await run()
+}
+
+async function submitForm(form: HTMLFormElement, isReact: boolean) {
+  const run = async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    await flush()
+  }
+  if (isReact) await act(run)
+  else await run()
+}
+
+async function clickElement(target: HTMLElement, isReact: boolean) {
+  const run = async () => {
+    target.click()
+    await flush()
+  }
+  if (isReact) await act(run)
+  else await run()
+}
+
+function rowTexts(root: HTMLElement) {
+  return Array.from(root.querySelectorAll("li")).map((li) =>
+    (li.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim()
+  )
+}
+
+async function verifyTodoPanel(root: HTMLElement, isReact: boolean) {
+  const label = root.querySelector("label")!
+  const input = root.querySelector<HTMLInputElement>('input[type="text"]')!
+  expect(label.textContent).toBe("Add todo:")
+  expect(input).not.toBeNull()
+  expect(input.id).not.toBe("")
+  expect(label.htmlFor).toBe(input.id)
+  expect(input.placeholder).toBe("...")
+
+  expect(rowTexts(root)).toEqual([
+    "- [ ] Existing todo",
+    "- [x] Another todo"
+  ])
+
+  const checkboxes = () => Array.from(root.querySelectorAll<HTMLElement>('[role="checkbox"]'))
+  expect(checkboxes().map((el) => el.getAttribute("aria-checked"))).toEqual(["false", "true"])
+
+  // Add a new todo via the form.
+  await setInputValue(input, "Ship TUI demo", isReact)
+  expect(input.value).toBe("Ship TUI demo")
+  await submitForm(root.querySelector("form")!, isReact)
+  expect(input.value).toBe("")
+  expect(rowTexts(root)).toEqual([
+    "- [ ] Existing todo",
+    "- [x] Another todo",
+    "- [ ] Ship TUI demo"
+  ])
+
+  // Click the first todo row to toggle it checked.
+  const firstRowLabel = root.querySelectorAll<HTMLElement>("li label")[0]!
+  await clickElement(firstRowLabel, isReact)
+  expect(rowTexts(root)).toEqual([
+    "- [x] Existing todo",
+    "- [x] Another todo",
+    "- [ ] Ship TUI demo"
+  ])
+  expect(checkboxes().map((el) => el.getAttribute("aria-checked"))).toEqual(["true", "true", "false"])
+
+  // Clear completed removes checked rows and disables the button.
+  const clearButton = Array.from(root.querySelectorAll("button")).find(
+    (b) => b.textContent === "[Clear Completed]"
+  )!
+  expect(clearButton).not.toBeNull()
+  expect(clearButton.disabled).toBe(false)
+  await clickElement(clearButton, isReact)
+  expect(rowTexts(root)).toEqual(["- [ ] Ship TUI demo"])
+  expect(clearButton.disabled).toBe(true)
+}
+
+test("React renderer panel (Base UI) supports full todo workflow", async () => {
   const renderer = createReactHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
@@ -18,110 +104,17 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
   let unmount = () => {}
 
   try {
-    const app = await Effect.runPromise(
-      Renderer.mount(App, {}, renderer.container).pipe(
+    await Effect.runPromise(
+      Renderer.mount(ReactTodoApp, {}, renderer.container).pipe(
         Effect.provideService(Renderer.Renderer, { host: renderer.host }),
         Scope.provide(scope)
       )
     )
-    await act(async () => { unmount = renderer.renderInto(element) })
-
-    const buttons = element.querySelectorAll("button")
-    expect(buttons.length).toBeGreaterThan(3)
-    expect(element.querySelector("main")?.className).toBe("app")
-    const incrementButton = buttons[0]
     await act(async () => {
-      incrementButton.click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      unmount = renderer.renderInto(element)
     })
-    expect(app.model()).toEqual({ count: 1 })
-    expect(element.querySelector(".app > p")?.textContent).toBe("Effect UI count: 1")
 
-    const calendar = element.querySelector('[aria-label="Calendar demo"]')!
-    const day = calendar.querySelector<HTMLButtonElement>(".rdp-day_button")!
-    expect(day).not.toBeNull()
-    await act(async () => {
-      day.click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    const selectedDateText = calendar.querySelector('p[role="status"]')?.textContent
-    expect(selectedDateText).toMatch(/^Selected date: /)
-    expect(app.model()).toEqual({ count: 1 })
-    expect(calendar.querySelector('[aria-selected="true"]')).not.toBeNull()
-
-    // DayPicker's internal navigation state survives an Effect UI update.
-    const nextMonth = calendar.querySelector<HTMLButtonElement>('[aria-label="Go to the Next Month"]')!
-    await act(async () => { nextMonth.click() })
-    const month = calendar.querySelector(".rdp-month_caption")?.textContent
-    await act(async () => {
-      buttons[0].click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    expect(calendar.querySelector(".rdp-month_caption")?.textContent).toBe(month)
-    expect(calendar.querySelector('p[role="status"]')?.textContent).toBe(selectedDateText)
-
-    await act(async () => {
-      Array.from(calendar.querySelectorAll("button")).find((b) => b.textContent === "Clear date")!.click()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    expect(calendar.querySelector('p[role="status"]')?.textContent).toBe("No date selected.")
-    expect(calendar.querySelector('[aria-selected="true"]')).toBeNull()
-
-    const click = async (target: HTMLElement) => {
-      await act(async () => {
-        target.click()
-        await new Promise((resolve) => setTimeout(resolve, 0))
-      })
-      // Radix restores focus on a timer after React commits the unmount.
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
-    }
-    const trigger = Array.from(element.querySelectorAll("button")).find((b) => b.textContent === "Open dialog")!
-    await act(async () => { trigger.focus() })
-    await click(trigger)
-    expect(trigger.getAttribute("aria-expanded")).toBe("true")
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
-    expect(dialog).not.toBeNull()
-    expect(element.contains(dialog)).toBe(false) // Rendered through a body portal.
-    expect(dialog.textContent).toContain("Hello from Radix UI")
-    expect(dialog.contains(document.activeElement)).toBe(true)
-
-    const countBeforeDialogClick = app.model()!.count
-    await click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Increment inside dialog")!)
-    expect(app.model()!.count).toBe(countBeforeDialogClick + 1)
-    expect(dialog.textContent).toContain(`Effect UI count: ${app.model()!.count}`)
-    expect(document.querySelector('[role="dialog"]')).toBe(dialog)
-    await click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Close dialog")!)
-    expect(trigger.getAttribute("aria-expanded")).toBe("false")
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
-
-    expect(document.activeElement).toBe(trigger)
-
-    await click(trigger)
-    await act(async () => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    expect(trigger.getAttribute("aria-expanded")).toBe("false")
-    expect(document.querySelector('[role="dialog"]')).toBeNull()
-
-    const mantine = element.querySelector('[aria-label="Mantine demo"]')!
-    const slider = mantine.querySelector<HTMLElement>('[role="slider"]')!
-    expect(slider.getAttribute("aria-valuenow")).toBe("40")
-    await act(async () => {
-      slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    expect(slider.getAttribute("aria-valuenow")).toBe("41")
-    expect(mantine.textContent).toContain("41% complete")
-
-    const accordion = Array.from(mantine.querySelectorAll("button")).find((b) => b.textContent?.includes("Who owns the state?"))!
-    await click(accordion)
-    expect(accordion.getAttribute("aria-expanded")).toBe("true")
-    await click(buttons[0])
-    expect(accordion.getAttribute("aria-expanded")).toBe("true")
-    expect(slider.getAttribute("aria-valuenow")).toBe("41")
-    await click(Array.from(mantine.querySelectorAll("button")).find((b) => b.textContent === "Reset progress")!)
-    expect(slider.getAttribute("aria-valuenow")).toBe("40")
+    await verifyTodoPanel(element, true)
   } finally {
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))
@@ -130,6 +123,24 @@ test("calendar, Radix dialog, and Mantine work through the generic React host", 
     element.remove()
   }
   expect(renderer.container.children).toHaveLength(0)
+})
+
+test("DOM renderer panel (@effect/ui-kit) supports identical todo workflow", async () => {
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  try {
+    await Effect.runPromise(
+      BrowserHost.mountEffect(DomTodoApp, {}, element, { head: false }).pipe(
+        Scope.provide(scope)
+      )
+    )
+    await verifyTodoPanel(element, false)
+  } finally {
+    await Effect.runPromise(Scope.close(scope, Exit.void))
+    element.remove()
+  }
 })
 
 test("host supports moving and removing existing nodes", () => {
@@ -145,46 +156,4 @@ test("host supports moving and removing existing nodes", () => {
   host.remove(b)
   expect(container.children).toEqual([a])
   expect(host.parentOf(b)).toBeUndefined()
-})
-
-test("separate MantineDemo instances own independent models", async () => {
-  const Pair = component({
-    name: "Pair",
-    model: Schema.Struct({}),
-    message: Schema.Never
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => h.react(MantineProvider, { defaultColorScheme: "light" }).children(
-      MantineDemo(h, { key: "first" }),
-      MantineDemo(h, { key: "second" })
-    )
-  })
-  const renderer = createReactHost()
-  const scope = Effect.runSync(Scope.make())
-  const element = document.createElement("div")
-  let unmount = () => {}
-  try {
-    const app = await Effect.runPromise(
-      Renderer.mount(Pair, {}, renderer.container).pipe(
-        Effect.provideService(Renderer.Renderer, { host: renderer.host }),
-        Scope.provide(scope)
-      )
-    )
-    await act(async () => { unmount = renderer.renderInto(element) })
-    const sliders = element.querySelectorAll<HTMLElement>('[role="slider"]')
-    expect(sliders).toHaveLength(2)
-    await act(async () => {
-      sliders[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    expect(sliders[0].getAttribute("aria-valuenow")).toBe("41")
-    expect(sliders[1].getAttribute("aria-valuenow")).toBe("40")
-    expect(app.model()).toEqual({})
-  } finally {
-    await act(async () => {
-      await Effect.runPromise(Scope.close(scope, Exit.void))
-      unmount()
-    })
-  }
 })

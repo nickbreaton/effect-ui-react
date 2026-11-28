@@ -1,5 +1,4 @@
 // Compile-time checks run by `pnpm build`; this file is not imported by the app.
-import { DayPicker, type DateRange } from "@daypicker/react"
 import { View } from "@effect/ui"
 import type { ReactNode } from "react"
 import { expectTypeOf } from "vitest"
@@ -13,6 +12,8 @@ function Choice(_props:
   | { kind: "number"; onChange?: (value: number) => void }
 ) { return null }
 
+function Optional(_props: { label?: string; onClick?: () => void }) { return null }
+
 function Required(_props: { title: string; onSave?: () => void }) { return null }
 
 export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
@@ -22,26 +23,6 @@ export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
   h.div.children(new View.ContainerBuilder<Message, "ExampleService">("div")).toReactElement()
   // @ts-expect-error Void elements retain their original builder API.
   h.input.children("Not allowed")
-  h.react(DayPicker, { mode: "single" }).on("onSelect", ([date, trigger, modifiers, event]) => {
-    expectTypeOf(date).toEqualTypeOf<Date | undefined>()
-    expectTypeOf(trigger).toEqualTypeOf<Date>()
-    expectTypeOf(modifiers).not.toBeAny()
-    expectTypeOf(event).not.toBeAny()
-    return changed
-  })
-  h.react(DayPicker, { mode: "single", required: true, selected: undefined })
-    .on("onSelect", ([date]) => {
-      expectTypeOf(date).toEqualTypeOf<Date>()
-      return changed
-    })
-  h.react(DayPicker, { mode: "multiple" }).on("onSelect", ([dates]) => {
-    expectTypeOf(dates).toEqualTypeOf<Date[] | undefined>()
-    return changed
-  })
-  h.react(DayPicker, { mode: "range" }).on("onSelect", ([range]) => {
-    expectTypeOf(range).toEqualTypeOf<DateRange | undefined>()
-    return changed
-  })
   h.react(Choice, { kind: "text" }).key("choice").children("Child")
     .on("onChange", ([value, revision]) => {
       expectTypeOf(value).toEqualTypeOf<string>()
@@ -52,7 +33,7 @@ export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
     expectTypeOf(value).toEqualTypeOf<number>()
     return changed
   })
-  h.react(DayPicker)
+  h.react(Optional)
   h.react(Required, { title: "Save" }).on("onSave", changed)
   // @ts-expect-error Required component props cannot be omitted.
   h.react(Required)

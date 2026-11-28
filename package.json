@@ -12,19 +12,19 @@
   "license": "ISC",
   "packageManager": "pnpm@10.14.0",
   "dependencies": {
-    "@daypicker/react": "^10.0.2",
+    "@base-ui/react": "^1.9.0",
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@22128c6",
-    "@mantine/core": "^9.8.2",
-    "@mantine/hooks": "^9.8.2",
-    "@radix-ui/react-dialog": "^1.3.1",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@22128c6",
     "effect": "4.1.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "happy-dom": "^21.0.4",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"

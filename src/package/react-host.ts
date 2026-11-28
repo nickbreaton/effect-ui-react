@@ -38,7 +38,7 @@ export function createReactHost() {
 
   const host: Renderer.Host<HostNode> = {
     elements: ["html"],
-    controlled: new Set(),
+    controlled: new Set(["value", "checked", "selected"]),
     // DOM refs and Effect UI onMount timing are outside this prototype.
     runsMounts: false,
     createElement: node,
@@ -48,7 +48,10 @@ export function createReactHost() {
       if (value === undefined) delete node.attrs[name]
       else node.attrs[name] = value
     },
-    setProp: (node, name, value) => { node.props[name] = value },
+    setProp: (node, name, value) => {
+      if (value === undefined) delete node.props[name]
+      else node.props[name] = value
+    },
     insertBefore: (parent, child, ref) => {
       if (child === ref) return
       remove(child)

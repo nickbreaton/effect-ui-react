@@ -29,8 +29,8 @@ export const TuiButton = component({
     h.react(Button, {
       type: "button",
       disabled: h.props.disabled ?? false,
-      className: "cursor-pointer border-0 bg-transparent p-0 font-mono text-sm leading-6 text-inherit outline-none disabled:cursor-default disabled:opacity-40"
+      className: "cursor-pointer border-0 bg-transparent p-0 font-mono text-sm leading-6 text-inherit outline-none disabled:cursor-default disabled:opacity-40",
+      onClick: h.dispatch(Message.Pressed()),
+      children: h.props.label
     })
-      .on("onClick", Message.Pressed())
-      .children(h.props.label)
 })

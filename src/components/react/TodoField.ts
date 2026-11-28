@@ -28,14 +28,21 @@ export const TodoField = component({
     Changed: ($, { value }) => $.emit(Events.Changed({ value }))
   },
   view: (h) =>
-    h.react(Field.Root, { className: "flex items-baseline gap-[1ch]" }).children(
-      h.react(Field.Label, { className: "shrink-0" }).children(h.props.label),
-      h.react(Input, {
-        type: "text",
-        value: h.props.value,
-        placeholder: h.props.placeholder,
-        autoComplete: "off",
-        className: "min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-sm leading-6 text-inherit placeholder:text-neutral-500 outline-none"
-      }).on("onValueChange", ([value]) => Message.Changed({ value }))
-    )
+    h.react(Field.Root, {
+      className: "flex items-baseline gap-[1ch]",
+      children: [
+        h.react(Field.Label, {
+          className: "shrink-0",
+          children: h.props.label
+        }),
+        h.react(Input, {
+          type: "text",
+          value: h.props.value,
+          placeholder: h.props.placeholder,
+          autoComplete: "off",
+          className: "min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-sm leading-6 text-inherit placeholder:text-neutral-500 outline-none",
+          onValueChange: h.dispatch((value) => Message.Changed({ value }))
+        })
+      ]
+    })
 })

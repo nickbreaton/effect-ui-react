@@ -1,50 +1,112 @@
 // Compile-time checks run by `pnpm build`; this file is not imported by the app.
+import { Button } from "@base-ui/react/button"
+import { Checkbox } from "@base-ui/react/checkbox"
+import { Field } from "@base-ui/react/field"
+import { Input } from "@base-ui/react/input"
 import { View } from "@effect/ui"
 import type { ReactNode } from "react"
 import { expectTypeOf } from "vitest"
 import type { Elements } from "./component"
 
-type Message = { readonly _tag: "Changed" }
-const changed: Message = { _tag: "Changed" }
+type Message =
+  | { readonly _tag: "Changed"; readonly value: string }
+  | { readonly _tag: "Toggled"; readonly checked: boolean }
+  | { readonly _tag: "Volume"; readonly volume: number }
+  | { readonly _tag: "Pressed" }
 
-function Choice(_props:
-  | { kind: "text"; onChange?: (value: string, revision: number) => void }
-  | { kind: "number"; onChange?: (value: number) => void }
-) { return null }
+function Slider(_props: {
+  value: number
+  disabled?: boolean
+  formatValue?: (v: number) => string
+  onValueChange?: (v: number) => void
+  icon?: ReactNode
+  renderThumb?: (v: number) => ReactNode
+  children?: ReactNode
+}) { return null }
 
 function Optional(_props: { label?: string; onClick?: () => void }) { return null }
 
-function Required(_props: { title: string; onSave?: () => void }) { return null }
+function Required(_props: { title: string; onSave?: () => void; children?: ReactNode }) { return null }
 
 export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
-  expectTypeOf(h.strong.children("Label").class("label").toReactElement()).toEqualTypeOf<ReactNode>()
-  expectTypeOf(h.react(Required, { title: "Label" }).children("Child").toReactElement()).toEqualTypeOf<ReactNode>()
-  // @ts-expect-error Conversion cannot satisfy Effect service requirements.
-  h.div.children(new View.ContainerBuilder<Message, "ExampleService">("div")).toReactElement()
+  expectTypeOf(h.render(h.strong("Label"))).toEqualTypeOf<ReactNode>()
+  expectTypeOf(
+    h.render(h.react(Required, { title: "Label", children: "Child" }))
+  ).toEqualTypeOf<ReactNode>()
+
+  // @ts-expect-error h.render cannot satisfy Effect service requirements.
+  h.render(h.div.children(new View.ContainerBuilder<Message, "ExampleService">("div")))
+
   // @ts-expect-error Void elements retain their original builder API.
   h.input.children("Not allowed")
-  h.react(Choice, { kind: "text" }).key("choice").children("Child")
-    .on("onChange", ([value, revision]) => {
-      expectTypeOf(value).toEqualTypeOf<string>()
-      expectTypeOf(revision).toEqualTypeOf<number>()
-      return changed
-    })
-  h.react(Choice, { kind: "number" }).on("onChange", ([value]) => {
-    expectTypeOf(value).toEqualTypeOf<number>()
-    return changed
+
+  // Children service requirements bubble up through h.react.
+  const serviceChild = new View.ContainerBuilder<Message, "ExampleService">("div")
+  expectTypeOf(
+    h.react(Required, { title: "With service", children: [serviceChild] })
+  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
+
+  // Full props: data, non-void selector, h.dispatch, static h.render, render-prop h.render, children, key.
+  h.react(Slider, {
+    key: "volume",
+    value: 50,
+    disabled: false,
+    formatValue: (v) => {
+      expectTypeOf(v).toEqualTypeOf<number>()
+      return `${v}%`
+    },
+    onValueChange: h.dispatch((v) => {
+      expectTypeOf(v).toEqualTypeOf<number>()
+      return { _tag: "Volume", volume: v }
+    }),
+    icon: h.render(h.span("vol")),
+    renderThumb: h.render((v) => {
+      expectTypeOf(v).toEqualTypeOf<number>()
+      return h.strong(`${v}`)
+    }),
+    children: "Master volume"
   })
+
+  // Base UI components infer callback args and state selectors directly.
+  h.react(Checkbox.Root, {
+    checked: true,
+    className: (state) => {
+      expectTypeOf(state.checked).toEqualTypeOf<boolean>()
+      return state.checked ? "checked" : "unchecked"
+    },
+    onCheckedChange: h.dispatch((checked, details) => {
+      expectTypeOf(checked).toEqualTypeOf<boolean>()
+      expectTypeOf(details).not.toBeAny()
+      return { _tag: "Toggled", checked }
+    })
+  })
+  h.react(Field.Root, {
+    children: [
+      h.react(Field.Label, { children: "Add todo:" }),
+      h.react(Input, {
+        value: "hi",
+        onValueChange: h.dispatch((value) => {
+          expectTypeOf(value).toEqualTypeOf<string>()
+          return { _tag: "Changed", value }
+        })
+      })
+    ]
+  })
+  h.react(Button, {
+    type: "button",
+    onClick: h.dispatch({ _tag: "Pressed" }),
+    children: "[Clear Completed]"
+  })
+
   h.react(Optional)
-  h.react(Required, { title: "Save" }).on("onSave", changed)
+  h.react(Required, { title: "Save", onSave: h.dispatch({ _tag: "Pressed" }) })
+
   // @ts-expect-error Required component props cannot be omitted.
   h.react(Required)
   // @ts-expect-error Prop values are checked against the component.
   h.react(Required, { title: 123 })
   // @ts-expect-error Unknown props are rejected.
   h.react(Required, { title: "Save", unknownProp: true })
-  // @ts-expect-error Unknown callbacks are rejected.
-  h.react(Required, { title: "Save" }).on("onTypo", changed)
-  // @ts-expect-error Non-function props are not events.
-  h.react(Required, { title: "Save" }).on("title", changed)
-  // @ts-expect-error Handler arguments must match the selected union branch.
-  h.react(Choice, { kind: "text" }).on("onChange", ([value]: [number]) => changed)
+  // @ts-expect-error h.dispatch (returning void) is rejected on non-void selectors.
+  h.react(Slider, { value: 50, formatValue: h.dispatch((v: number) => ({ _tag: "Volume", volume: v })) })
 }

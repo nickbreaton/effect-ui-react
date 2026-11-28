@@ -30,15 +30,18 @@ export const TodoCheckbox = component({
       "- ",
       h.react(Checkbox.Root, {
         checked: h.props.checked,
-        className: "inline-flex cursor-pointer items-baseline bg-transparent p-0 font-mono text-inherit outline-none"
-      }).on("onCheckedChange", ([checked]) => Message.Toggled({ checked })).children(
-        "[",
-        h.react(Checkbox.Indicator, {
-          keepMounted: true,
-          className: "inline-block w-[1ch] text-center"
-        }).children(h.props.checked ? "x" : " "),
-        "]"
-      ),
+        className: "inline-flex cursor-pointer items-baseline bg-transparent p-0 font-mono text-inherit outline-none",
+        onCheckedChange: h.dispatch((checked) => Message.Toggled({ checked })),
+        children: [
+          "[",
+          h.react(Checkbox.Indicator, {
+            keepMounted: true,
+            className: "inline-block w-[1ch] text-center",
+            children: h.props.checked ? "x" : " "
+          }),
+          "]"
+        ]
+      }),
       ` ${h.props.label}`
     )
 })

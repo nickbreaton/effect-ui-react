@@ -6,9 +6,9 @@ import { act, createElement, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
+import { component } from "./component"
 import { reactElement } from "./react-element"
 import { renderView } from "./render-view"
-import { component } from "./component"
 
 const el = (tag: string) => new View.ContainerBuilder<never>(tag)
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -53,7 +53,7 @@ test("preserves React component state when keyed pure views reorder", async () =
   const element = document.createElement("div")
   const root = createRoot(element)
   const render = (names: string[]) => root.render(renderView(
-    names.map((name) => reactElement(Counter, { name }).key(name))
+    names.map((name) => reactElement(Counter, { key: name, name }))
   ))
   try {
     await act(async () => { render(["A", "B"]) })
@@ -69,33 +69,33 @@ test("preserves React component state when keyed pure views reorder", async () =
   }
 })
 
-test("toReactElement works across our builder chains without modifying upstream builders", () => {
+test("h.render supports static views and render-prop callbacks without modifying upstream builders", () => {
   let output: React.ReactNode
-  const Demo = component({ name: "BuilderMethods", model: Schema.Void, message: Schema.Never }).make({
+  const Demo = component({ name: "RenderHelper", model: Schema.Void, message: Schema.Never }).make({
     init: () => undefined,
     update: {},
     view: (h) => {
-      function Label({ children }: { children?: React.ReactNode }) { return createElement("b", null, children) }
-      output = [
-        h.div.class("card").children(h.strong("Strong")).toReactElement(),
-        h.span("Shorthand").attr("data-kind", "test").toReactElement(),
-        h.input.value("Input").toReactElement(),
-        h.svg.attr("viewBox", "0 0 10 10").children(h.circle.attr("r", "2")).toReactElement(),
-        renderView(h.el("aside", "Custom")),
-        h.react(Label, {}).children("React").key("label").toReactElement()
-      ]
-      expect(() => h.button.on("click", () => undefined).toReactElement()).toThrow("event handlers")
+      function Slider({ icon, renderThumb, children }: {
+        icon?: React.ReactNode
+        renderThumb?: (v: number) => React.ReactNode
+        children?: React.ReactNode
+      }) {
+        return createElement("div", null, icon, renderThumb?.(42), children)
+      }
+      output = h.render(
+        h.react(Slider, {
+          key: "slider",
+          icon: h.render(h.span("vol")),
+          renderThumb: h.render((v) => h.strong(`${v}%`)),
+          children: h.span("Master")
+        })
+      )
+      expect(() => h.render(h.button.on("click", () => undefined))).toThrow("event handlers")
       return h.div
     }
   })
   Demo.view(undefined, {})
-  const html = renderToStaticMarkup(output)
-  expect(html).toContain('<div class="card"><strong>Strong</strong></div>')
-  expect(html).toContain('<span data-kind="test">Shorthand</span>')
-  expect(html).toContain('value="Input"')
-  expect(html).toContain('<svg viewBox="0 0 10 10"><circle r="2"></circle></svg>')
-  expect(html).toContain('<aside>Custom</aside>')
-  expect(html).toContain('<b>React</b>')
+  expect(renderToStaticMarkup(output)).toBe("<div><span>vol</span><strong>42%</strong><span>Master</span></div>")
   expect("toReactElement" in Html.tags.strong).toBe(false)
   expect("toReactElement" in View.ContainerBuilder.prototype).toBe(false)
 })

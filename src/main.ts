@@ -1,3 +1,4 @@
+import { scan } from "react-scan"
 import { BrowserKeyValueStore } from "@effect/platform-browser"
 import { Renderer } from "@effect/ui"
 import { BrowserHost } from "@effect/ui/html"
@@ -7,6 +8,8 @@ import { ReactTodoApp } from "./components/react/TodoApp"
 import { createReactHost } from "./package"
 import { TodoHandlersLayer } from "./todo-store"
 import "./style.css"
+
+scan({ enabled: import.meta.env.DEV })
 
 // Left panel: custom React renderer + Base UI primitives.
 const ReactPanel = Layer.effectDiscard(

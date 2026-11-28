@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
-import { Renderer } from "@effect/ui"
+import { Renderer, UiSchema } from "@effect/ui"
 import { BrowserHost } from "@effect/ui/html"
-import { Effect, Exit, Layer, Scope } from "effect"
+import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { KeyValueStore } from "effect/persistence"
-import { act } from "react"
+import { act, createElement } from "react"
 import { expect, test } from "vitest"
 import { DomTodoApp } from "./components/effect-ui/TodoApp"
 import { ReactTodoApp } from "./components/react/TodoApp"
-import { createReactHost } from "./package"
+import { component, createReactHost } from "./package"
 import { TodoHandlersLayer } from "./todo-store"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -215,6 +215,96 @@ test("React and Effect UI panels stay live-synced through one shared TodoStore l
     })
     reactEl.remove()
     domEl.remove()
+  }
+})
+
+test("untouched React subtrees bail out and keep stable handler references across commits", async () => {
+  let staticRenders = 0
+  let counterRenders = 0
+  const seenHandlers: Array<(() => void) | undefined> = []
+
+  function StaticPanel({ label, onPing }: { label: string; onPing?: () => void }) {
+    staticRenders++
+    seenHandlers.push(onPing)
+    return createElement("button", { type: "button", onClick: onPing }, label)
+  }
+
+  function CounterView({ count, onInc }: { count: number; onInc?: () => void }) {
+    counterRenders++
+    return createElement("button", { type: "button", onClick: onInc }, `Count: ${count}`)
+  }
+
+  const Msg = UiSchema.TaggedEnum({ Inc: {}, Ping: {} })
+  const App = component({
+    name: "BailoutApp",
+    model: Schema.Struct({ count: Schema.Number, pings: Schema.Number }),
+    message: Msg
+  }).make({
+    init: () => ({ count: 0, pings: 0 }),
+    update: {
+      Inc: ($) => $.evolve({ count: (n) => n + 1 }),
+      Ping: ($) => $.evolve({ pings: (n) => n + 1 })
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.react(CounterView, {
+          count: model.count,
+          onInc: h.dispatch(Msg.Inc())
+        }),
+        h.react(StaticPanel, {
+          label: "Static",
+          onPing: h.dispatch(Msg.Ping())
+        })
+      )
+  })
+
+  const renderer = createReactHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = Layer.effectDiscard(
+    Effect.gen(function*() {
+      yield* Renderer.mount(App, {}, renderer.container).pipe(
+        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+      )
+      const unmount = renderer.renderInto(element)
+      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    })
+  )
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
+    })
+
+    expect(counterRenders).toBe(1)
+    expect(staticRenders).toBe(1)
+
+    // Capture cached ReactNode reference for StaticPanel before updating CounterView.
+    const staticNode = renderer.container.children[0]!.children[1]!
+    const cachedBefore = staticNode.cached
+
+    // Click CounterView twice: only CounterView re-renders; StaticPanel bails out completely.
+    const buttons = element.querySelectorAll("button")
+    await clickElement(buttons[0]!, true)
+    await clickElement(buttons[0]!, true)
+
+    expect(buttons[0]!.textContent).toBe("Count: 2")
+    expect(counterRenders).toBe(3)
+    expect(staticRenders).toBe(1)
+    expect(staticNode.cached).toBe(cachedBefore)
+
+    // StaticPanel's stable handler still dispatches fresh messages when clicked.
+    await clickElement(buttons[1]!, true)
+    expect(staticRenders).toBe(1)
+    expect(seenHandlers).toHaveLength(1)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
   }
 })
 

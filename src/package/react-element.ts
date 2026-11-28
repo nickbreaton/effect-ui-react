@@ -1,6 +1,6 @@
 import { View } from "@effect/ui"
 import { Predicate } from "effect"
-import type { ComponentType, ReactNode } from "react"
+import type { ComponentType, ReactElement as ReactElementNode, ReactNode } from "react"
 import { renderView } from "./render-view"
 
 const DispatchSymbol = Symbol.for("effect-ui-react/dispatch")
@@ -13,10 +13,35 @@ function isDispatchMarker(value: unknown): value is DispatchMarker {
   return Predicate.isObject(value) && DispatchSymbol in value
 }
 
+function isRenderCallback(value: unknown): value is (...args: ReadonlyArray<unknown>) => View.Input<unknown, never> {
+  return typeof value === "function" && !(value instanceof View.ElementBuilder)
+}
+
+type IsAny<T> = 0 extends 1 & T ? true : false
+type IsUnknown<T> = IsAny<T> extends true ? false : unknown extends T ? true : false
+
+type AcceptsReactElement<T> =
+  IsAny<T> extends true ? false
+  : IsUnknown<T> extends true ? false
+  : ReactElementNode extends NonNullable<T> ? true : false
+
+type ChildrenCallback<T, Msg> =
+  T extends (...args: infer A) => any
+    ? (...args: A) => View.Input<Msg, never>
+    : never
+
+type ChildrenValue<T, Msg, C> =
+  | (AcceptsReactElement<T> extends true ? C : never)
+  | ChildrenCallback<NonNullable<T>, Msg>
+
+type ChildrenField<P, Msg, C> = "children" extends keyof P
+  ? undefined extends P["children"]
+    ? { readonly children?: ChildrenValue<P["children"], Msg, C> | undefined }
+    : { readonly children: ChildrenValue<P["children"], Msg, C> }
+  : {}
+
 export type ReactProps<P, Msg, C> = P extends unknown
-  ? Omit<P, "children">
-    & ("children" extends keyof P ? { readonly children?: C } : {})
-    & { readonly key?: string }
+  ? Omit<P, "children"> & ChildrenField<P, Msg, C> & { readonly key?: string }
   : never
 
 export interface DispatchHelper<Msg> {
@@ -32,11 +57,17 @@ export interface RenderHelper<Msg> {
   (view: View.Input<Msg, never>): ReactNode
 }
 
+type ChildRequirements<C> = [C] extends [never]
+  ? never
+  : [unknown] extends [View.Requirements<C>]
+    ? never
+    : View.Requirements<C>
+
 export interface ReactElement<Msg> {
   <P, const C extends View.Input<Msg, unknown> = never>(
     component: ComponentType<P>,
     props: ReactProps<P, Msg, C>
-  ): View.Element<Msg, View.Requirements<C>>
+  ): View.Element<Msg, ChildRequirements<C>>
   <P>(
     component: ComponentType<P> & ({} extends P ? unknown : never)
   ): View.Element<Msg, never>
@@ -53,7 +84,7 @@ export function renderProp<Msg, Args extends ReadonlyArray<any>>(
 ): (...args: Args) => ReactNode
 export function renderProp<Msg>(view: View.Input<Msg, never>): ReactNode
 export function renderProp(value: unknown): unknown {
-  if (typeof value === "function") {
+  if (isRenderCallback(value)) {
     return (...args: ReadonlyArray<unknown>) => renderView(value(...args))
   }
   return renderView(value as View.Input<unknown, never>)
@@ -62,7 +93,7 @@ export function renderProp(value: unknown): unknown {
 export function reactElement<P, Msg = never, const C extends View.Input<Msg, unknown> = never>(
   component: ComponentType<P>,
   props: ReactProps<P, Msg, C>
-): View.Element<Msg, View.Requirements<C>>
+): View.Element<Msg, ChildRequirements<C>>
 export function reactElement<P>(
   component: ComponentType<P> & ({} extends P ? unknown : never)
 ): View.Element<never, never>
@@ -79,7 +110,11 @@ export function reactElement(component: ComponentType<any>, rawProps?: Record<st
         continue
       }
       if (name === "children") {
-        if (value !== undefined) builder = builder.children(value as View.Input<any, unknown>)
+        if (isRenderCallback(value)) {
+          cleanProps.children = (...args: ReadonlyArray<unknown>) => renderView(value(...args))
+        } else if (value !== undefined) {
+          builder = builder.children(value as View.Input<any, unknown>)
+        }
         continue
       }
       if (isDispatchMarker(value)) {

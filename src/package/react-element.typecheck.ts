@@ -28,6 +28,14 @@ function Optional(_props: { label?: string; onClick?: () => void }) { return nul
 
 function Required(_props: { title: string; onSave?: () => void; children?: ReactNode }) { return null }
 
+function MouseTracker(_props: {
+  children: (pos: { x: number; y: number }) => ReactNode
+}) { return null }
+
+function Disclosure(_props: {
+  children?: ReactNode | ((state: { open: boolean }) => ReactNode)
+}) { return null }
+
 export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
   expectTypeOf(h.render(h.strong("Label"))).toEqualTypeOf<ReactNode>()
   expectTypeOf(
@@ -101,6 +109,31 @@ export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
   h.react(Optional)
   h.react(Required, { title: "Save", onSave: h.dispatch({ _tag: "Pressed" }) })
 
+  // Function-as-child takes a plain callback directly without h.render.
+  expectTypeOf(
+    h.react(MouseTracker, {
+      children: (pos) => {
+        expectTypeOf(pos).toEqualTypeOf<{ x: number; y: number }>()
+        return h.span(`${pos.x}, ${pos.y}`)
+      }
+    })
+  ).toEqualTypeOf<View.Element<Message, never>>()
+  // Components without children keep R = never.
+  expectTypeOf(h.react(Optional, { label: "hi" })).toEqualTypeOf<View.Element<Message, never>>()
+  // Hybrid children accepts both static Effect UI views and direct render callbacks.
+  h.react(Disclosure, { children: h.span("Always shown") })
+  h.react(Disclosure, { children: h.div })
+  h.react(Disclosure, {
+    children: ({ open }) => {
+      expectTypeOf(open).toEqualTypeOf<boolean>()
+      return h.strong(open ? "Open" : "Closed")
+    }
+  })
+
+  // @ts-expect-error MouseTracker requires a callback child, not static markup.
+  h.react(MouseTracker, { children: h.span("Static") })
+  // @ts-expect-error MouseTracker requires children.
+  h.react(MouseTracker, {})
   // @ts-expect-error Required component props cannot be omitted.
   h.react(Required)
   // @ts-expect-error Prop values are checked against the component.

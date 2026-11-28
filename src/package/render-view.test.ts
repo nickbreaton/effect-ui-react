@@ -99,3 +99,31 @@ test("h.render supports static views and render-prop callbacks without modifying
   expect("toReactElement" in Html.tags.strong).toBe(false)
   expect("toReactElement" in View.ContainerBuilder.prototype).toBe(false)
 })
+
+test("function-as-child children callbacks work directly and shorthand builders still render as nodes", () => {
+  let output: React.ReactNode
+  const Demo = component({ name: "FunctionChildren", model: Schema.Void, message: Schema.Never }).make({
+    init: () => undefined,
+    update: {},
+    view: (h) => {
+      function MouseTracker({ children }: { children: (pos: { x: number; y: number }) => React.ReactNode }) {
+        return createElement("div", null, children({ x: 10, y: 20 }))
+      }
+      function Box({ icon, children }: { icon?: React.ReactNode; children?: React.ReactNode }) {
+        return createElement("section", null, icon, children)
+      }
+      output = h.render([
+        h.react(MouseTracker, {
+          children: (pos) => h.span(`${pos.x},${pos.y}`)
+        }),
+        h.react(Box, {
+          icon: h.render(h.div),
+          children: h.span
+        })
+      ])
+      return h.div
+    }
+  })
+  Demo.view(undefined, {})
+  expect(renderToStaticMarkup(output)).toBe("<div><span>10,20</span></div><section><div></div><span></span></section>")
+})

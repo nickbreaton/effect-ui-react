@@ -11,13 +11,14 @@ export const ReactTodoApp = component({
 }).make({
   init: initialTodoModel,
   update: {
-    DraftChanged: ($, { value }) => $.evolve({ draft: () => value }),
+    DraftChanged: ($, { value }) => $.evolve({ draft: () => value, error: () => undefined }),
     Added: ($) => {
       const text = $.model.draft.trim()
-      if (text.length === 0) return $.model
+      if (text.length === 0) return $.evolve({ error: () => "Enter a todo" })
       const id = $.model.nextId
       return $.evolve({
         draft: () => "",
+        error: () => undefined,
         nextId: (n) => n + 1,
         items: (items) => [...items, { id, text, completed: false }]
       })
@@ -40,7 +41,8 @@ export const ReactTodoApp = component({
           props: {
             label: "Add todo:",
             value: model.draft,
-            placeholder: "..."
+            placeholder: "...",
+            error: model.error
           },
           onEmit: {
             Changed: ({ value }) => TodoMessage.DraftChanged({ value })

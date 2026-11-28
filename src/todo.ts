@@ -10,6 +10,7 @@ export type TodoItem = typeof TodoItem.Type
 
 export const TodoModel = Schema.Struct({
   draft: Schema.String,
+  error: Schema.optional(Schema.String),
   nextId: Schema.Number,
   items: Schema.Array(TodoItem)
 })
@@ -24,6 +25,7 @@ export const TodoMessage = UiSchema.TaggedEnum({
 
 export const initialTodoModel = (): TodoModel => ({
   draft: "",
+  error: undefined,
   nextId: 3,
   items: [
     { id: 1, text: "Existing todo", completed: false },

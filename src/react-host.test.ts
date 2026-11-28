@@ -64,8 +64,15 @@ async function verifyTodoPanel(root: HTMLElement, isReact: boolean) {
   const checkboxes = () => Array.from(root.querySelectorAll<HTMLElement>('[role="checkbox"]'))
   expect(checkboxes().map((el) => el.getAttribute("aria-checked"))).toEqual(["false", "true"])
 
-  // Add a new todo via the form.
+  // Submitting an empty todo shows validation alert (Field.Validity on React, field.error on Effect UI).
+  expect(root.querySelector('[role="alert"]')).toBeNull()
+  await submitForm(root.querySelector("form")!, isReact)
+  expect(root.querySelector('[role="alert"]')?.textContent).toBe("! Enter a todo")
+  expect(input.getAttribute("aria-invalid")).toBe("true")
+
+  // Typing clears the validation alert and submits the new todo.
   await setInputValue(input, "Ship TUI demo", isReact)
+  expect(root.querySelector('[role="alert"]')).toBeNull()
   expect(input.value).toBe("Ship TUI demo")
   await submitForm(root.querySelector("form")!, isReact)
   expect(input.value).toBe("")

@@ -1,8 +1,20 @@
 import { Renderer } from "@effect/ui"
 import { Predicate } from "effect"
-import { createElement, Fragment, useSyncExternalStore, type ReactNode } from "react"
+import { createElement, Fragment, useSyncExternalStore, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { type EventHandlerCache, toReactElement } from "./to-react-element"
+
+interface BoundaryStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => ReactNode
+}
+
+interface BoundaryState {
+  readonly listeners: Set<() => void>
+  readonly store: BoundaryStore
+  dirty: boolean
+  snapshot: ReactNode
+}
 
 // These are plain objects. Only React creates real DOM nodes.
 export interface HostNode {
@@ -20,6 +32,8 @@ export interface HostNode {
   cached?: ReactNode
   /** @internal */
   handlerCache?: EventHandlerCache
+  /** @internal */
+  boundary?: BoundaryState
 }
 
 function shallowEqualRecords(a: unknown, b: unknown): boolean {
@@ -51,21 +65,89 @@ function sameKeys(
 
 export function createReactHost() {
   let nextId = 0
-  const node = (tag: string): HostNode => ({
-    id: nextId++,
-    tag,
-    attrs: {},
-    props: {},
-    children: [],
-    dirty: true
-  })
+  const dirtyBoundaries = new Set<HostNode>()
+  const boundaryComponents = new Map<string, ComponentType<{ readonly store: BoundaryStore }>>()
+
+  function getBoundaryComponent(name: string): ComponentType<{ readonly store: BoundaryStore }> {
+    let Boundary = boundaryComponents.get(name)
+    if (Boundary === undefined) {
+      const Component = ({ store }: { readonly store: BoundaryStore }) =>
+        useSyncExternalStore(store.subscribe, store.getSnapshot)
+      Object.defineProperty(Component, "name", { value: name })
+      Component.displayName = name
+      Boundary = Component
+      boundaryComponents.set(name, Boundary)
+    }
+    return Boundary
+  }
+
+  function rebuildBoundary(target: HostNode) {
+    const boundary = target.boundary
+    if (boundary === undefined || !boundary.dirty) return
+    boundary.dirty = false
+    boundary.snapshot = createElement(Fragment, null, ...target.children.map(toReact))
+  }
+
+  function createBoundary(target: HostNode): BoundaryState {
+    const listeners = new Set<() => void>()
+    const boundary: BoundaryState = {
+      listeners,
+      dirty: true,
+      snapshot: null,
+      store: {
+        subscribe: (listener) => {
+          listeners.add(listener)
+          return () => {
+            listeners.delete(listener)
+          }
+        },
+        getSnapshot: () => {
+          if (boundary.dirty) rebuildBoundary(target)
+          return boundary.snapshot
+        }
+      }
+    }
+    dirtyBoundaries.add(target)
+    return boundary
+  }
+
+  const node = (tag: string): HostNode => {
+    const created: HostNode = {
+      id: nextId++,
+      tag,
+      attrs: {},
+      props: {},
+      children: [],
+      dirty: true
+    }
+    if (tag === "$root" || tag === "$boundary") {
+      created.boundary = createBoundary(created)
+    }
+    return created
+  }
+
   const container = node("$root")
-  const listeners = new Set<() => void>()
-  let snapshot: ReactNode = null
+
+  function isConnected(target: HostNode): boolean {
+    let current: HostNode | undefined = target
+    while (current !== undefined) {
+      if (current === container) return true
+      current = current.parent
+    }
+    return false
+  }
 
   function markDirty(target: HostNode | undefined) {
     let current = target
-    while (current !== undefined && !current.dirty) {
+    while (current !== undefined) {
+      if (current.boundary !== undefined) {
+        if (!current.boundary.dirty) {
+          current.boundary.dirty = true
+          dirtyBoundaries.add(current)
+        }
+        return
+      }
+      if (current.dirty) return
       current.dirty = true
       current = current.parent
     }
@@ -84,6 +166,12 @@ export function createReactHost() {
     let next: ReactNode
     if (target.tag === "$text") {
       next = target.text
+    } else if (target.boundary !== undefined) {
+      const name = typeof target.props.$name === "string" ? target.props.$name : "EffectComponent"
+      next = createElement(getBoundaryComponent(name), {
+        key: target.id,
+        store: target.boundary.store
+      })
     } else {
       const hasHandlers = target.events !== undefined && Object.keys(target.events.handlers).length > 0
       if (hasHandlers && target.handlerCache === undefined) {
@@ -139,6 +227,11 @@ export function createReactHost() {
         if (Object.is(target.props[name], value)) return
         target.props[name] = value
       }
+      if (target.boundary !== undefined) {
+        target.dirty = true
+        markDirty(target.parent)
+        return
+      }
       markDirty(target)
     },
     insertBefore: (parent, child, ref) => {
@@ -178,24 +271,30 @@ export function createReactHost() {
     },
     createContainer: () => node("$container"),
     commit: () => {
-      if (!container.dirty) return
-      container.dirty = false
-      // Publish immutable React elements, reusing cached references for clean subtrees.
-      snapshot = createElement(Fragment, null, ...container.children.map(toReact))
-      for (const listener of listeners) listener()
+      if (dirtyBoundaries.size === 0) return
+      const batch = Array.from(dirtyBoundaries)
+      dirtyBoundaries.clear()
+      const toNotify: Array<BoundaryState> = []
+      // Pass 1: publish immutable snapshots for every connected dirty boundary.
+      for (const boundaryNode of batch) {
+        if (!isConnected(boundaryNode)) continue
+        rebuildBoundary(boundaryNode)
+        const boundary = boundaryNode.boundary
+        if (boundary !== undefined && boundary.listeners.size > 0) {
+          toNotify.push(boundary)
+        }
+      }
+      // Pass 2: notify mounted React boundaries once all snapshots are ready.
+      for (const boundary of toNotify) {
+        for (const listener of boundary.listeners) listener()
+      }
     }
   }
 
-  const store = {
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    getSnapshot: () => snapshot
-  }
+  const rootStore = container.boundary!.store
 
   function Root() {
-    return useSyncExternalStore(store.subscribe, store.getSnapshot)
+    return useSyncExternalStore(rootStore.subscribe, rootStore.getSnapshot)
   }
 
   /** Mount the React subscription root and return its cleanup function. */

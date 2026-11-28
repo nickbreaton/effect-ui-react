@@ -3,7 +3,7 @@ import { Renderer, UiSchema } from "@effect/ui"
 import { BrowserHost } from "@effect/ui/html"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { KeyValueStore } from "effect/persistence"
-import { act, createElement } from "react"
+import { act, createContext, createElement, isValidElement, useContext } from "react"
 import { expect, test } from "vitest"
 import { DomTodoApp } from "./components/effect-ui/TodoApp"
 import { ReactTodoApp } from "./components/react/TodoApp"
@@ -283,7 +283,10 @@ test("untouched React subtrees bail out and keep stable handler references acros
     expect(staticRenders).toBe(1)
 
     // Capture cached ReactNode reference for StaticPanel before updating CounterView.
-    const staticNode = renderer.container.children[0]!.children[1]!
+    const appBoundary = renderer.container.children[0]!
+    expect(appBoundary.tag).toBe("$boundary")
+    expect(appBoundary.props.$name).toBe("BailoutApp")
+    const staticNode = appBoundary.children[0]!.children[1]!
     const cachedBefore = staticNode.cached
 
     // Click CounterView twice: only CounterView re-renders; StaticPanel bails out completely.
@@ -321,4 +324,267 @@ test("host supports moving and removing existing nodes", () => {
   host.remove(b)
   expect(container.children).toEqual([a])
   expect(host.parentOf(b)).toBeUndefined()
+})
+
+test("per-component React boundaries isolate updates, preserve names, and pass React context", async () => {
+  const ThemeContext = createContext("dark")
+  let parentProbeRenders = 0
+  const childRenders = new Map<string, number>()
+
+  function ParentProbe({ label }: { label: string }) {
+    parentProbeRenders++
+    return createElement("h2", null, label)
+  }
+
+  function ThemeProvider({ theme, children }: { theme: string; children?: React.ReactNode }) {
+    return createElement(ThemeContext.Provider, { value: theme }, children)
+  }
+
+  function ChildButton({ id, count, onInc }: { id: string; count: number; onInc?: () => void }) {
+    const theme = useContext(ThemeContext)
+    childRenders.set(id, (childRenders.get(id) ?? 0) + 1)
+    return createElement("button", { type: "button", "data-id": id, onClick: onInc }, `${id}:${count}:${theme}`)
+  }
+
+  const ChildMsg = UiSchema.TaggedEnum({ Inc: {} })
+  const CounterChild = component({
+    name: "CounterChild",
+    props: Schema.Struct({ id: Schema.String }),
+    model: Schema.Struct({ count: Schema.Number }),
+    message: ChildMsg
+  }).make({
+    init: () => ({ count: 0 }),
+    update: {
+      Inc: ($) => $.evolve({ count: (n) => n + 1 })
+    },
+    view: (h, model) =>
+      h.react(ChildButton, {
+        id: h.props.id,
+        count: model.count,
+        onInc: h.dispatch(ChildMsg.Inc())
+      })
+  })
+
+  const ParentMsg = UiSchema.TaggedEnum({ ToggleTheme: {} })
+  const ParentApp = component({
+    name: "ParentApp",
+    model: Schema.Struct({ theme: Schema.String }),
+    message: ParentMsg
+  }).make({
+    init: () => ({ theme: "dark" }),
+    update: {
+      ToggleTheme: ($) => $.evolve({ theme: (t) => (t === "dark" ? "light" : "dark") })
+    },
+    view: (h, model) =>
+      h.react(ThemeProvider, {
+        theme: model.theme,
+        children: [
+          h.react(ParentProbe, { label: "Header" }),
+          h.button.attr("data-id", "theme").on("click", ParentMsg.ToggleTheme()).children(model.theme),
+          CounterChild(h, { key: "a", props: { id: "a" } }),
+          CounterChild(h, { key: "b", props: { id: "b" } })
+        ]
+      })
+  })
+
+  const renderer = createReactHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = Layer.effectDiscard(
+    Effect.gen(function*() {
+      yield* Renderer.mount(ParentApp, {}, renderer.container).pipe(
+        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+      )
+      const unmount = renderer.renderInto(element)
+      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    })
+  )
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
+    })
+
+    const parentBoundary = renderer.container.children[0]!
+    const themeProviderNode = parentBoundary.children[0]!
+    const childABoundary = themeProviderNode.children[2]!
+    const childBBoundary = themeProviderNode.children[3]!
+
+    // Named React component types are shared per Effect UI component name.
+    expect(isValidElement(parentBoundary.cached)).toBe(true)
+    expect(isValidElement(childABoundary.cached)).toBe(true)
+    expect(isValidElement(childBBoundary.cached)).toBe(true)
+    const parentType = (parentBoundary.cached as React.ReactElement).type as React.ComponentType
+    const childAType = (childABoundary.cached as React.ReactElement).type as React.ComponentType
+    const childBType = (childBBoundary.cached as React.ReactElement).type as React.ComponentType
+    expect(parentType.displayName).toBe("ParentApp")
+    expect(childAType.displayName).toBe("CounterChild")
+    expect(childAType).toBe(childBType)
+
+    expect(parentProbeRenders).toBe(1)
+    expect(childRenders.get("a")).toBe(1)
+    expect(childRenders.get("b")).toBe(1)
+
+    const rootSnapshotBefore = renderer.container.boundary!.store.getSnapshot()
+    const parentSnapshotBefore = parentBoundary.boundary!.store.getSnapshot()
+    const childBSnapshotBefore = childBBoundary.boundary!.store.getSnapshot()
+
+    // Updating child "a" must not dirty or re-render Root, ParentApp, or sibling "b".
+    const btnA = element.querySelector<HTMLButtonElement>('button[data-id="a"]')!
+    await clickElement(btnA, true)
+    await clickElement(btnA, true)
+
+    expect(btnA.textContent).toBe("a:2:dark")
+    expect(childRenders.get("a")).toBe(3)
+    expect(childRenders.get("b")).toBe(1)
+    expect(parentProbeRenders).toBe(1)
+    expect(renderer.container.boundary!.store.getSnapshot()).toBe(rootSnapshotBefore)
+    expect(parentBoundary.boundary!.store.getSnapshot()).toBe(parentSnapshotBefore)
+    expect(childBBoundary.boundary!.store.getSnapshot()).toBe(childBSnapshotBefore)
+
+    // React Context updates in ParentApp propagate cleanly across $boundary children.
+    const themeBtn = element.querySelector<HTMLButtonElement>('button[data-id="theme"]')!
+    await clickElement(themeBtn, true)
+    expect(btnA.textContent).toBe("a:2:light")
+    expect(element.querySelector<HTMLButtonElement>('button[data-id="b"]')!.textContent).toBe("b:0:light")
+    expect(parentProbeRenders).toBe(1)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+test("Effect UI slots update cleanly across per-component React boundaries", async () => {
+  const Card = component({
+    name: "SlotCard",
+    model: Schema.Boolean,
+    message: Schema.Literal("Toggle"),
+    slots: ["body"]
+  }).make({
+    init: () => true,
+    update: ($) => !$.model,
+    view: (h, open) =>
+      h.section.children(
+        h.button.attr("data-id", "toggle").on("click", "Toggle").children(open ? "Hide" : "Show"),
+        open && h.div.attr("data-id", "slot-body").children(h.slots.body)
+      )
+  })
+
+  const Page = component({
+    name: "SlotPage",
+    model: Schema.Number,
+    message: Schema.Literal("Like")
+  }).make({
+    init: () => 0,
+    update: ($) => $.model + 1,
+    view: (h, likes) =>
+      Card(h, {
+        key: "card",
+        slots: {
+          body: h.button.attr("data-id", "like").on("click", "Like").children(`${likes} likes`)
+        }
+      })
+  })
+
+  const renderer = createReactHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = Layer.effectDiscard(
+    Effect.gen(function*() {
+      yield* Renderer.mount(Page, {}, renderer.container).pipe(
+        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+      )
+      const unmount = renderer.renderInto(element)
+      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    })
+  )
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
+    })
+
+    const likeBtn = () => element.querySelector<HTMLButtonElement>('button[data-id="like"]')
+    expect(likeBtn()?.textContent).toBe("0 likes")
+
+    await clickElement(likeBtn()!, true)
+    expect(likeBtn()?.textContent).toBe("1 likes")
+
+    // Hide and show the slot via the child boundary.
+    const toggleBtn = element.querySelector<HTMLButtonElement>('button[data-id="toggle"]')!
+    await clickElement(toggleBtn, true)
+    expect(likeBtn()).toBeNull()
+    await clickElement(toggleBtn, true)
+    expect(likeBtn()?.textContent).toBe("1 likes")
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+test("detached keepAlive boundaries do not notify while hidden and render fresh state on re-attach", async () => {
+  const { host, container, renderInto } = createReactHost()
+  const element = document.createElement("div")
+  document.body.append(element)
+  let unmount!: () => void
+  await act(async () => {
+    unmount = renderInto(element)
+  })
+
+  try {
+    const keptBoundary = host.createElement("$boundary")
+    host.setProp(keptBoundary, "$name", "KeptPanel")
+    const span = host.createElement("span")
+    const text = host.createText("initial")
+    host.insertBefore(span, text, undefined)
+    host.insertBefore(keptBoundary, span, undefined)
+    host.insertBefore(container, keptBoundary, undefined)
+
+    await act(async () => {
+      host.commit?.()
+    })
+    expect(element.textContent).toBe("initial")
+
+    // Move into an offscreen keepAlive container.
+    const offscreen = host.createContainer!()
+    host.insertBefore(offscreen, keptBoundary, undefined)
+    await act(async () => {
+      host.commit?.()
+    })
+    expect(element.textContent).toBe("")
+
+    // Mutate while detached; commit should skip detached boundaries without losing dirty state.
+    let detachedNotified = false
+    const unsub = keptBoundary.boundary!.store.subscribe(() => {
+      detachedNotified = true
+    })
+    host.setText(text, "updated-while-hidden")
+    await act(async () => {
+      host.commit?.()
+    })
+    unsub()
+    expect(detachedNotified).toBe(false)
+
+    // Re-attach to live tree; React must render the updated snapshot.
+    host.insertBefore(container, keptBoundary, undefined)
+    await act(async () => {
+      host.commit?.()
+    })
+    expect(element.textContent).toBe("updated-while-hidden")
+  } finally {
+    await act(async () => {
+      unmount()
+    })
+    element.remove()
+  }
 })

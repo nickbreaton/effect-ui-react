@@ -19,6 +19,9 @@ export function renderView<Msg>(content: View.Input<Msg, never>): ReactNode {
     if (node.refKey !== undefined || node.mount !== undefined) {
       throw new Error("renderView does not support Effect UI refs or onMount work")
     }
+    if (node.tag === "$boundary") {
+      return createElement(Fragment, { key: node.elementKey ?? index }, ...node.children.map(render))
+    }
     return toReactElement(node, node.children.map(render), node.elementKey ?? index)
   }
 

@@ -22,7 +22,7 @@ export interface Elements extends View.Elements {
   readonly Host: never
 }
 
-export const component = Component.withElements<Elements>({
+const defineBase = Component.withElements<Elements>({
   ...Html.vocabulary,
   // Effect UI installs tags directly on the helper prototype. Its public
   // vocabulary type only describes builders, so the callable extensions need
@@ -35,3 +35,26 @@ export const component = Component.withElements<Elements>({
   } as unknown as View.Vocabulary<Elements>["tags"],
   Elements: undefined
 })
+
+export const component: Component.Define<Elements> = ((
+  options: Parameters<Component.Define<Elements>>[0]
+) => {
+  const def = defineBase(options)
+  const makeBase = def.make as (rest: Record<string, unknown>) => unknown
+  // Wrap each view-bearing Effect UI component in a virtual $boundary host node
+  // so React mounts a named subscription boundary per component instance.
+  ;(def as { make: unknown }).make = (rest: Record<string, unknown>) => {
+    if (typeof rest.view !== "function") {
+      return makeBase(rest)
+    }
+    const userView = rest.view as (h: unknown, model: unknown) => View.Input<unknown, unknown>
+    return makeBase({
+      ...rest,
+      view: (h: unknown, model: unknown) =>
+        new View.ContainerBuilder<any, any, Record<string, unknown>>("$boundary")
+          .prop("$name", def.name)
+          .children(userView(h, model))
+    })
+  }
+  return def
+}) as unknown as Component.Define<Elements>

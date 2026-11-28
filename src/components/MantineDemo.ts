@@ -1,7 +1,13 @@
 import { UiSchema } from "@effect/ui"
-import { Accordion, Badge, Button, Card, Group, Progress, Slider, Stack, Text } from "@mantine/core"
+import { Accordion, Badge as MantineBadge, Button as MantineButton, Card as MantineCard, Group, Progress, Slider, Stack, Text as MantineText } from "@mantine/core"
 import { Schema } from "effect"
 import { component } from "../package"
+
+// Specialize polymorphic components once so the bridge retains DOM props and events.
+const Card = MantineCard<"div">
+const Text = MantineText<"p">
+const Badge = MantineBadge<"div">
+const Button = MantineButton<"button">
 
 const Message = UiSchema.TaggedEnum({ LevelChanged: { value: Schema.Number } })
 
@@ -17,13 +23,13 @@ export const MantineDemo = component({
   view: (h, { value }) => h.section.attr("aria-label", "Mantine demo").children(
     h.h2.children("Mantine"),
     h.p.children("Styled React components using the same generic bridge."),
-    h.react(Card<"div">, { withBorder: true, shadow: "sm", radius: "md", padding: "lg" }).children(
+    h.react(Card, { withBorder: true, shadow: "sm", radius: "md", padding: "lg" }).children(
       h.react(Stack, { gap: "lg" }).children(
         h.react(Group, { justify: "space-between" }).children(
-          h.react(Text<"p">, { fw: 600 }).children("Project progress"),
-          h.react(Badge<"div">, { variant: "light", color: "indigo" }).children(`${value}%`)
+          h.react(Text, { fw: 600 }).children("Project progress"),
+          h.react(Badge, { variant: "light", color: "indigo" }).children(`${value}%`)
         ),
-        h.react(Text<"p">, { size: "sm", c: "dimmed" }).children(
+        h.react(Text, { size: "sm", c: "dimmed" }).children(
           "Move the slider. Effect UI owns the value; Mantine handles the UI."
         ),
         h.react(Slider, {
@@ -36,7 +42,7 @@ export const MantineDemo = component({
           mb: "md"
         }).on("onChange", ([value]) => Message.LevelChanged({ value })),
         h.react(Progress, { value, color: "indigo", size: "lg", radius: "xl", "aria-label": "Project progress" }),
-        h.react(Button<"button">, { variant: "light", color: "indigo" })
+        h.react(Button, { variant: "light", color: "indigo" })
           .on("onClick", Message.LevelChanged({ value: 40 })).children("Reset progress"),
         h.react(Accordion, { variant: "separated", defaultValue: "about" }).children(
           h.react(Accordion.Item, { value: "about" }).children(

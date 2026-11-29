@@ -1,5 +1,6 @@
 import { Renderer } from "@effect/ui"
-import { Predicate } from "effect"
+import { BrowserHost, Html } from "@effect/ui/html"
+import { type Context, Layer, Predicate } from "effect"
 import {
   createElement,
   Fragment,
@@ -86,6 +87,8 @@ export interface HostNode {
   children: HostNode[]
   parent?: HostNode
   events?: Renderer.Events
+  /** Mounted DOM/component instance captured by React's ref callback, when attached. */
+  domNode?: unknown
   /** @internal */
   dirty: boolean
   /** @internal */
@@ -94,6 +97,10 @@ export interface HostNode {
   handlerCache?: EventHandlerCache
   /** @internal */
   boundary?: BoundaryState
+  /** @internal */
+  refCallback?: (instance: unknown) => void
+  /** @internal */
+  pendingRefActions?: Array<(instance: unknown) => void>
 }
 
 function shallowEqualRecords(a: unknown, b: unknown): boolean {
@@ -126,8 +133,55 @@ function sameKeys(
 export function createReactHost() {
   let nextId = 0
   let pendingSelection: PendingSelection | undefined
+  const hostNodes = new WeakSet<HostNode>()
   const dirtyBoundaries = new Set<HostNode>()
   const boundaryComponents = new Map<string, ComponentType<{ readonly store: BoundaryStore }>>()
+
+  function getRefCallback(target: HostNode): (instance: unknown) => void {
+    if (target.refCallback === undefined) {
+      target.refCallback = (instance: unknown) => {
+        if (instance == null) {
+          target.domNode = undefined
+          return
+        }
+        target.domNode = instance
+        const actions = target.pendingRefActions
+        if (actions !== undefined && actions.length > 0) {
+          target.pendingRefActions = undefined
+          for (const action of actions) {
+            action(instance)
+          }
+        }
+      }
+    }
+    return target.refCallback
+  }
+
+  function resolveDomElement(element: Element): Element | undefined {
+    if (hostNodes.has(element as unknown as HostNode)) {
+      const dom = (element as unknown as HostNode).domNode
+      return dom instanceof Element ? dom : undefined
+    }
+    return element instanceof Element ? element : undefined
+  }
+
+  function runOnElement(element: Element, fn: (dom: Element) => void) {
+    if (hostNodes.has(element as unknown as HostNode)) {
+      const hostNode = element as unknown as HostNode
+      if (hostNode.domNode instanceof Element) {
+        fn(hostNode.domNode)
+        return
+      }
+      if (hostNode.pendingRefActions === undefined) {
+        hostNode.pendingRefActions = []
+      }
+      hostNode.pendingRefActions.push((instance) => {
+        if (instance instanceof Element) fn(instance)
+      })
+      return
+    }
+    if (element instanceof Element) fn(element)
+  }
 
   function captureActiveSelection(payload: unknown) {
     if (typeof document === "undefined" || isComposingPayload(payload)) return
@@ -247,6 +301,7 @@ export function createReactHost() {
       children: [],
       dirty: true
     }
+    hostNodes.add(created)
     if (tag === "$root" || tag === "$boundary") {
       created.boundary = createBoundary(created)
     }
@@ -280,12 +335,17 @@ export function createReactHost() {
     }
   }
 
-  function remove(child: HostNode) {
+  function detach(child: HostNode) {
     const parent = child.parent
     if (!parent) return
     parent.children.splice(parent.children.indexOf(child), 1)
     child.parent = undefined
     markDirty(parent)
+  }
+
+  function remove(child: HostNode) {
+    child.pendingRefActions = undefined
+    detach(child)
   }
 
   function toReact(target: HostNode): ReactNode {
@@ -304,13 +364,15 @@ export function createReactHost() {
       if (hasHandlers && target.handlerCache === undefined) {
         target.handlerCache = new Map()
       }
+      const attachRef = target.tag !== "$react" || target.props.$hasRef === true
       next = toReactElement(
         target,
         target.children.map(toReact),
         target.id,
         target.events,
         () => target.events,
-        target.handlerCache
+        target.handlerCache,
+        attachRef ? getRefCallback(target) : undefined
       )
     }
     target.cached = next
@@ -321,7 +383,7 @@ export function createReactHost() {
   const host: Renderer.Host<HostNode> = {
     elements: ["html"],
     controlled: new Set(["value", "checked", "selected"]),
-    // DOM refs and Effect UI onMount timing are outside this prototype.
+    // Effect UI onMount timing is outside this prototype.
     runsMounts: false,
     createElement: node,
     createText: (text) => ({ ...node("$text"), text }),
@@ -369,7 +431,7 @@ export function createReactHost() {
       if (currentIndex >= 0 && (currentIndex === targetIndex - 1 || (ref === undefined && currentIndex === parent.children.length - 1))) {
         return
       }
-      remove(child)
+      detach(child)
       const insertIndex = ref === undefined ? parent.children.length : parent.children.indexOf(ref)
       if (insertIndex < 0) throw new Error("Reference node is not a child of parent")
       parent.children.splice(insertIndex, 0, child)
@@ -425,6 +487,51 @@ export function createReactHost() {
     }
   }
 
+  const emptyRect: Html.Rect = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0
+  }
+
+  const htmlHost: Context.Service.Shape<typeof Html.Host> = {
+    focus: (element, options) => {
+      pendingSelection = undefined
+      runOnElement(element, (dom) => BrowserHost.htmlHost.focus(dom, options))
+    },
+    blur: (element) => {
+      pendingSelection = undefined
+      runOnElement(element, (dom) => BrowserHost.htmlHost.blur(dom))
+    },
+    scrollIntoView: (element, options) =>
+      runOnElement(element, (dom) => BrowserHost.htmlHost.scrollIntoView(dom, options)),
+    measure: (element) => {
+      const dom = resolveDomElement(element)
+      return dom !== undefined ? BrowserHost.htmlHost.measure(dom) : emptyRect
+    },
+    select: (element, options) => {
+      pendingSelection = undefined
+      runOnElement(element, (dom) => BrowserHost.htmlHost.select(dom, options))
+    },
+    requestSubmit: (element) => {
+      const dom = resolveDomElement(element)
+      return dom !== undefined ? BrowserHost.htmlHost.requestSubmit(dom) : false
+    },
+    showPicker: (element) => {
+      const dom = resolveDomElement(element)
+      return dom !== undefined ? BrowserHost.htmlHost.showPicker(dom) : false
+    }
+  }
+
+  const layer = Layer.merge(
+    Renderer.layer(host),
+    Layer.succeed(Html.Host, htmlHost)
+  )
+
   const rootStore = container.boundary!.store
 
   function Root() {
@@ -438,5 +545,5 @@ export function createReactHost() {
     return () => root.unmount()
   }
 
-  return { host, container, Root, renderInto }
+  return { host, htmlHost, layer, container, Root, renderInto }
 }

@@ -3,8 +3,9 @@ import { Button } from "@base-ui/react/button"
 import { Checkbox } from "@base-ui/react/checkbox"
 import { Field } from "@base-ui/react/field"
 import { Input } from "@base-ui/react/input"
-import { View } from "@effect/ui"
-import type { ReactNode } from "react"
+import { Renderer, View } from "@effect/ui"
+import { Html } from "@effect/ui/html"
+import type { ReactNode, Ref } from "react"
 import { expectTypeOf } from "vitest"
 import type { Elements } from "./component"
 
@@ -34,6 +35,11 @@ function MouseTracker(_props: {
 
 function Disclosure(_props: {
   children?: ReactNode | ((state: { open: boolean }) => ReactNode)
+}) { return null }
+
+function TypedInput(_props: {
+  ref?: Ref<HTMLInputElement>
+  value: string
 }) { return null }
 
 export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
@@ -142,4 +148,20 @@ export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
   h.react(Required, { title: "Save", unknownProp: true })
   // @ts-expect-error h.dispatch (returning void) is rejected on non-void selectors.
   h.react(Slider, { value: 50, formatValue: h.dispatch((v: number) => ({ _tag: "Volume", volume: v })) })
+
+  // Effect UI refs work on HTML builders and React components that accept a matching ref prop.
+  const inputRef = Html.ref("TodoInput", "input")
+  const divRef = Html.ref("Box", "div")
+  const numRef = Renderer.ref<number>("Num")
+  h.input.ref(inputRef)
+  h.react(Input, { ref: inputRef, value: "hi" })
+  h.react(Input, { ref: (_el) => {}, value: "hi" })
+  h.react(TypedInput, { ref: inputRef, value: "hi" })
+
+  // @ts-expect-error Ref element type must match the component's ref target.
+  h.react(TypedInput, { ref: divRef, value: "hi" })
+  // @ts-expect-error Non-element refs are rejected for element-targeted components.
+  h.react(Input, { ref: numRef, value: "hi" })
+  // @ts-expect-error Components without a ref prop reject Effect UI refs.
+  h.react(Required, { title: "Save", ref: divRef })
 }

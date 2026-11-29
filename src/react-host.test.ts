@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { Input } from "@base-ui/react/input"
-import { Renderer, UiSchema } from "@effect/ui"
-import { BrowserHost } from "@effect/ui/html"
-import { Effect, Exit, Layer, Schema, Scope } from "effect"
+import { Command, Renderer, UiSchema } from "@effect/ui"
+import { BrowserHost, Html, HtmlCommand } from "@effect/ui/html"
+import { Effect, Exit, Layer, Option, Schema, Scope } from "effect"
 import { KeyValueStore } from "effect/persistence"
-import { act, createContext, createElement, isValidElement, useContext } from "react"
-import { expect, test } from "vitest"
+import { StrictMode, act, createContext, createElement, isValidElement, useContext } from "react"
+import { createRoot } from "react-dom/client"
+import { expect, test, vi } from "vitest"
 import { DomTodoApp } from "./components/effect-ui/TodoApp"
 import { ReactTodoApp } from "./components/react/TodoApp"
 import { component, createReactHost } from "./package"
@@ -117,7 +118,7 @@ test("React renderer panel (Base UI) supports full todo workflow", async () => {
   const layer = Layer.effectDiscard(
     Effect.gen(function*() {
       yield* Renderer.mount(ReactTodoApp, {}, renderer.container).pipe(
-        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+        Effect.provide(renderer.layer)
       )
       const unmount = renderer.renderInto(element)
       yield* Effect.addFinalizer(() => Effect.sync(unmount))
@@ -169,7 +170,7 @@ test("React and Effect UI panels stay live-synced through one shared TodoStore l
     Effect.gen(function*() {
       const renderer = createReactHost()
       yield* Renderer.mount(ReactTodoApp, {}, renderer.container).pipe(
-        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+        Effect.provide(renderer.layer)
       )
       const unmount = renderer.renderInto(reactEl)
       yield* Effect.addFinalizer(() => Effect.sync(unmount))
@@ -267,7 +268,7 @@ test("untouched React subtrees bail out and keep stable handler references acros
   const layer = Layer.effectDiscard(
     Effect.gen(function*() {
       yield* Renderer.mount(App, {}, renderer.container).pipe(
-        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+        Effect.provide(renderer.layer)
       )
       const unmount = renderer.renderInto(element)
       yield* Effect.addFinalizer(() => Effect.sync(unmount))
@@ -314,8 +315,8 @@ test("untouched React subtrees bail out and keep stable handler references acros
 
 test("host supports moving and removing existing nodes", () => {
   const { host, container } = createReactHost()
-  const a = host.createElement("div")
-  const b = host.createElement("span")
+  const a = host.createElement("div", {})
+  const b = host.createElement("span", {})
   host.insertBefore(container, a, undefined)
   host.insertBefore(container, b, undefined)
   host.insertBefore(container, b, a)
@@ -396,7 +397,7 @@ test("per-component React boundaries isolate updates, preserve names, and pass R
   const layer = Layer.effectDiscard(
     Effect.gen(function*() {
       yield* Renderer.mount(ParentApp, {}, renderer.container).pipe(
-        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+        Effect.provide(renderer.layer)
       )
       const unmount = renderer.renderInto(element)
       yield* Effect.addFinalizer(() => Effect.sync(unmount))
@@ -500,7 +501,7 @@ test("Effect UI slots update cleanly across per-component React boundaries", asy
   const layer = Layer.effectDiscard(
     Effect.gen(function*() {
       yield* Renderer.mount(Page, {}, renderer.container).pipe(
-        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+        Effect.provide(renderer.layer)
       )
       const unmount = renderer.renderInto(element)
       yield* Effect.addFinalizer(() => Effect.sync(unmount))
@@ -543,9 +544,9 @@ test("detached keepAlive boundaries do not notify while hidden and render fresh 
   })
 
   try {
-    const keptBoundary = host.createElement("$boundary")
+    const keptBoundary = host.createElement("$boundary", {})
     host.setProp(keptBoundary, "$name", "KeptPanel")
-    const span = host.createElement("span")
+    const span = host.createElement("span", {})
     const text = host.createText("initial")
     host.insertBefore(span, text, undefined)
     host.insertBefore(keptBoundary, span, undefined)
@@ -620,7 +621,7 @@ test("preserves caret position when editing in the middle of a controlled React 
   const layer = Layer.effectDiscard(
     Effect.gen(function*() {
       yield* Renderer.mount(ControlledApp, {}, renderer.container).pipe(
-        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+        Effect.provide(renderer.layer)
       )
       const unmount = renderer.renderInto(element)
       yield* Effect.addFinalizer(() => Effect.sync(unmount))
@@ -708,7 +709,7 @@ test("preserves caret position when controlled input transforms text (e.g. upper
   const layer = Layer.effectDiscard(
     Effect.gen(function*() {
       yield* Renderer.mount(UppercaseApp, {}, renderer.container).pipe(
-        Effect.provideService(Renderer.Renderer, { host: renderer.host })
+        Effect.provide(renderer.layer)
       )
       const unmount = renderer.renderInto(element)
       yield* Effect.addFinalizer(() => Effect.sync(unmount))
@@ -759,6 +760,422 @@ test("preserves caret position when controlled input transforms text (e.g. upper
     expect(input.value).toBe("HEASSLLO WORLDSS")
     expect(input.selectionStart).toBe(16)
     expect(input.selectionEnd).toBe(16)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+test("HtmlCommand refs work on HTML elements, React components, keyed lists, and missing refs", async () => {
+  const HtmlInput = Html.ref("HtmlInput", "input")
+  const ReactInput = Html.ref("ReactInput", "input")
+  const FormRef = Html.ref("FormRef", "form")
+  const RowButton = Html.ref("RowButton", "button")
+  const MissingEl = Html.ref("MissingEl", "div")
+
+  const Msg = UiSchema.TaggedEnum({
+    FocusReact: {},
+    BlurReact: {},
+    SelectHtml: {},
+    FocusRow: { id: Schema.String },
+    MeasureHtml: {},
+    Measured: { width: Schema.Number, height: Schema.Number },
+    RequestSubmit: {},
+    SubmittedForm: {},
+    FocusMissing: {},
+    FocusMissingResult: { found: Schema.Boolean }
+  })
+
+  const RefApp = component({
+    name: "RefApp",
+    model: Schema.Struct({
+      width: Schema.Number,
+      height: Schema.Number,
+      submits: Schema.Number,
+      missingFound: Schema.optional(Schema.Boolean)
+    }),
+    message: Msg
+  }).make({
+    init: () => ({ width: 0, height: 0, submits: 0, missingFound: undefined }),
+    update: {
+      FocusReact: ($) => $.run(HtmlCommand.Focus.make({ ref: ReactInput }).pipe(Command.asNoop)),
+      BlurReact: ($) => $.run(HtmlCommand.Blur.make({ ref: ReactInput }).pipe(Command.asNoop)),
+      SelectHtml: ($) =>
+        $.run(HtmlCommand.Select.make({ ref: HtmlInput, options: { start: 1, end: 4 } }).pipe(Command.asNoop)),
+      FocusRow: ($, { id }) => $.run(HtmlCommand.Focus.make({ ref: RowButton.at(id) }).pipe(Command.asNoop)),
+      MeasureHtml: ($) =>
+        $.run(
+          HtmlCommand.measure(HtmlInput, (rect) =>
+            Option.match(rect, {
+              onNone: () => Msg.Measured({ width: -1, height: -1 }),
+              onSome: (r) => Msg.Measured({ width: r.width, height: r.height })
+            })
+          )
+        ),
+      Measured: ($, { width, height }) => $.evolve({ width: () => width, height: () => height }),
+      RequestSubmit: ($) => $.run(HtmlCommand.RequestSubmit.make({ ref: FormRef }).pipe(Command.asNoop)),
+      SubmittedForm: ($) => $.evolve({ submits: (n) => n + 1 }),
+      FocusMissing: ($) =>
+        $.run(HtmlCommand.focus(MissingEl, ({ found }) => Msg.FocusMissingResult({ found }))),
+      FocusMissingResult: ($, { found }) => $.evolve({ missingFound: () => found })
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.form.ref(FormRef).on("submit", Msg.SubmittedForm(), { preventDefault: "always" }).children(
+          h.input.ref(HtmlInput).attr("data-id", "html-input").attr("readonly", "").value("abcdef")
+        ),
+        h.react(Input, {
+          ref: ReactInput,
+          type: "text",
+          readOnly: true,
+          value: "react-value",
+          id: "react-input"
+        }),
+        ...["one", "two"].map((id) =>
+          h.button.key(id).ref(RowButton.at(id)).attr("data-row", id).children(id)
+        ),
+        h.button.attr("data-action", "focus-react").on("click", Msg.FocusReact()).children("Focus React"),
+        h.button.attr("data-action", "blur-react").on("click", Msg.BlurReact()).children("Blur React"),
+        h.button.attr("data-action", "select-html").on("click", Msg.SelectHtml()).children("Select HTML"),
+        h.button.attr("data-action", "focus-row-two").on("click", Msg.FocusRow({ id: "two" })).children("Focus Row 2"),
+        h.button.attr("data-action", "measure").on("click", Msg.MeasureHtml()).children("Measure"),
+        h.button.attr("data-action", "request-submit").on("click", Msg.RequestSubmit()).children("Request Submit"),
+        h.button.attr("data-action", "missing").on("click", Msg.FocusMissing()).children("Missing"),
+        h.span.attr("data-status", "true").children(
+          `${model.width}x${model.height}:${model.submits}:${String(model.missingFound)}`
+        )
+      )
+  })
+
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    x: 10,
+    y: 20,
+    width: 120,
+    height: 40,
+    top: 20,
+    right: 130,
+    bottom: 60,
+    left: 10,
+    toJSON: () => ({})
+  })
+
+  const renderer = createReactHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = Layer.effectDiscard(
+    Effect.gen(function*() {
+      yield* Renderer.mount(RefApp, {}, renderer.container).pipe(
+        Effect.provide(renderer.layer)
+      )
+      const unmount = renderer.renderInto(element)
+      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    })
+  )
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
+    })
+
+    const htmlInput = element.querySelector<HTMLInputElement>('[data-id="html-input"]')!
+    const reactInput = element.querySelector<HTMLInputElement>("#react-input")!
+    const rowTwo = element.querySelector<HTMLButtonElement>('[data-row="two"]')!
+
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-action="focus-react"]')!, true)
+    expect(document.activeElement).toBe(reactInput)
+
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-action="blur-react"]')!, true)
+    expect(document.activeElement).not.toBe(reactInput)
+
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-action="select-html"]')!, true)
+    expect(htmlInput.selectionStart).toBe(1)
+    expect(htmlInput.selectionEnd).toBe(4)
+
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-action="focus-row-two"]')!, true)
+    expect(document.activeElement).toBe(rowTwo)
+
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-action="measure"]')!, true)
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-action="request-submit"]')!, true)
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-action="missing"]')!, true)
+    expect(element.querySelector('[data-status="true"]')?.textContent).toBe("120x40:1:false")
+  } finally {
+    rectSpy.mockRestore()
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+test("HtmlCommand.focus focuses a newly mounted element in the same update, including under StrictMode", async () => {
+  const RevealInput = Html.ref("RevealInput", "input")
+  const Msg = UiSchema.TaggedEnum({ Open: {} })
+
+  const RevealApp = component({
+    name: "RevealApp",
+    model: Schema.Struct({ open: Schema.Boolean }),
+    message: Msg
+  }).make({
+    init: () => ({ open: false }),
+    update: {
+      Open: ($) =>
+        $.evolve({ open: () => true }).run(
+          HtmlCommand.Focus.make({ ref: RevealInput }).pipe(Command.asNoop)
+        )
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.button.attr("data-open", "true").on("click", Msg.Open()).children("Open"),
+        model.open &&
+          h.react(Input, {
+            ref: RevealInput,
+            type: "text",
+            defaultValue: ""
+          })
+      )
+  })
+
+  const renderer = createReactHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = Layer.effectDiscard(
+    Effect.gen(function*() {
+      yield* Renderer.mount(RevealApp, {}, renderer.container).pipe(
+        Effect.provide(renderer.layer)
+      )
+      const root = createRoot(element)
+      root.render(createElement(StrictMode, null, createElement(renderer.Root)))
+      yield* Effect.addFinalizer(() => Effect.sync(() => root.unmount()))
+    })
+  )
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
+    })
+
+    expect(element.querySelector("input")).toBeNull()
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-open="true"]')!, true)
+    const revealed = element.querySelector<HTMLInputElement>("input")!
+    expect(revealed).not.toBeNull()
+    expect(document.activeElement).toBe(revealed)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+// Unsupported ref behaviors (expected to fail under React's async commit + virtual HostNode model).
+
+test("unsupported: HtmlCommand.measure on a newly mounted element in the same update", async () => {
+  const Panel = Html.ref("Panel", "div")
+  const Msg = UiSchema.TaggedEnum({
+    Open: {},
+    Measured: { width: Schema.Number, height: Schema.Number }
+  })
+
+  const MeasureNewApp = component({
+    name: "MeasureNewApp",
+    model: Schema.Struct({ open: Schema.Boolean, width: Schema.Number, height: Schema.Number }),
+    message: Msg
+  }).make({
+    init: () => ({ open: false, width: 0, height: 0 }),
+    update: {
+      Open: ($) =>
+        $.evolve({ open: () => true }).run(
+          HtmlCommand.measure(Panel, (rect) =>
+            Option.match(rect, {
+              onNone: () => Msg.Measured({ width: -1, height: -1 }),
+              onSome: (r) => Msg.Measured({ width: r.width, height: r.height })
+            })
+          )
+        ),
+      Measured: ($, { width, height }) => $.evolve({ width: () => width, height: () => height })
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.button.attr("data-open", "true").on("click", Msg.Open()).children("Open"),
+        model.open && h.div.ref(Panel).children("Popover"),
+        h.span.attr("data-size", "true").children(`${model.width}x${model.height}`)
+      )
+  })
+
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+    x: 0,
+    y: 0,
+    width: 120,
+    height: 40,
+    top: 0,
+    right: 120,
+    bottom: 40,
+    left: 0,
+    toJSON: () => ({})
+  })
+
+  const renderer = createReactHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = Layer.effectDiscard(
+    Effect.gen(function*() {
+      yield* Renderer.mount(MeasureNewApp, {}, renderer.container).pipe(
+        Effect.provide(renderer.layer)
+      )
+      const unmount = renderer.renderInto(element)
+      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    })
+  )
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
+    })
+
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-open="true"]')!, true)
+    expect(element.querySelector('[data-size="true"]')?.textContent).toBe("120x40")
+  } finally {
+    rectSpy.mockRestore()
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+test("unsupported: updating props and running HtmlCommand.select on an already-mounted input in the same update", async () => {
+  const EmailInput = Html.ref("EmailInput", "input")
+  const Msg = UiSchema.TaggedEnum({
+    PopulateAndSelect: {},
+    Changed: { value: Schema.String }
+  })
+
+  const UpdateAndSelectApp = component({
+    name: "UpdateAndSelectApp",
+    model: Schema.Struct({ text: Schema.String }),
+    message: Msg
+  }).make({
+    init: () => ({ text: "" }),
+    update: {
+      PopulateAndSelect: ($) =>
+        $.evolve({ text: () => "hello world" }).run(
+          HtmlCommand.Select.make({ ref: EmailInput }).pipe(Command.asNoop)
+        ),
+      Changed: ($, { value }) => $.evolve({ text: () => value })
+    },
+    view: (h, model) =>
+      h.div.children(
+        h.input
+          .ref(EmailInput)
+          .attr("data-id", "email")
+          .value(model.text)
+          .on("input", ({ value }) => Msg.Changed({ value })),
+        h.button.attr("data-action", "select").on("click", Msg.PopulateAndSelect()).children("Populate")
+      )
+  })
+
+  const renderer = createReactHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = Layer.effectDiscard(
+    Effect.gen(function*() {
+      yield* Renderer.mount(UpdateAndSelectApp, {}, renderer.container).pipe(
+        Effect.provide(renderer.layer)
+      )
+      const unmount = renderer.renderInto(element)
+      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    })
+  )
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
+    })
+
+    const input = element.querySelector<HTMLInputElement>('[data-id="email"]')!
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-action="select"]')!, true)
+    expect(input.value).toBe("hello world")
+    expect(input.selectionStart).toBe(0)
+    expect(input.selectionEnd).toBe("hello world".length)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+test("unsupported: direct Renderer.Refs.lookup in a custom Command returns HostNode instead of the real DOM Element", async () => {
+  const TargetInput = Html.ref("TargetInput", "input")
+  let lookedUp: unknown
+
+  const InspectRef = Command.make(
+    "InspectRef",
+    { args: { ref: Renderer.Ref } },
+    ({ ref }) =>
+      Effect.gen(function*() {
+        const refs = yield* Renderer.Refs
+        const found = yield* refs.lookup(ref)
+        lookedUp = Option.getOrUndefined(found)
+      })
+  )
+
+  const Msg = UiSchema.TaggedEnum({ Inspect: {} })
+  const CustomRefApp = component({
+    name: "CustomRefApp",
+    model: Schema.Struct({}),
+    message: Msg
+  }).make({
+    init: () => ({}),
+    update: {
+      Inspect: ($) => $.run(InspectRef.make({ ref: TargetInput }).pipe(Command.asNoop))
+    },
+    view: (h) =>
+      h.div.children(
+        h.input.ref(TargetInput).attr("data-id", "target"),
+        h.button.attr("data-action", "inspect").on("click", Msg.Inspect()).children("Inspect")
+      )
+  })
+
+  const renderer = createReactHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = Layer.effectDiscard(
+    Effect.gen(function*() {
+      yield* Renderer.mount(CustomRefApp, {}, renderer.container).pipe(
+        Effect.provide(renderer.layer)
+      )
+      const unmount = renderer.renderInto(element)
+      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    })
+  )
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
+    })
+
+    const domInput = element.querySelector<HTMLInputElement>('[data-id="target"]')!
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-action="inspect"]')!, true)
+    expect(lookedUp).toBeInstanceOf(HTMLInputElement)
+    expect(lookedUp).toBe(domInput)
   } finally {
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))

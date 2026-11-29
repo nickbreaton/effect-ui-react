@@ -9,8 +9,7 @@ import {
   type RenderHelper
 } from "./react-element"
 
-// Reuse all HTML builders without requiring browser-host imperative services.
-// DOM commands/refs are intentionally unsupported in this tiny host.
+// Reuse all HTML builders alongside React components, backed by the React host's Html.Host service.
 type Tags<Msg> = Html.Tags<Msg> & {
   readonly react: ReactElement<Msg>
   readonly dispatch: DispatchHelper<Msg>
@@ -19,7 +18,7 @@ type Tags<Msg> = Html.Tags<Msg> & {
 
 export interface Elements extends View.Elements {
   readonly Tags: Tags<this["Msg"]>
-  readonly Host: never
+  readonly Host: Html.Host
 }
 
 const defineBase = Component.withElements<Elements>({

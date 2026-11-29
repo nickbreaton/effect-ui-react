@@ -1,6 +1,6 @@
-import { View } from "@effect/ui"
+import { type Renderer, View } from "@effect/ui"
 import { Predicate } from "effect"
-import type { ComponentType, ReactElement as ReactElementNode, ReactNode } from "react"
+import type { ComponentType, ReactElement as ReactElementNode, ReactNode, Ref as ReactRef } from "react"
 import { renderView } from "./render-view"
 
 const DispatchSymbol = Symbol.for("effect-ui-react/dispatch")
@@ -11,6 +11,15 @@ interface DispatchMarker {
 
 function isDispatchMarker(value: unknown): value is DispatchMarker {
   return Predicate.isObject(value) && DispatchSymbol in value
+}
+
+function isEffectRef(value: unknown): value is Renderer.Ref<unknown> {
+  return (
+    Predicate.isObject(value) &&
+    typeof (value as Record<string, unknown>).name === "string" &&
+    typeof (value as Record<string, unknown>).key === "string" &&
+    typeof (value as Record<string, unknown>).at === "function"
+  )
 }
 
 function isRenderCallback(value: unknown): value is (...args: ReadonlyArray<unknown>) => View.Input<unknown, never> {
@@ -40,8 +49,23 @@ type ChildrenField<P, Msg, C> = "children" extends keyof P
     : { readonly children: ChildrenValue<P["children"], Msg, C> }
   : {}
 
+type ExtractRefTarget<R> =
+  [NonNullable<R>] extends [ReactRef<infer T>] ? T : never
+
+type RefValue<R> =
+  | R
+  | (ExtractRefTarget<R> extends never
+    ? never
+    : Renderer.Ref<any> & { readonly "~Node"?: (_: never) => ExtractRefTarget<R> })
+
+type RefField<P> = "ref" extends keyof P
+  ? undefined extends P["ref"]
+    ? { readonly ref?: RefValue<P["ref"]> | undefined }
+    : { readonly ref: RefValue<P["ref"]> }
+  : {}
+
 export type ReactProps<P, Msg, C> = P extends unknown
-  ? Omit<P, "children"> & ChildrenField<P, Msg, C> & { readonly key?: string }
+  ? Omit<P, "children" | "ref"> & ChildrenField<P, Msg, C> & RefField<P> & { readonly key?: string }
   : never
 
 export interface DispatchHelper<Msg> {
@@ -107,6 +131,14 @@ export function reactElement(component: ComponentType<any>, rawProps?: Record<st
     for (const [name, value] of Object.entries(rawProps)) {
       if (name === "key") {
         if (typeof value === "string") builder = builder.key(value)
+        continue
+      }
+      if (name === "ref") {
+        if (isEffectRef(value)) {
+          builder = builder.ref(value).prop("$hasRef", true)
+        } else if (value !== undefined) {
+          cleanProps.ref = value
+        }
         continue
       }
       if (name === "children") {

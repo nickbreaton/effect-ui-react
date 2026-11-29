@@ -138,10 +138,11 @@ export function toReactElement(
   key: Key,
   binding?: Renderer.Events,
   getBinding?: () => Renderer.Events | undefined,
-  handlerCache?: EventHandlerCache
+  handlerCache?: EventHandlerCache,
+  refCallback?: (instance: unknown) => void
 ): ReactNode {
   const isReactNode = node.tag === "$react"
-  const { $component, $props, ...properties } = node.props
+  const { $component, $props, $hasRef, ...properties } = node.props
   const props: Record<string, unknown> = {}
 
   for (const [attr, value] of Object.entries(node.attrs)) {
@@ -151,6 +152,9 @@ export function toReactElement(
 
   Object.assign(props, properties, $props as Record<string, unknown> | undefined)
   props.key = key
+  if (refCallback !== undefined && (!isReactNode || $hasRef === true)) {
+    props.ref = refCallback
+  }
 
   if ("class" in props) {
     props.className = props.class

@@ -16,7 +16,7 @@ const ReactPanel = Layer.effectDiscard(
   Effect.gen(function*() {
     const renderer = createReactHost()
     yield* Renderer.mount(ReactTodoApp, {}, renderer.container).pipe(
-      Effect.provideService(Renderer.Renderer, { host: renderer.host })
+      Effect.provide(renderer.layer)
     )
     const unmount = renderer.renderInto(document.getElementById("react-root")!)
     yield* Effect.addFinalizer(() => Effect.sync(unmount))

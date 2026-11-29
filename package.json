@@ -14,8 +14,8 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@effect/platform-browser": "4.1.7",
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@22128c6",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@22128c6",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82",
     "effect": "4.1.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

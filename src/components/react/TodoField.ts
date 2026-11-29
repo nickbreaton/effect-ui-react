@@ -29,31 +29,37 @@ export const TodoField = React.component({
     Changed: ($, { value }) => $.emit(Events.Changed({ value }))
   },
   view: (h) =>
-    h.react(Field.Root)
-      .props({
-        invalid: h.props.error !== undefined,
-        className: "space-y-1"
-      })
-      .children(
-        h.div.prop("className", "flex items-baseline gap-[1ch]").children(
-          h.react(Field.Label).prop("className", "shrink-0").children(h.props.label),
-          h.react(Input)
-            .props({
+    h.element(Field.Root, {
+      invalid: h.props.error !== undefined,
+      className: "space-y-1",
+      children: [
+        h.element("div", {
+          className: "flex items-baseline gap-[1ch]",
+          children: [
+            h.element(Field.Label, {
+              className: "shrink-0",
+              children: h.props.label
+            }),
+            h.element(Input, {
               type: "text",
               value: h.props.value,
               placeholder: h.props.placeholder,
               autoComplete: "off",
-              className: "min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-sm leading-6 text-inherit placeholder:text-neutral-500 outline-none"
+              className: "min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-sm leading-6 text-inherit placeholder:text-neutral-500 outline-none",
+              onValueChange: h.event((value) => Message.Changed({ value }))
             })
-            .dispatch("onValueChange", (value) => Message.Changed({ value }))
-        ),
-        h.react(Field.Validity, {
+          ]
+        }),
+        h.element(Field.Validity, {
           children: (state) =>
             state.validity.valid === false && h.props.error !== undefined
-              ? h.p
-                  .props({ role: "alert", className: "m-0 text-xs text-neutral-500" })
-                  .children(`! ${h.props.error}`)
+              ? h.element("p", {
+                  role: "alert",
+                  className: "m-0 text-xs text-neutral-500",
+                  children: `! ${h.props.error}`
+                })
               : null
         })
-      )
+      ]
+    })
 })

@@ -48,14 +48,15 @@ export function toReactElement(
   refCallback?: (instance: unknown) => void
 ): ReactNode {
   const isReactComponent = node.tag === "$react"
-  const { $component, $hasRef, ...properties } = node.props
-  const props: Record<string, unknown> = {
-    ...node.attrs,
-    ...properties,
-    key
-  }
+  const props: Record<string, unknown> = { ...node.attrs }
 
-  if (refCallback !== undefined && $hasRef === true) {
+  for (const [name, value] of Object.entries(node.props)) {
+    if (name.startsWith("$")) continue
+    props[name] = value
+  }
+  props.key = key
+
+  if (refCallback !== undefined && node.props.$hasRef === true) {
     props.ref = refCallback
   }
 
@@ -71,7 +72,9 @@ export function toReactElement(
     props[name] = wrapper
   }
 
-  const type: ElementType = isReactComponent ? ($component as ElementType) : (node.tag as ElementType)
+  const type: ElementType = isReactComponent
+    ? (node.props.$component as ElementType)
+    : (node.tag as ElementType)
   // Omit the children argument when absent, preserving function-as-child or props.children.
   return children.length === 0
     ? createElement(type, props)

@@ -31,11 +31,12 @@ export const ReactTodoApp = React.component({
   view: (h, model) => {
     const items = AsyncResult.getOrElse(h.queries.items, () => [])
     const hasCompleted = items.some((item) => item.completed)
-    return h.div.prop("className", "space-y-4").children(
-      h.form
-        .dispatch("onSubmit", TodoMessage.Added(), { preventDefault: true })
-        .children(
-          TodoField(h, {
+    return h.element("div", {
+      className: "space-y-4",
+      children: [
+        h.element("form", {
+          onSubmit: h.event(TodoMessage.Added(), { preventDefault: true }),
+          children: TodoField(h, {
             props: {
               label: "Add todo:",
               value: model.draft,
@@ -46,34 +47,38 @@ export const ReactTodoApp = React.component({
               Changed: ({ value }) => TodoMessage.DraftChanged({ value })
             }
           })
-        ),
-      h.ul.prop("className", "m-0 list-none space-y-1 p-0").children(
-        items.map((item) =>
-          h.li.key(String(item.id)).children(
-            TodoCheckbox(h, {
+        }),
+        h.element("ul", {
+          className: "m-0 list-none space-y-1 p-0",
+          children: items.map((item) =>
+            h.element("li", {
               key: String(item.id),
-              props: {
-                checked: item.completed,
-                label: item.text
-              },
-              onEmit: {
-                Toggled: ({ checked }) => TodoMessage.Toggled({ id: item.id, checked })
-              }
+              children: TodoCheckbox(h, {
+                key: String(item.id),
+                props: {
+                  checked: item.completed,
+                  label: item.text
+                },
+                onEmit: {
+                  Toggled: ({ checked }) => TodoMessage.Toggled({ id: item.id, checked })
+                }
+              })
             })
           )
-        )
-      ),
-      h.div.prop("className", "pt-4").children(
-        TuiButton(h, {
-          props: {
-            label: "[Clear Completed]",
-            disabled: !hasCompleted
-          },
-          onEmit: {
-            Pressed: () => TodoMessage.ClearedCompleted()
-          },
+        }),
+        h.element("div", {
+          className: "pt-4",
+          children: TuiButton(h, {
+            props: {
+              label: "[Clear Completed]",
+              disabled: !hasCompleted
+            },
+            onEmit: {
+              Pressed: () => TodoMessage.ClearedCompleted()
+            }
+          })
         })
-      )
-    )
+      ]
+    })
   }
 })

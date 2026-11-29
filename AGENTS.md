@@ -11,10 +11,9 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 # Package split and rendering conventions
 
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
-- Application code must render through Effect UI builders (`React.component`,
-  `h.<tag>`, `h.react`) using `.prop` / `.props`, `.dispatch`, component-level
-  `.render`, `.ref`, `.key`, and `.children`; never use JSX or React
-  `createElement` in application code.
+- Application code must render through `React.component` using `h.element`,
+  `h.event`, and `h.render`; never use JSX or React `createElement` in
+  application code.
 - Inside the library and its test fixtures, use React `createElement` when needed.
 - Keep the base package (`src/package/`, aliased as `effect-ui-react`) 100%
   renderer-agnostic: depend only on `effect`, `@effect/ui`, and `react`, with

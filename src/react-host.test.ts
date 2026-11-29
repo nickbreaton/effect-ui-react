@@ -22,7 +22,7 @@ import { expect, test, vi } from "vitest"
 import { DomTodoApp } from "./components/effect-ui/TodoApp"
 import { ReactTodoApp } from "./components/react/TodoApp"
 import { React, ReactHost, ReactRefs } from "effect-ui-react"
-import { ReactDom, ReactDomCommand, ReactDomHost } from "effect-ui-react/dom"
+import { ReactDomCommand, ReactDomHost } from "effect-ui-react/dom"
 import { TodoHandlersLayer } from "./todo-store"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -252,10 +252,18 @@ test("untouched React subtrees bail out and keep stable handler references acros
       Ping: ($) => $.evolve({ pings: (n) => n + 1 })
     },
     view: (h, model) =>
-      h.div.children(
-        h.react(CounterView, { count: model.count }).dispatch("onInc", Msg.Inc()),
-        h.react(StaticPanel, { label: "Static" }).dispatch("onPing", Msg.Ping())
-      )
+      h.element("div", {
+        children: [
+          h.element(CounterView, {
+            count: model.count,
+            onInc: h.event(Msg.Inc())
+          }),
+          h.element(StaticPanel, {
+            label: "Static",
+            onPing: h.event(Msg.Ping())
+          })
+        ]
+      })
   })
 
   const renderer = ReactDomHost.make()
@@ -358,7 +366,11 @@ test("per-component React boundaries isolate updates, preserve names, and pass R
       Inc: ($) => $.evolve({ count: (n) => n + 1 })
     },
     view: (h, model) =>
-      h.react(ChildButton, { id: h.props.id, count: model.count }).dispatch("onInc", ChildMsg.Inc())
+      h.element(ChildButton, {
+        id: h.props.id,
+        count: model.count,
+        onInc: h.event(ChildMsg.Inc())
+      })
   })
 
   const ParentMsg = UiSchema.TaggedEnum({ ToggleTheme: {} })
@@ -372,15 +384,19 @@ test("per-component React boundaries isolate updates, preserve names, and pass R
       ToggleTheme: ($) => $.evolve({ theme: (t) => (t === "dark" ? "light" : "dark") })
     },
     view: (h, model) =>
-      h.react(ThemeProvider, { theme: model.theme }).children(
-        h.react(ParentProbe, { label: "Header" }),
-        h.button
-          .prop("data-id", "theme")
-          .dispatch("onClick", ParentMsg.ToggleTheme())
-          .children(model.theme),
-        CounterChild(h, { key: "a", props: { id: "a" } }),
-        CounterChild(h, { key: "b", props: { id: "b" } })
-      )
+      h.element(ThemeProvider, {
+        theme: model.theme,
+        children: [
+          h.element(ParentProbe, { label: "Header" }),
+          h.element("button", {
+            "data-id": "theme",
+            onClick: h.event(ParentMsg.ToggleTheme()),
+            children: model.theme
+          }),
+          CounterChild(h, { key: "a", props: { id: "a" } }),
+          CounterChild(h, { key: "b", props: { id: "b" } })
+        ]
+      })
   })
 
   const renderer = ReactDomHost.make()
@@ -465,13 +481,16 @@ test("Effect UI slots update cleanly across per-component React boundaries", asy
     init: () => true,
     update: ($) => !$.model,
     view: (h, open) =>
-      h.section.children(
-        h.button
-          .prop("data-id", "toggle")
-          .dispatch("onClick", "Toggle")
-          .children(open ? "Hide" : "Show"),
-        open && h.div.prop("data-id", "slot-body").children(h.slots.body)
-      )
+      h.element("section", {
+        children: [
+          h.element("button", {
+            "data-id": "toggle",
+            onClick: h.event("Toggle"),
+            children: open ? "Hide" : "Show"
+          }),
+          open && h.element("div", { "data-id": "slot-body", children: h.slots.body })
+        ]
+      })
   })
 
   const Page = React.component({
@@ -485,10 +504,11 @@ test("Effect UI slots update cleanly across per-component React boundaries", asy
       Card(h, {
         key: "card",
         slots: {
-          body: h.button
-            .prop("data-id", "like")
-            .dispatch("onClick", "Like")
-            .children(`${likes} likes`)
+          body: h.element("button", {
+            "data-id": "like",
+            onClick: h.event("Like"),
+            children: `${likes} likes`
+          })
         }
       })
   })
@@ -604,13 +624,14 @@ test("preserves caret position when editing in the middle of a controlled React 
       Cleared: ($) => $.evolve({ draft: () => "" })
     },
     view: (h, model) =>
-      h.form
-        .dispatch("onSubmit", Msg.Cleared(), { preventDefault: true })
-        .children(
-          h.react(Input)
-            .props({ type: "text", value: model.draft })
-            .dispatch("onValueChange", (value) => Msg.Changed({ value }))
-        )
+      h.element("form", {
+        onSubmit: h.event(Msg.Cleared(), { preventDefault: true }),
+        children: h.element(Input, {
+          type: "text",
+          value: model.draft,
+          onValueChange: h.event((value) => Msg.Changed({ value }))
+        })
+      })
   })
 
   const renderer = ReactDomHost.make()
@@ -694,9 +715,11 @@ test("preserves caret position when controlled input transforms text (e.g. upper
       Changed: ($, { value }) => $.evolve({ text: () => value })
     },
     view: (h, model) =>
-      h.react(Input)
-        .props({ type: "text", value: model.text.toUpperCase() })
-        .dispatch("onValueChange", (value) => Msg.Changed({ value }))
+      h.element(Input, {
+        type: "text",
+        value: model.text.toUpperCase(),
+        onValueChange: h.event((value) => Msg.Changed({ value }))
+      })
   })
 
   const renderer = ReactDomHost.make()
@@ -767,11 +790,11 @@ test("preserves caret position when controlled input transforms text (e.g. upper
 })
 
 test("HtmlCommand refs work on HTML elements, React components, keyed lists, and missing refs", async () => {
-  const HtmlInput = ReactDom.ref("HtmlInput", "input")
-  const ReactInput = ReactDom.ref("ReactInput", "input")
-  const FormRef = ReactDom.ref("FormRef", "form")
-  const RowButton = ReactDom.ref("RowButton", "button")
-  const MissingEl = ReactDom.ref("MissingEl", "div")
+  const HtmlInput = React.ref<HTMLInputElement>("HtmlInput")
+  const ReactInput = React.ref<HTMLInputElement>("ReactInput")
+  const FormRef = React.ref<HTMLFormElement>("FormRef")
+  const RowButton = React.ref<HTMLButtonElement>("RowButton")
+  const MissingEl = React.ref<HTMLDivElement>("MissingEl")
 
   const Msg = UiSchema.TaggedEnum({
     FocusReact: {},
@@ -820,32 +843,41 @@ test("HtmlCommand refs work on HTML elements, React components, keyed lists, and
       FocusMissingResult: ($, { found }) => $.evolve({ missingFound: () => found })
     },
     view: (h, model) =>
-      h.div.children(
-        h.form
-          .ref(FormRef)
-          .dispatch("onSubmit", Msg.SubmittedForm(), { preventDefault: true })
-          .children(
-            h.input
-              .ref(HtmlInput)
-              .props({ "data-id": "html-input", readOnly: true, value: "abcdef" })
+      h.element("div", {
+        children: [
+          h.element("form", {
+            ref: FormRef,
+            onSubmit: h.event(Msg.SubmittedForm(), { preventDefault: true }),
+            children: h.element("input", {
+              ref: HtmlInput,
+              "data-id": "html-input",
+              readOnly: true,
+              value: "abcdef"
+            })
+          }),
+          h.element(Input, {
+            ref: ReactInput,
+            type: "text",
+            readOnly: true,
+            value: "react-value",
+            id: "react-input"
+          }),
+          ...["one", "two"].map((id) =>
+            h.element("button", { key: id, ref: RowButton.at(id), "data-row": id, children: id })
           ),
-        h.react(Input)
-          .ref(ReactInput)
-          .props({ type: "text", readOnly: true, value: "react-value", id: "react-input" }),
-        ...["one", "two"].map((id) =>
-          h.button.key(id).ref(RowButton.at(id)).prop("data-row", id).children(id)
-        ),
-        h.button.prop("data-action", "focus-react").dispatch("onClick", Msg.FocusReact()).children("Focus React"),
-        h.button.prop("data-action", "blur-react").dispatch("onClick", Msg.BlurReact()).children("Blur React"),
-        h.button.prop("data-action", "select-html").dispatch("onClick", Msg.SelectHtml()).children("Select HTML"),
-        h.button.prop("data-action", "focus-row-two").dispatch("onClick", Msg.FocusRow({ id: "two" })).children("Focus Row 2"),
-        h.button.prop("data-action", "measure").dispatch("onClick", Msg.MeasureHtml()).children("Measure"),
-        h.button.prop("data-action", "request-submit").dispatch("onClick", Msg.RequestSubmit()).children("Request Submit"),
-        h.button.prop("data-action", "missing").dispatch("onClick", Msg.FocusMissing()).children("Missing"),
-        h.span
-          .prop("data-status", "true")
-          .children(`${model.width}x${model.height}:${model.submits}:${String(model.missingFound)}`)
-      )
+          h.element("button", { "data-action": "focus-react", onClick: h.event(Msg.FocusReact()), children: "Focus React" }),
+          h.element("button", { "data-action": "blur-react", onClick: h.event(Msg.BlurReact()), children: "Blur React" }),
+          h.element("button", { "data-action": "select-html", onClick: h.event(Msg.SelectHtml()), children: "Select HTML" }),
+          h.element("button", { "data-action": "focus-row-two", onClick: h.event(Msg.FocusRow({ id: "two" })), children: "Focus Row 2" }),
+          h.element("button", { "data-action": "measure", onClick: h.event(Msg.MeasureHtml()), children: "Measure" }),
+          h.element("button", { "data-action": "request-submit", onClick: h.event(Msg.RequestSubmit()), children: "Request Submit" }),
+          h.element("button", { "data-action": "missing", onClick: h.event(Msg.FocusMissing()), children: "Missing" }),
+          h.element("span", {
+            "data-status": "true",
+            children: `${model.width}x${model.height}:${model.submits}:${String(model.missingFound)}`
+          })
+        ]
+      })
   })
 
   const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
@@ -912,7 +944,7 @@ test("HtmlCommand refs work on HTML elements, React components, keyed lists, and
 })
 
 test("ReactDomCommand.focus focuses a newly mounted element in the same update, including under StrictMode", async () => {
-  const RevealInput = ReactDom.ref("RevealInput", "input")
+  const RevealInput = React.ref<HTMLInputElement>("RevealInput")
   const Msg = UiSchema.TaggedEnum({ Open: {} })
 
   const RevealApp = React.component({
@@ -928,10 +960,12 @@ test("ReactDomCommand.focus focuses a newly mounted element in the same update, 
         )
     },
     view: (h, model) =>
-      h.div.children(
-        h.button.prop("data-open", "true").dispatch("onClick", Msg.Open()).children("Open"),
-        model.open && h.react(Input).ref(RevealInput).props({ type: "text", defaultValue: "" })
-      )
+      h.element("div", {
+        children: [
+          h.element("button", { "data-open": "true", onClick: h.event(Msg.Open()), children: "Open" }),
+          model.open && h.element(Input, { ref: RevealInput, type: "text", defaultValue: "" })
+        ]
+      })
   })
 
   const renderer = ReactDomHost.make()
@@ -972,7 +1006,7 @@ test("ReactDomCommand.focus focuses a newly mounted element in the same update, 
 // Ref behaviors resolved via ReactRefs.lookup + React.Host.afterCommit (zero flushSync).
 
 test("ReactDomCommand.measure works on a newly mounted element in the same update", async () => {
-  const Panel = ReactDom.ref("Panel", "div")
+  const Panel = React.ref<HTMLDivElement>("Panel")
   const Msg = UiSchema.TaggedEnum({
     Open: {},
     Measured: { width: Schema.Number, height: Schema.Number }
@@ -997,11 +1031,13 @@ test("ReactDomCommand.measure works on a newly mounted element in the same updat
       Measured: ($, { width, height }) => $.evolve({ width: () => width, height: () => height })
     },
     view: (h, model) =>
-      h.div.children(
-        h.button.prop("data-open", "true").dispatch("onClick", Msg.Open()).children("Open"),
-        model.open && h.div.ref(Panel).children("Popover"),
-        h.span.prop("data-size", "true").children(`${model.width}x${model.height}`)
-      )
+      h.element("div", {
+        children: [
+          h.element("button", { "data-open": "true", onClick: h.event(Msg.Open()), children: "Open" }),
+          model.open && h.element("div", { ref: Panel, children: "Popover" }),
+          h.element("span", { "data-size": "true", children: `${model.width}x${model.height}` })
+        ]
+      })
   })
 
   const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
@@ -1049,7 +1085,7 @@ test("ReactDomCommand.measure works on a newly mounted element in the same updat
 })
 
 test("updating props and running ReactDomCommand.Select on an already-mounted input in the same update", async () => {
-  const EmailInput = ReactDom.ref("EmailInput", "input")
+  const EmailInput = React.ref<HTMLInputElement>("EmailInput")
   const Msg = UiSchema.TaggedEnum({
     PopulateAndSelect: {},
     Changed: { value: Schema.String }
@@ -1069,16 +1105,21 @@ test("updating props and running ReactDomCommand.Select on an already-mounted in
       Changed: ($, { value }) => $.evolve({ text: () => value })
     },
     view: (h, model) =>
-      h.div.children(
-        h.input
-          .ref(EmailInput)
-          .props({ "data-id": "email", value: model.text })
-          .dispatch("onChange", (event) => Msg.Changed({ value: event.currentTarget.value })),
-        h.button
-          .prop("data-action", "select")
-          .dispatch("onClick", Msg.PopulateAndSelect())
-          .children("Populate")
-      )
+      h.element("div", {
+        children: [
+          h.element("input", {
+            ref: EmailInput,
+            "data-id": "email",
+            value: model.text,
+            onChange: h.event((event) => Msg.Changed({ value: event.currentTarget.value }))
+          }),
+          h.element("button", {
+            "data-action": "select",
+            onClick: h.event(Msg.PopulateAndSelect()),
+            children: "Populate"
+          })
+        ]
+      })
   })
 
   const renderer = ReactDomHost.make()
@@ -1116,7 +1157,7 @@ test("updating props and running ReactDomCommand.Select on an already-mounted in
 })
 
 test("ReactRefs.lookup in a custom Command returns the real mounted DOM Element", async () => {
-  const TargetInput = ReactDom.ref("TargetInput", "input")
+  const TargetInput = React.ref<HTMLInputElement>("TargetInput")
   let lookedUp: unknown
 
   const InspectRef = Command.make(
@@ -1140,10 +1181,16 @@ test("ReactRefs.lookup in a custom Command returns the real mounted DOM Element"
       Inspect: ($) => $.run(InspectRef.make({ ref: TargetInput }).pipe(Command.asNoop))
     },
     view: (h) =>
-      h.div.children(
-        h.input.ref(TargetInput).prop("data-id", "target"),
-        h.button.prop("data-action", "inspect").dispatch("onClick", Msg.Inspect()).children("Inspect")
-      )
+      h.element("div", {
+        children: [
+          h.element("input", { ref: TargetInput, "data-id": "target" }),
+          h.element("button", {
+            "data-action": "inspect",
+            onClick: h.event(Msg.Inspect()),
+            children: "Inspect"
+          })
+        ]
+      })
   })
 
   const renderer = ReactDomHost.make()
@@ -1222,11 +1269,17 @@ test("ReactRefs.lookup resolves renderer-agnostic useImperativeHandle refs on cu
       Measured: ($, { reading }) => $.evolve({ reading: () => reading })
     },
     view: (h, model) =>
-      h.div.children(
-        h.react(Meter, { value: model.value }).ref(MeterRef),
-        h.button.prop("data-action", "read").dispatch("onClick", Msg.BumpAndRead()).children("Read"),
-        h.span.prop("data-reading", "true").children(String(model.reading))
-      )
+      h.element("div", {
+        children: [
+          h.element(Meter, { ref: MeterRef, value: model.value }),
+          h.element("button", {
+            "data-action": "read",
+            onClick: h.event(Msg.BumpAndRead()),
+            children: "Read"
+          }),
+          h.element("span", { "data-reading": "true", children: String(model.reading) })
+        ]
+      })
   })
 
   const scope = Effect.runSync(Scope.make())

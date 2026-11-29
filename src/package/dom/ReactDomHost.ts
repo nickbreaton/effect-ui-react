@@ -4,7 +4,7 @@ import { Context, Effect, Layer, Predicate, type Scope } from "effect"
 import type * as AsyncResult from "effect/reactivity/AsyncResult"
 import { createElement } from "react"
 import { createRoot } from "react-dom/client"
-import * as React from "../React"
+import type * as React from "../React"
 import * as ReactHost from "../ReactHost"
 
 interface PendingSelection {
@@ -92,7 +92,7 @@ function createCaretPreserver(doc: Document | undefined) {
 }
 
 /**
- * Passes when a root shows React elements or is host-neutral, and otherwise
+ * Passes when a root shows React elements (or is host-neutral), and otherwise
  * names the host its vocabulary needs.
  */
 export type ReactRoot<V> = [Renderer.HostOf<V>] extends [React.Host]
@@ -140,8 +140,8 @@ function browserServicesLayer(doc: Document | undefined): Layer.Layer<never> {
 
 /**
  * Creates a DOM-backed React host instance layered over `ReactHost.make`,
- * adding `react-dom/client` mounting, controlled input caret restoration, and
- * scoped browser document services.
+ * adding `react-dom/client` mounting, controlled input caret restoration,
+ * and scoped browser document services.
  */
 export function make(options?: Options): Instance {
   const doc = options?.document ?? (typeof document !== "undefined" ? document : undefined)

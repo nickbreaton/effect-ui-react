@@ -1,36 +1,28 @@
 import { Component, Renderer, View } from "@effect/ui"
 import { Context, type Effect, type Option } from "effect"
-import type { JSX } from "react"
-import { wrapHelper } from "./internal/wrap-helper"
 import {
-  ReactComponentBuilder,
+  eventHandler,
   reactElement,
-  ReactElementBuilder,
+  renderProp,
+  type ChildRequirements,
   type DataAttributes,
-  type DispatchArgsMap,
-  type IntrinsicBuilder,
-  type ReactBuilder,
-  type ReactComponent,
-  type ReactElement,
+  type ElementHelper,
+  type EventHelper,
   type ReactEventHandler,
   type ReactProps,
-  type ReactPropsBag,
-  type RenderPropsMap
+  type RenderHelper
 } from "./internal/react-element"
 import { renderView } from "./internal/render-view"
 
-export { ReactComponentBuilder, ReactElementBuilder, renderView }
+export { renderView }
 export type {
+  ChildRequirements,
   DataAttributes,
-  DispatchArgsMap,
-  IntrinsicBuilder,
-  ReactBuilder,
-  ReactComponent,
-  ReactElement,
+  ElementHelper,
+  EventHelper,
   ReactEventHandler,
   ReactProps,
-  ReactPropsBag,
-  RenderPropsMap
+  RenderHelper
 }
 
 export interface HostService {
@@ -60,31 +52,10 @@ declare module "@effect/ui/Command" {
 export const ref = <Node = unknown>(name: string): Renderer.Ref<Node> =>
   Renderer.ref<Node>(name)
 
-type ReservedHelperKeys =
-  | "props"
-  | "el"
-  | "text"
-  | "isRunning"
-  | "id"
-  | "lazy"
-  | "queries"
-  | "reads"
-  | "slots"
-  | "keepAlive"
-  | "react"
-
-export type IntrinsicElement<K extends keyof JSX.IntrinsicElements, Msg> = IntrinsicBuilder<
-  K,
-  JSX.IntrinsicElements[K],
-  Msg
->
-
-export type IntrinsicTags<Msg> = {
-  readonly [K in Exclude<keyof JSX.IntrinsicElements, ReservedHelperKeys>]: IntrinsicElement<K, Msg>
-}
-
-export type Tags<Msg> = IntrinsicTags<Msg> & {
-  readonly react: ReactElement<Msg>
+export interface Tags<Msg> {
+  readonly element: ElementHelper<Msg>
+  readonly event: EventHelper<Msg>
+  readonly render: RenderHelper<Msg>
 }
 
 export interface Elements extends View.Elements {
@@ -101,10 +72,10 @@ export const name = "react" as const
 
 export const vocabulary: View.Vocabulary<Elements> = {
   name,
-  // Static helpers installed on the helper prototype; intrinsic JSX tags are
-  // resolved lazily by `wrapHelper` inside `React.component`.
   tags: {
-    react: reactElement
+    element: reactElement,
+    event: eventHandler,
+    render: renderProp
   } as unknown as View.Vocabulary<Elements>["tags"],
   Elements: undefined
 }
@@ -112,9 +83,9 @@ export const vocabulary: View.Vocabulary<Elements> = {
 const defineBase = Component.withElements<Elements>(vocabulary)
 
 /**
- * Defines a component using the renderer-agnostic React vocabulary.
- * Wraps `h` with the intrinsic JSX tag `Proxy` and wraps each view in a
- * `$boundary` host node for per-component React subscriptions.
+ * Defines a component using the minimal renderer-agnostic React vocabulary
+ * (`h.element`, `h.event`, `h.render`), wrapping each view in a `$boundary`
+ * host node for per-component React subscriptions.
  */
 export const component: Component.Define<Elements> = ((
   options: Parameters<Component.Define<Elements>>[0]
@@ -131,7 +102,7 @@ export const component: Component.Define<Elements> = ((
       view: (h: unknown, model: unknown) =>
         new View.ContainerBuilder<any, any, Record<string, unknown>>("$boundary")
           .prop("$name", def.name)
-          .children(userView(wrapHelper(h as object), model))
+          .children(userView(h, model))
     })
   }
   return def

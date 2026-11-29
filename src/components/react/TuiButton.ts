@@ -26,12 +26,11 @@ export const TuiButton = React.component({
     Pressed: ($) => $.emit(Events.Pressed())
   },
   view: (h) =>
-    h.react(Button)
-      .props({
-        type: "button",
-        disabled: h.props.disabled ?? false,
-        className: "cursor-pointer border-0 bg-transparent p-0 font-mono text-sm leading-6 text-inherit outline-none disabled:cursor-default disabled:opacity-40"
-      })
-      .dispatch("onClick", Message.Pressed())
-      .children(h.props.label)
+    h.element(Button, {
+      type: "button",
+      disabled: h.props.disabled ?? false,
+      className: "cursor-pointer border-0 bg-transparent p-0 font-mono text-sm leading-6 text-inherit outline-none disabled:cursor-default disabled:opacity-40",
+      onClick: h.event(Message.Pressed()),
+      children: h.props.label
+    })
 })

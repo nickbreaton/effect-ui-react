@@ -1,0 +1,417 @@
+import { Renderer } from "@effect/ui"
+import { Effect, Layer, Option } from "effect"
+import {
+  createElement,
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode
+} from "react"
+import * as React from "./React"
+import { type EventHandlerCache, toReactElement } from "./internal/to-react-element"
+
+const useIsomorphicLayoutEffect =
+  typeof globalThis !== "undefined" && "document" in globalThis ? useLayoutEffect : useEffect
+
+interface BoundaryStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => ReactNode
+}
+
+interface BoundaryState {
+  readonly listeners: Set<() => void>
+  readonly store: BoundaryStore
+  dirty: boolean
+  snapshot: ReactNode
+}
+
+/**
+ * Virtual host node owned by `ReactHost`. React creates the real target nodes
+ * (DOM elements, imperative handles, Three.js objects, etc.) when rendering.
+ */
+export interface HostNode {
+  id: number
+  tag: string
+  text?: string
+  attrs: Record<string, string>
+  props: Record<string, unknown>
+  children: HostNode[]
+  parent?: HostNode
+  events?: Renderer.Events
+  /** Mounted target instance captured by React's ref callback, when attached. */
+  refTarget?: unknown
+  /** @internal */
+  dirty: boolean
+  /** @internal */
+  cached?: ReactNode
+  /** @internal */
+  handlerCache?: EventHandlerCache
+  /** @internal */
+  boundary?: BoundaryState
+  /** @internal */
+  refCallback?: (instance: unknown) => void
+}
+
+/**
+ * Extensibility hooks for renderer-specific adapters (such as `effect-ui-react/dom`).
+ */
+export interface Options {
+  /** Called synchronously right before an event handler dispatches into Effect UI. */
+  readonly onBeforeDispatch?: ((payload: unknown) => void) | undefined
+  /** Called inside React's post-commit layout effect before resolving `React.Host.afterCommit` waiters. */
+  readonly onAfterCommit?: (() => void) | undefined
+  /** Optional head sink invoked whenever Effect UI folds document/host head entries. */
+  readonly head?: ((head: unknown) => void) | undefined
+  /** Controlled prop names; defaults to `new Set(["value", "checked", "selected"])`. */
+  readonly controlled?: ReadonlySet<string> | undefined
+}
+
+export interface Instance {
+  readonly host: Renderer.Host<HostNode>
+  readonly reactHost: React.HostService
+  readonly layer: Layer.Layer<Renderer.Renderer | React.Host>
+  readonly container: HostNode
+  readonly Root: ComponentType<{}>
+}
+
+function sameKeys(
+  a: Readonly<Record<string, unknown>> | undefined,
+  b: Readonly<Record<string, unknown>> | undefined
+): boolean {
+  const aKeys = a === undefined ? [] : Object.keys(a)
+  const bKeys = b === undefined ? [] : Object.keys(b)
+  if (aKeys.length !== bKeys.length) return false
+  for (const key of aKeys) {
+    if (b === undefined || !(key in b)) return false
+  }
+  return true
+}
+
+const DEFAULT_CONTROLLED: ReadonlySet<string> = new Set(["value", "checked", "selected"])
+
+/**
+ * Creates a renderer-agnostic React host for `@effect/ui`.
+ * Depends only on `effect`, `@effect/ui`, and `react` (no `react-dom` or DOM globals).
+ */
+export function make(options?: Options): Instance {
+  let nextId = 0
+  const hostNodes = new WeakSet<HostNode>()
+  const dirtyBoundaries = new Set<HostNode>()
+  const pendingBoundaries = new Set<BoundaryState>()
+  const afterCommitWaiters = new Set<() => void>()
+  const boundaryComponents = new Map<string, ComponentType<{ readonly boundary: BoundaryState }>>()
+
+  function flushAfterCommitWaiters() {
+    if (pendingBoundaries.size > 0 || afterCommitWaiters.size === 0) return
+    const waiters = Array.from(afterCommitWaiters)
+    afterCommitWaiters.clear()
+    for (const resolve of waiters) resolve()
+  }
+
+  function markBoundarySettled(boundary: BoundaryState) {
+    if (!pendingBoundaries.delete(boundary)) return
+    flushAfterCommitWaiters()
+  }
+
+  function getRefCallback(target: HostNode): (instance: unknown) => void {
+    if (target.refCallback === undefined) {
+      target.refCallback = (instance: unknown) => {
+        target.refTarget = instance == null ? undefined : instance
+      }
+    }
+    return target.refCallback
+  }
+
+  function useBoundarySnapshot(boundary: BoundaryState): ReactNode {
+    const snapshot = useSyncExternalStore(boundary.store.subscribe, boundary.store.getSnapshot)
+    // Explicitly approved exception to the AGENTS.md rule against useLayoutEffect /
+    // useEffect in the React host: notifies post-commit hooks (such as controlled
+    // input caret restoration in `effect-ui-react/dom`) and resolves `React.Host.afterCommit`
+    // waiters once React finishes committing the latest snapshot.
+    useIsomorphicLayoutEffect(() => {
+      options?.onAfterCommit?.()
+      if (Object.is(snapshot, boundary.snapshot)) {
+        markBoundarySettled(boundary)
+      }
+    }, [snapshot])
+    return snapshot
+  }
+
+  function getBoundaryComponent(name: string): ComponentType<{ readonly boundary: BoundaryState }> {
+    let Boundary = boundaryComponents.get(name)
+    if (Boundary === undefined) {
+      const Component = ({ boundary }: { readonly boundary: BoundaryState }) =>
+        useBoundarySnapshot(boundary)
+      Object.defineProperty(Component, "name", { value: name })
+      Component.displayName = name
+      Boundary = Component
+      boundaryComponents.set(name, Boundary)
+    }
+    return Boundary
+  }
+
+  function rebuildBoundary(target: HostNode) {
+    const boundary = target.boundary
+    if (boundary === undefined || !boundary.dirty) return
+    boundary.dirty = false
+    boundary.snapshot = createElement(Fragment, null, ...target.children.map(toReact))
+  }
+
+  function createBoundary(target: HostNode): BoundaryState {
+    const listeners = new Set<() => void>()
+    const boundary: BoundaryState = {
+      listeners,
+      dirty: true,
+      snapshot: null,
+      store: {
+        subscribe: (listener) => {
+          listeners.add(listener)
+          return () => {
+            listeners.delete(listener)
+            if (listeners.size === 0) {
+              markBoundarySettled(boundary)
+            }
+          }
+        },
+        getSnapshot: () => {
+          if (boundary.dirty) rebuildBoundary(target)
+          return boundary.snapshot
+        }
+      }
+    }
+    dirtyBoundaries.add(target)
+    return boundary
+  }
+
+  const node = (tag: string): HostNode => {
+    const created: HostNode = {
+      id: nextId++,
+      tag,
+      attrs: {},
+      props: {},
+      children: [],
+      dirty: true
+    }
+    hostNodes.add(created)
+    if (tag === "$root" || tag === "$boundary") {
+      created.boundary = createBoundary(created)
+    }
+    return created
+  }
+
+  const container = node("$root")
+
+  function isConnected(target: HostNode): boolean {
+    let current: HostNode | undefined = target
+    while (current !== undefined) {
+      if (current === container) return true
+      current = current.parent
+    }
+    return false
+  }
+
+  function markDirty(target: HostNode | undefined) {
+    let current = target
+    while (current !== undefined) {
+      if (current.boundary !== undefined) {
+        if (!current.boundary.dirty) {
+          current.boundary.dirty = true
+          dirtyBoundaries.add(current)
+        }
+        return
+      }
+      if (current.dirty) return
+      current.dirty = true
+      current = current.parent
+    }
+  }
+
+  function detach(child: HostNode) {
+    const parent = child.parent
+    if (!parent) return
+    parent.children.splice(parent.children.indexOf(child), 1)
+    child.parent = undefined
+    markDirty(parent)
+  }
+
+  function remove(child: HostNode) {
+    child.refTarget = undefined
+    if (child.boundary !== undefined) {
+      markBoundarySettled(child.boundary)
+    }
+    detach(child)
+  }
+
+  function toReact(target: HostNode): ReactNode {
+    if (!target.dirty) return target.cached
+    let next: ReactNode
+    if (target.tag === "$text") {
+      next = target.text
+    } else if (target.boundary !== undefined) {
+      const name = typeof target.props.$name === "string" ? target.props.$name : "EffectComponent"
+      next = createElement(getBoundaryComponent(name), {
+        key: target.id,
+        boundary: target.boundary
+      })
+    } else {
+      const hasHandlers = target.events !== undefined && Object.keys(target.events.handlers).length > 0
+      if (hasHandlers && target.handlerCache === undefined) {
+        target.handlerCache = new Map()
+      }
+      const attachRef = target.props.$hasRef === true
+      next = toReactElement(
+        target,
+        target.children.map(toReact),
+        target.id,
+        target.events,
+        () => target.events,
+        target.handlerCache,
+        attachRef ? getRefCallback(target) : undefined
+      )
+    }
+    target.cached = next
+    target.dirty = false
+    return next
+  }
+
+  const host: Renderer.Host<HostNode> = {
+    elements: [React.name],
+    controlled: options?.controlled ?? DEFAULT_CONTROLLED,
+    runsMounts: false,
+    ...(options?.head !== undefined ? { head: options.head } : {}),
+    createElement: node,
+    createText: (text) => ({ ...node("$text"), text }),
+    setText: (target, text) => {
+      if (target.text === text) return
+      target.text = text
+      markDirty(target)
+    },
+    setAttr: (target, name, value) => {
+      if (value === undefined) {
+        if (!(name in target.attrs)) return
+        delete target.attrs[name]
+      } else {
+        if (target.attrs[name] === value) return
+        target.attrs[name] = value
+      }
+      markDirty(target)
+    },
+    setProp: (target, name, value) => {
+      if (value === undefined) {
+        if (!(name in target.props)) return
+        delete target.props[name]
+      } else {
+        if (Object.is(target.props[name], value)) return
+        target.props[name] = value
+      }
+      if (target.boundary !== undefined) {
+        target.dirty = true
+        markDirty(target.parent)
+        return
+      }
+      markDirty(target)
+    },
+    insertBefore: (parent, child, ref) => {
+      if (child === ref) return
+      const currentIndex = child.parent === parent ? parent.children.indexOf(child) : -1
+      const targetIndex = ref === undefined ? parent.children.length : parent.children.indexOf(ref)
+      if (targetIndex < 0) throw new Error("Reference node is not a child of parent")
+      if (
+        currentIndex >= 0 &&
+        (currentIndex === targetIndex - 1 ||
+          (ref === undefined && currentIndex === parent.children.length - 1))
+      ) {
+        return
+      }
+      detach(child)
+      const insertIndex = ref === undefined ? parent.children.length : parent.children.indexOf(ref)
+      if (insertIndex < 0) throw new Error("Reference node is not a child of parent")
+      parent.children.splice(insertIndex, 0, child)
+      child.parent = parent
+      markDirty(parent)
+    },
+    remove,
+    parentOf: (target) => target.parent,
+    nextOf: (target) => {
+      const siblings = target.parent?.children
+      return siblings?.[siblings.indexOf(target) + 1]
+    },
+    setEvents: (target, handlers, dispatch, eventOptions) => {
+      const prevHandlers = target.events?.handlers
+      target.events = {
+        handlers,
+        dispatch: (event, handler, payload, onMessage) => {
+          options?.onBeforeDispatch?.(payload)
+          return dispatch(event, handler, payload, onMessage)
+        },
+        options: eventOptions
+      }
+      if (target.handlerCache !== undefined) {
+        for (const name of target.handlerCache.keys()) {
+          if (!(name in handlers)) target.handlerCache.delete(name)
+        }
+      }
+      if (!sameKeys(prevHandlers, handlers)) {
+        markDirty(target)
+      }
+    },
+    createContainer: () => node("$container"),
+    commit: () => {
+      if (dirtyBoundaries.size === 0) return
+      const batch = Array.from(dirtyBoundaries)
+      dirtyBoundaries.clear()
+      const toNotify: Array<BoundaryState> = []
+      // Pass 1: publish immutable snapshots for every connected dirty boundary.
+      for (const boundaryNode of batch) {
+        if (!isConnected(boundaryNode)) continue
+        rebuildBoundary(boundaryNode)
+        const boundary = boundaryNode.boundary
+        if (boundary !== undefined && boundary.listeners.size > 0) {
+          pendingBoundaries.add(boundary)
+          toNotify.push(boundary)
+        }
+      }
+      // Pass 2: notify mounted React boundaries once all snapshots are ready.
+      for (const boundary of toNotify) {
+        for (const listener of boundary.listeners) listener()
+      }
+    }
+  }
+
+  const afterCommit: Effect.Effect<void> = Effect.suspend(() => {
+    if (pendingBoundaries.size === 0) return Effect.void
+    return Effect.callback<void>((resume) => {
+      const onSettled = () => resume(Effect.void)
+      afterCommitWaiters.add(onSettled)
+      return Effect.sync(() => {
+        afterCommitWaiters.delete(onSettled)
+      })
+    })
+  })
+
+  const reactHost: React.HostService = {
+    afterCommit,
+    resolve: <Node>(target: Node) => {
+      if (hostNodes.has(target as unknown as HostNode)) {
+        const instance = (target as unknown as HostNode).refTarget
+        return instance !== undefined ? Option.some(instance as Node) : Option.none()
+      }
+      return Option.some(target)
+    }
+  }
+
+  const layer = Layer.mergeAll(
+    Renderer.layer(host),
+    Layer.succeed(React.Host, reactHost)
+  )
+
+  const rootBoundary = container.boundary!
+
+  function Root() {
+    return useBoundarySnapshot(rootBoundary)
+  }
+
+  return { host, reactHost, layer, container, Root }
+}

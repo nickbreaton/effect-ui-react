@@ -3,19 +3,35 @@ import { Context, type Effect, type Option } from "effect"
 import type { JSX } from "react"
 import { wrapHelper } from "./internal/wrap-helper"
 import {
-  dispatchHandler,
+  ReactComponentBuilder,
   reactElement,
-  renderProp,
-  type ChildRequirements,
-  type DispatchHelper,
+  ReactElementBuilder,
+  type DataAttributes,
+  type DispatchArgsMap,
+  type IntrinsicBuilder,
+  type ReactBuilder,
+  type ReactComponent,
   type ReactElement,
+  type ReactEventHandler,
   type ReactProps,
-  type RenderHelper
-} from "./react-element"
-import { renderView } from "./render-view"
+  type ReactPropsBag,
+  type RenderPropsMap
+} from "./internal/react-element"
+import { renderView } from "./internal/render-view"
 
-export { renderView }
-export type { DispatchHelper, ReactElement, ReactProps, RenderHelper }
+export { ReactComponentBuilder, ReactElementBuilder, renderView }
+export type {
+  DataAttributes,
+  DispatchArgsMap,
+  IntrinsicBuilder,
+  ReactBuilder,
+  ReactComponent,
+  ReactElement,
+  ReactEventHandler,
+  ReactProps,
+  ReactPropsBag,
+  RenderPropsMap
+}
 
 export interface HostService {
   /** Completes once any pending React commit has finished. */
@@ -47,6 +63,7 @@ export const ref = <Node = unknown>(name: string): Renderer.Ref<Node> =>
 type ReservedHelperKeys =
   | "props"
   | "el"
+  | "text"
   | "isRunning"
   | "id"
   | "lazy"
@@ -55,24 +72,12 @@ type ReservedHelperKeys =
   | "slots"
   | "keepAlive"
   | "react"
-  | "dispatch"
-  | "render"
 
-export type DataAttributes = {
-  readonly [key: `data-${string}`]: unknown
-}
-
-export type IntrinsicElement<K extends keyof JSX.IntrinsicElements, Msg> =
-  {} extends Omit<JSX.IntrinsicElements[K], "children" | "ref">
-    ? {
-        <const C extends View.Input<Msg, unknown> = never>(
-          props: ReactProps<JSX.IntrinsicElements[K], Msg, C> & DataAttributes
-        ): View.Element<Msg, ChildRequirements<C>>
-        (): View.Element<Msg, never>
-      }
-    : <const C extends View.Input<Msg, unknown> = never>(
-        props: ReactProps<JSX.IntrinsicElements[K], Msg, C> & DataAttributes
-      ) => View.Element<Msg, ChildRequirements<C>>
+export type IntrinsicElement<K extends keyof JSX.IntrinsicElements, Msg> = IntrinsicBuilder<
+  K,
+  JSX.IntrinsicElements[K],
+  Msg
+>
 
 export type IntrinsicTags<Msg> = {
   readonly [K in Exclude<keyof JSX.IntrinsicElements, ReservedHelperKeys>]: IntrinsicElement<K, Msg>
@@ -80,8 +85,6 @@ export type IntrinsicTags<Msg> = {
 
 export type Tags<Msg> = IntrinsicTags<Msg> & {
   readonly react: ReactElement<Msg>
-  readonly dispatch: DispatchHelper<Msg>
-  readonly render: RenderHelper<Msg>
 }
 
 export interface Elements extends View.Elements {
@@ -101,9 +104,7 @@ export const vocabulary: View.Vocabulary<Elements> = {
   // Static helpers installed on the helper prototype; intrinsic JSX tags are
   // resolved lazily by `wrapHelper` inside `React.component`.
   tags: {
-    react: reactElement,
-    dispatch: dispatchHandler,
-    render: renderProp
+    react: reactElement
   } as unknown as View.Vocabulary<Elements>["tags"],
   Elements: undefined
 }

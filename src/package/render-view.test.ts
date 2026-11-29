@@ -6,14 +6,14 @@ import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
 import * as React from "./React"
-import { reactElement } from "./react-element"
-import { renderView } from "./render-view"
+import { reactElement } from "./internal/react-element"
+import { renderView } from "./internal/render-view"
 
 const el = (tag: string) => new View.ContainerBuilder<never>(tag)
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 test("converts text, holes, arrays, attributes, and nested builders", () => {
-  const content = renderView(el("div").attr("class", "label").children(
+  const content = renderView(el("div").prop("className", "label").children(
     "Progress: ", el("strong").children("40%"), false, null, undefined,
     [el("span").attr("data-unit", "percent").children(" complete")]
   ))
@@ -28,12 +28,12 @@ test("can return an ordinary React component and preserve its children prop", ()
   function Label({ value, children }: { value: number; children?: ReactNode }) {
     return createElement("strong", null, value, "% ", children)
   }
-  const content = renderView(reactElement(Label, { value: 40, children: "complete" }))
+  const content = renderView(reactElement(Label, { value: 40 }).children("complete"))
   expect(renderToStaticMarkup(content)).toBe("<strong>40% complete</strong>")
 })
 
 test("rejects runtime-dependent content, including nested handlers", () => {
-  const button = new View.ContainerBuilder<string>("button").on("click", "Clicked")
+  const button = new View.ContainerBuilder<string>("button").on("onClick", "Clicked")
   expect(() => renderView(new View.ContainerBuilder<string>("div").children(button)))
     .toThrow("event handlers")
   expect(() => renderView(el("button").ref(Renderer.ref("button"))))
@@ -52,7 +52,7 @@ test("preserves React component state when keyed pure views reorder", async () =
   const element = document.createElement("div")
   const root = createRoot(element)
   const render = (names: string[]) => root.render(renderView(
-    names.map((name) => reactElement(Counter, { key: name, name }))
+    names.map((name) => reactElement(Counter, { name }).key(name))
   ))
   try {
     await act(async () => { render(["A", "B"]) })
@@ -68,9 +68,9 @@ test("preserves React component state when keyed pure views reorder", async () =
   }
 })
 
-test("h.render supports static views and render-prop callbacks without modifying upstream builders", () => {
+test("component-level .render supports static ReactNode props and render-prop callbacks", () => {
   let output: ReactNode
-  const Demo = React.component({ name: "RenderHelper", model: Schema.Void, message: Schema.Never }).make({
+  const Demo = React.component({ name: "RenderPropDemo", model: Schema.Void, message: Schema.Never }).make({
     init: () => undefined,
     update: {},
     view: (h) => {
@@ -81,16 +81,17 @@ test("h.render supports static views and render-prop callbacks without modifying
       }) {
         return createElement("div", null, icon, renderThumb?.(42), children)
       }
-      output = h.render(
-        h.react(Slider, {
-          key: "slider",
-          icon: h.render(h.span({ children: "vol" })),
-          renderThumb: h.render((v) => h.strong({ children: `${v}%` })),
-          children: h.span({ children: "Master" })
-        })
+      output = renderView(
+        h.react(Slider)
+          .key("slider")
+          .render("icon", h.span("vol"))
+          .render("renderThumb", (v) => h.strong(`${v}%`))
+          .children(h.span("Master"))
       )
-      expect(() => h.render(h.button({ onClick: h.dispatch(() => undefined) }))).toThrow("event handlers")
-      return h.div()
+      expect(() =>
+        h.react(Slider).render("icon", h.button.dispatch("onClick", () => undefined))
+      ).toThrow("event handlers")
+      return h.div
     }
   })
   Demo.view(undefined, {})
@@ -98,7 +99,7 @@ test("h.render supports static views and render-prop callbacks without modifying
   expect("toReactElement" in View.ContainerBuilder.prototype).toBe(false)
 })
 
-test("function-as-child children callbacks work directly and intrinsic elements render as nodes", () => {
+test("function-as-child children callbacks work directly and intrinsic builders render as nodes", () => {
   let output: ReactNode
   const Demo = React.component({ name: "FunctionChildren", model: Schema.Void, message: Schema.Never }).make({
     init: () => undefined,
@@ -110,23 +111,22 @@ test("function-as-child children callbacks work directly and intrinsic elements 
       function Box({ icon, children }: { icon?: ReactNode; children?: ReactNode }) {
         return createElement("section", null, icon, children)
       }
-      output = h.render([
+      output = renderView([
         h.react(MouseTracker, {
-          children: (pos) => h.span({ children: `${pos.x},${pos.y}` })
+          children: (pos) => h.span(`${pos.x},${pos.y}`)
         }),
-        h.react(Box, {
-          icon: h.render(h.div()),
-          children: h.span()
-        })
+        h.react(Box)
+          .render("icon", h.div)
+          .children(h.span)
       ])
-      return h.div()
+      return h.div
     }
   })
   Demo.view(undefined, {})
   expect(renderToStaticMarkup(output)).toBe("<div><span>10,20</span></div><section><div></div><span></span></section>")
 })
 
-test("React.component resolves JSX intrinsic tags via Proxy using top-level React props", () => {
+test("React.component resolves JSX intrinsic builders via Proxy with .prop, .props, and shorthand", () => {
   const ProxyDemo = React.component({
     name: "ProxyDemo",
     model: Schema.String,
@@ -135,18 +135,23 @@ test("React.component resolves JSX intrinsic tags via Proxy using top-level Reac
     init: () => "world",
     update: {},
     view: (h, name) =>
-      h.div({
-        className: "card",
-        style: { marginTop: "8px" },
-        children: [
-          h.span({ children: `Hello ${name}` }),
-          h.hr()
-        ]
-      })
+      h.div
+        .props({
+          className: "card",
+          style: { marginTop: "8px" },
+          "aria-label": "Greeting",
+          "data-panel": "hero"
+        })
+        .children(
+          h.span(`Hello ${name}`),
+          h.input.props({ name: "email", type: "email", readOnly: true }),
+          h.meta.props({ name: "viewport", content: "width=device-width" }),
+          h.hr
+        )
   })
 
-  const rendered = renderView(ProxyDemo.view("world", {}))
+  const rendered = renderView(ProxyDemo.view("world", {}) as View.Input<never, never>)
   expect(renderToStaticMarkup(rendered)).toBe(
-    '<div class="card" style="margin-top:8px"><span>Hello world</span><hr/></div>'
+    '<meta name="viewport" content="width=device-width"/><div class="card" style="margin-top:8px" aria-label="Greeting" data-panel="hero"><span>Hello world</span><input type="email" readOnly="" name="email"/><hr/></div>'
   )
 })

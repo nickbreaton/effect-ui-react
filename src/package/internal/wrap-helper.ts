@@ -1,26 +1,20 @@
-import type { ElementType } from "react"
-import { reactElement } from "../react-element"
+import { createIntrinsicRoot } from "./react-element"
 
-type IntrinsicFactory = (props?: Record<string, unknown>) => unknown
+const intrinsicRoots = new Map<string, unknown>()
 
-const intrinsicFactories = new Map<string, IntrinsicFactory>()
-
-function getIntrinsicFactory(tag: string): IntrinsicFactory {
-  let factory = intrinsicFactories.get(tag)
-  if (factory === undefined) {
-    factory = (props?: Record<string, unknown>) =>
-      (reactElement as (type: ElementType, rawProps?: Record<string, unknown>) => unknown)(
-        tag as ElementType,
-        props
-      )
-    intrinsicFactories.set(tag, factory)
+function getIntrinsicRoot(tag: string): unknown {
+  let root = intrinsicRoots.get(tag)
+  if (root === undefined) {
+    root = createIntrinsicRoot(tag)
+    intrinsicRoots.set(tag, root)
   }
-  return factory
+  return root
 }
 
 /**
  * Wraps an Effect UI view helper `h` in a `Proxy` so any unknown string key
- * resolves to a cached React intrinsic element factory (`h.div(props)` -> `$react("div", props)`).
+ * resolves to a cached React intrinsic element builder (`h.div.prop("className", "...")`,
+ * `h.strong("bold")`, `h.input.ref(...).dispatch("onChange", ...)`).
  *
  * `HelperImpl.prototype.keepAlive` uses `Object.create(this)` and `lazy` invokes
  * `fn(this, ...args)`, so both inherit this Proxy automatically.
@@ -36,7 +30,7 @@ export function wrapHelper<H extends object>(helper: H): H {
       ) {
         return Reflect.get(target, prop, receiver)
       }
-      return getIntrinsicFactory(prop)
+      return getIntrinsicRoot(prop)
     }
   })
 }

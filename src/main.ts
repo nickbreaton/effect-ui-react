@@ -1,26 +1,20 @@
 import { scan } from "react-scan"
 import { BrowserKeyValueStore } from "@effect/platform-browser"
-import { Renderer } from "@effect/ui"
 import { BrowserHost } from "@effect/ui/html"
 import { Effect, Exit, Layer, Scope } from "effect"
+import { ReactDomHost } from "effect-ui-react/dom"
 import { DomTodoApp } from "./components/effect-ui/TodoApp"
 import { ReactTodoApp } from "./components/react/TodoApp"
-import { createReactHost } from "effect-ui-react"
 import { TodoHandlersLayer } from "./todo-store"
 import "./style.css"
 
 scan({ enabled: import.meta.env.DEV })
 
-// Left panel: custom React renderer + Base UI primitives.
-const ReactPanel = Layer.effectDiscard(
-  Effect.gen(function*() {
-    const renderer = createReactHost()
-    yield* Renderer.mount(ReactTodoApp, {}, renderer.container).pipe(
-      Effect.provide(renderer.layer)
-    )
-    const unmount = renderer.renderInto(document.getElementById("react-root")!)
-    yield* Effect.addFinalizer(() => Effect.sync(unmount))
-  })
+// Left panel: React host + Base UI primitives.
+const ReactPanel = ReactDomHost.mount(
+  ReactTodoApp,
+  {},
+  document.getElementById("react-root")!
 )
 
 // Right panel: Effect UI core DOM renderer + @effect/ui-kit primitives.

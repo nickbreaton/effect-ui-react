@@ -12,8 +12,8 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
 - Application code must render through `React.component` using `h.element`,
-  `h.event`, and `h.render`; never use JSX or React `createElement` in
-  application code.
+  `h.event`, `h.render`, and `h.component`; never use JSX or React
+  `createElement` in application code.
 - Inside the library and its test fixtures, use React `createElement` when needed.
 - Keep the base package (`src/package/`, aliased as `effect-ui-react`) 100%
   renderer-agnostic: depend only on `effect`, `@effect/ui`, and `react`, with
@@ -32,6 +32,9 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   input caret restoration in `effect-ui-react/dom`) and resolves
   `React.Host.afterCommit` waiters. Confirm with the user before introducing any
   additional exception.
+- Avoid `WeakMap` and `WeakSet` in library and application code. Prefer
+  host-instance or `HostNode`-scoped `Map`/`Set` caches or symbol brands.
+  Confirm with the user before introducing any `WeakMap` or `WeakSet`.
 - Avoid timing hacks and manual scheduling in library and application code
   (`queueMicrotask`, `requestAnimationFrame`, `setTimeout`, `setInterval`,
   `Promise.resolve().then(...)`, `flushSync`, `startTransition`,

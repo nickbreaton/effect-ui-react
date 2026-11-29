@@ -1,14 +1,22 @@
-import { type Renderer, View } from "@effect/ui"
+import { type Component, type Renderer, View } from "@effect/ui"
 import { Predicate } from "effect"
 import {
   isValidElement,
   type ComponentType,
   type ElementType,
+  type FunctionComponent,
   type JSX,
   type ReactElement as ReactElementNode,
   type ReactNode,
   type Ref as ReactRef
 } from "react"
+import {
+  ComponentRequirementsSymbol,
+  ComponentSymbol,
+  isEffectComponent,
+  type BridgedComponent,
+  type ComponentPropMarker
+} from "./react-component-bridge"
 import { renderView } from "./render-view"
 
 const EventSymbol = Symbol.for("effect-ui-react/event")
@@ -123,15 +131,50 @@ export type DataAttributes = {
   readonly [key: `data-${string}`]: unknown
 }
 
+type ChildRequirementsFromProps<Props> = "children" extends keyof Props
+  ? Props["children"] extends (...args: ReadonlyArray<any>) => any
+    ? never
+    : ChildRequirements<Props["children"]>
+  : never
+
+type PropRequirements<Props> = {
+  [K in keyof Props]: [Props[K]] extends [{ readonly [ComponentRequirementsSymbol]?: () => infer R }]
+    ? [unknown] extends [R]
+      ? never
+      : R
+    : never
+}[keyof Props]
+
+type RejectExcess<Actual, Expected> = [Exclude<keyof Actual, keyof Expected>] extends [never]
+  ? unknown
+  : { readonly [K in Exclude<keyof Actual, keyof Expected>]: never }
+
+type BridgedComponentProp<T> =
+  IsAny<T> extends true
+    ? T
+    : IsUnknown<T> extends true
+      ? T
+      : [Extract<NonNullable<T>, ComponentType<any>>] extends [ComponentType<infer CP>]
+        ? [ComponentType<CP>] extends [NonNullable<T>]
+          ? (undefined extends T ? undefined : never) |
+              Exclude<NonNullable<T>, FunctionComponent<CP>> |
+              BridgedComponent<CP, any> |
+              ComponentPropMarker<CP, any>
+          : T
+        : T
+
+type WithBridgedComponents<P> = {
+  [K in keyof P]: BridgedComponentProp<P[K]>
+}
+
 type IntrinsicReactProps<P, Msg, C> = Omit<P, "children" | "ref"> &
   ChildrenField<P, Msg, C> &
   RefField<P> & { readonly key?: string } & DataAttributes
 
-export type ReactProps<P, Msg, C> = P extends unknown
-  ? Omit<P, "children" | "ref"> &
-      ChildrenField<P, Msg, C> &
-      RefField<P> & { readonly key?: string }
-  : never
+export type ReactProps<P, Msg, C = View.Input<Msg, unknown>> =
+  WithBridgedComponents<Omit<P, "children" | "ref">> &
+    ChildrenField<P, Msg, C> &
+    RefField<P> & { readonly key?: string }
 
 export type ChildRequirements<C> = [C] extends [never]
   ? never
@@ -158,20 +201,33 @@ export interface RenderHelper<Msg> {
   ): (...args: Args) => ReactElementNode
 }
 
+export interface ComponentHelper<Host, H> {
+  <Name extends string, Props, Model, CompMsg, Events, R, V extends View.Elements>(
+    component: Component.Members<Name, Props, Model, CompMsg, Events, R, V, any> &
+      ([Renderer.HostOf<V>] extends [Host] ? unknown : never)
+  ): ComponentPropMarker<Props, R>
+  <P, const Out extends View.Input<never, unknown> = never>(
+    render: (h: H, props: P) => Out
+  ): ComponentPropMarker<P, ChildRequirements<Out>>
+}
+
 export interface ElementHelper<Msg> {
+  <
+    P,
+    const Props extends ReactProps<NoInfer<P>, Msg> = ReactProps<NoInfer<P>, Msg>
+  >(
+    component: ComponentType<P>,
+    props: Props & RejectExcess<NoInfer<Props>, ReactProps<NoInfer<P>, Msg>>
+  ): View.Element<Msg, ChildRequirementsFromProps<Props> | PropRequirements<Props>>
+  <P>(
+    component: ComponentType<P> & ({} extends P ? unknown : never)
+  ): View.Element<Msg, never>
   <K extends keyof JSX.IntrinsicElements, const C extends View.Input<Msg, unknown> = never>(
     type: K,
     props: IntrinsicReactProps<JSX.IntrinsicElements[NoInfer<K>], Msg, C>
   ): View.Element<Msg, ChildRequirements<C>>
   <K extends keyof JSX.IntrinsicElements>(
     type: {} extends Omit<JSX.IntrinsicElements[K], "children" | "ref" | "key"> ? K : never
-  ): View.Element<Msg, never>
-  <P, const C extends View.Input<Msg, unknown> = never>(
-    component: ComponentType<P>,
-    props: ReactProps<NoInfer<P>, Msg, C>
-  ): View.Element<Msg, ChildRequirements<C>>
-  <P>(
-    component: ComponentType<P> & ({} extends P ? unknown : never)
   ): View.Element<Msg, never>
 }
 
@@ -269,6 +325,27 @@ export function applyReactProps(
   return current
 }
 
+export function componentProp(target: unknown): unknown {
+  if (isEffectComponent(target)) {
+    return { [ComponentSymbol]: { kind: "component", component: target } }
+  }
+  if (typeof target === "function") {
+    return { [ComponentSymbol]: { kind: "render", fn: target } }
+  }
+  throw new Error("h.component expects a React.component or a (h, props) => view function")
+}
+
+export function reactElement<
+  P,
+  Msg = never,
+  const Props extends ReactProps<NoInfer<P>, Msg> = ReactProps<NoInfer<P>, Msg>
+>(
+  component: ComponentType<P>,
+  props: Props & RejectExcess<NoInfer<Props>, ReactProps<NoInfer<P>, Msg>>
+): View.Element<Msg, ChildRequirementsFromProps<Props> | PropRequirements<Props>>
+export function reactElement<P>(
+  component: ComponentType<P> & ({} extends P ? unknown : never)
+): View.Element<never, never>
 export function reactElement<
   K extends keyof JSX.IntrinsicElements,
   Msg = never,
@@ -279,17 +356,6 @@ export function reactElement<
 ): View.Element<Msg, ChildRequirements<C>>
 export function reactElement<K extends keyof JSX.IntrinsicElements>(
   type: {} extends Omit<JSX.IntrinsicElements[K], "children" | "ref" | "key"> ? K : never
-): View.Element<never, never>
-export function reactElement<
-  P,
-  Msg = never,
-  const C extends View.Input<Msg, unknown> = never
->(
-  component: ComponentType<P>,
-  props: ReactProps<NoInfer<P>, Msg, C>
-): View.Element<Msg, ChildRequirements<C>>
-export function reactElement<P>(
-  component: ComponentType<P> & ({} extends P ? unknown : never)
 ): View.Element<never, never>
 export function reactElement(
   type: ElementType,

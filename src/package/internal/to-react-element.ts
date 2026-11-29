@@ -1,6 +1,15 @@
 import type { Renderer } from "@effect/ui"
 import { Predicate } from "effect"
 import { createElement, type ElementType, type Key, type ReactElement, type ReactNode } from "react"
+import {
+  ComponentSymbol,
+  createBridgedEffectComponent,
+  createRenderBridgeEntry,
+  isComponentMarker,
+  RENDER_FN_TARGET,
+  type ComponentBridgeCache,
+  type ComponentBridgeCacheEntry
+} from "./react-component-bridge"
 
 export type EventHandlerCache = Map<string, (...args: ReadonlyArray<any>) => void>
 
@@ -45,15 +54,61 @@ export function toReactElement(
   binding?: Renderer.Events,
   getBinding?: () => Renderer.Events | undefined,
   handlerCache?: EventHandlerCache,
-  refCallback?: (instance: unknown) => void
+  refCallback?: (instance: unknown) => void,
+  componentCache?: ComponentBridgeCache,
+  onDirtyBridge?: (entry: ComponentBridgeCacheEntry) => void
 ): ReactElement {
   const isReactComponent = node.tag === "$react"
   const props: Record<string, unknown> = { ...node.attrs }
+  let seenComponentProps: Set<string> | undefined
 
   for (const [name, value] of Object.entries(node.props)) {
     if (name.startsWith("$")) continue
+    if (isComponentMarker(value)) {
+      if (componentCache === undefined) {
+        throw new Error(
+          "renderView cannot mount Effect UI h.component(...) props without an owning ReactHost"
+        )
+      }
+      seenComponentProps ??= new Set()
+      seenComponentProps.add(name)
+      const spec = value[ComponentSymbol]
+      const existing = componentCache.get(name)
+      if (spec.kind === "component") {
+        if (existing !== undefined && existing.target === spec.component) {
+          props[name] = existing.Wrapper
+        } else {
+          const Wrapper = createBridgedEffectComponent(spec.component)
+          componentCache.set(name, { target: spec.component, Wrapper, version: 0 })
+          props[name] = Wrapper
+        }
+      } else {
+        if (existing !== undefined && existing.target === RENDER_FN_TARGET) {
+          if (existing.latestFn !== spec.fn) {
+            existing.latestFn = spec.fn
+            existing.version++
+            onDirtyBridge?.(existing)
+          }
+          props[name] = existing.Wrapper
+        } else {
+          const entry = createRenderBridgeEntry(spec.fn)
+          componentCache.set(name, entry)
+          props[name] = entry.Wrapper
+        }
+      }
+      continue
+    }
     props[name] = value
   }
+
+  if (componentCache !== undefined && componentCache.size > 0) {
+    for (const name of componentCache.keys()) {
+      if (seenComponentProps === undefined || !seenComponentProps.has(name)) {
+        componentCache.delete(name)
+      }
+    }
+  }
+
   if (key !== undefined) {
     props.key = key
   }

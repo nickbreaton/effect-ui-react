@@ -1,10 +1,16 @@
 import { Component, Renderer, View } from "@effect/ui"
 import { Context, type Effect, type Option } from "effect"
 import {
+  createBridgedEffectComponent,
+  type BridgedComponent
+} from "./internal/react-component-bridge"
+import {
+  componentProp,
   eventHandler,
   reactElement,
   renderProp,
   type ChildRequirements,
+  type ComponentHelper,
   type DataAttributes,
   type ElementHelper,
   type EventHelper,
@@ -16,7 +22,9 @@ import { renderView } from "./internal/render-view"
 
 export { renderView }
 export type {
+  BridgedComponent,
   ChildRequirements,
+  ComponentHelper,
   DataAttributes,
   ElementHelper,
   EventHelper,
@@ -52,10 +60,31 @@ declare module "@effect/ui/Command" {
 export const ref = <Node = unknown>(name: string): Renderer.Ref<Node> =>
   Renderer.ref<Node>(name)
 
+/**
+ * Wraps a `React.component` as a React `ComponentType` that mounts inside the
+ * enclosing `ReactHost` / `ReactDomHost` context. Define once at module scope
+ * when passing a component outside a direct prop (e.g. route config arrays).
+ */
+export function toComponent<
+  Name extends string,
+  Props,
+  Model,
+  Msg,
+  Events,
+  R,
+  V extends View.Elements
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> &
+    ([Renderer.HostOf<V>] extends [Host] ? unknown : never)
+): BridgedComponent<Props, R> {
+  return createBridgedEffectComponent(component) as BridgedComponent<Props, R>
+}
+
 export interface Tags<Msg> {
   readonly element: ElementHelper<Msg>
   readonly event: EventHelper<Msg>
   readonly render: RenderHelper<Msg>
+  readonly component: ComponentHelper<Host, H<never>>
 }
 
 export interface Elements extends View.Elements {
@@ -75,7 +104,8 @@ export const vocabulary: View.Vocabulary<Elements> = {
   tags: {
     element: reactElement,
     event: eventHandler,
-    render: renderProp
+    render: renderProp,
+    component: componentProp
   } as unknown as View.Vocabulary<Elements>["tags"],
   Elements: undefined
 }
@@ -84,8 +114,8 @@ const defineBase = Component.withElements<Elements>(vocabulary)
 
 /**
  * Defines a component using the minimal renderer-agnostic React vocabulary
- * (`h.element`, `h.event`, `h.render`), wrapping each view in a `$boundary`
- * host node for per-component React subscriptions.
+ * (`h.element`, `h.event`, `h.render`, `h.component`), wrapping each view in a
+ * `$boundary` host node for per-component React subscriptions.
  */
 export const component: Component.Define<Elements> = ((
   options: Parameters<Component.Define<Elements>>[0]

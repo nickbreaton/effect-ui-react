@@ -159,7 +159,14 @@ export function make(options?: Options): Instance {
     }
   })
 
-  const layer = Layer.mergeAll(browserServicesLayer(doc), base.layer)
+  const rawLayer = Layer.mergeAll(browserServicesLayer(doc), base.layer)
+  const layer = Layer.effectContext(
+    Effect.gen(function* () {
+      const built = yield* Layer.build(rawLayer)
+      base.setContext(built)
+      return built
+    })
+  )
 
   function renderInto(element: Element | DocumentFragment): () => void {
     const root = createRoot(element)
@@ -199,9 +206,13 @@ export function mountEffect<
   Exclude<R | RF | RP, React.Host> | Scope.Scope
 > {
   return Effect.gen(function* () {
+    const outerContext = yield* Effect.context<never>()
     const renderer = make({ document: element.ownerDocument ?? undefined })
+    const hostContext = yield* Layer.build(renderer.layer)
+    const fullContext = Context.merge(outerContext, hostContext)
+    renderer.setContext(fullContext)
     const root = yield* Renderer.mount(component, props, renderer.container, options).pipe(
-      Effect.provide(renderer.layer)
+      Effect.provide(fullContext)
     )
     const unmount = renderer.renderInto(element)
     yield* Effect.addFinalizer(() => Effect.sync(unmount))

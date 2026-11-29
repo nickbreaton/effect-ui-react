@@ -2,7 +2,7 @@
 import { Button } from "@base-ui/react/button"
 import { Component, Mount, Renderer, View } from "@effect/ui"
 import { Effect, Schema } from "effect"
-import { act, createElement, Fragment, useState, type ReactNode } from "react"
+import { act, createElement, Fragment, useState, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
@@ -91,6 +91,12 @@ test("h.render supports static views and render-prop callbacks without modifying
         })
       )
       expect(() => h.render(h.element("button", { onClick: h.event(() => undefined) }))).toThrow("event handlers")
+      function HostSlot(_props: { Component: ComponentType<{}> }) {
+        return null
+      }
+      expect(() =>
+        h.render(h.element(HostSlot, { Component: h.component((ch) => ch.element("div")) }))
+      ).toThrow("without an owning ReactHost")
       return h.element("div")
     }
   })

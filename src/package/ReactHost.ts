@@ -1,5 +1,5 @@
-import { Renderer } from "@effect/ui"
-import { Effect, Layer, Option } from "effect"
+import { Renderer, type View } from "@effect/ui"
+import { Context, Effect, Exit, Layer, Option, Schema, Scope } from "effect"
 import {
   createElement,
   Fragment,
@@ -10,15 +10,20 @@ import {
   type ReactNode
 } from "react"
 import * as React from "./React"
+import {
+  isComponentMarker,
+  ReactHostContext,
+  type BoundaryStore,
+  type ComponentBridgeCache,
+  type ComponentBridgeCacheEntry,
+  type EffectComponentAny,
+  type HostBridgeContext,
+  type SubtreeHandle
+} from "./internal/react-component-bridge"
 import { type EventHandlerCache, toReactElement } from "./internal/to-react-element"
 
 const useIsomorphicLayoutEffect =
   typeof globalThis !== "undefined" && "document" in globalThis ? useLayoutEffect : useEffect
-
-interface BoundaryStore {
-  readonly subscribe: (listener: () => void) => () => void
-  readonly getSnapshot: () => ReactNode
-}
 
 interface BoundaryState {
   readonly listeners: Set<() => void>
@@ -49,6 +54,8 @@ export interface HostNode {
   /** @internal */
   handlerCache?: EventHandlerCache
   /** @internal */
+  componentCache?: ComponentBridgeCache
+  /** @internal */
   boundary?: BoundaryState
   /** @internal */
   refCallback?: (instance: unknown) => void
@@ -74,6 +81,8 @@ export interface Instance {
   readonly layer: Layer.Layer<Renderer.Renderer | React.Host>
   readonly container: HostNode
   readonly Root: ComponentType<{}>
+  /** Attaches the live Effect `Context` so bridged `h.component` / `React.toComponent` subtrees inherit app services. */
+  readonly setContext: (context: Context.Context<any>) => void
 }
 
 function sameKeys(
@@ -89,7 +98,32 @@ function sameKeys(
   return true
 }
 
+function hasComponentMarkers(props: Readonly<Record<string, unknown>>): boolean {
+  for (const value of Object.values(props)) {
+    if (isComponentMarker(value)) return true
+  }
+  return false
+}
+
 const DEFAULT_CONTROLLED: ReadonlySet<string> = new Set(["value", "checked", "selected"])
+
+const RenderShell = React.component({
+  name: "ReactComponentBridge",
+  props: Schema.Struct({
+    render: Schema.Any,
+    reactProps: Schema.Any
+  }),
+  model: Schema.Struct({}),
+  message: Schema.Never
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    ((h.props.render as (h: React.H<never>, props: unknown) => View.Input<never, unknown>)(
+      h,
+      h.props.reactProps
+    ) ?? null) as View.Content<never, never>
+})
 
 /**
  * Creates a renderer-agnostic React host for `@effect/ui`.
@@ -99,9 +133,11 @@ export function make(options?: Options): Instance {
   let nextId = 0
   const hostNodes = new WeakSet<HostNode>()
   const dirtyBoundaries = new Set<HostNode>()
+  const dirtyBridges = new Set<ComponentBridgeCacheEntry>()
   const pendingBoundaries = new Set<BoundaryState>()
   const afterCommitWaiters = new Set<() => void>()
   const boundaryComponents = new Map<string, ComponentType<{ readonly boundary: BoundaryState }>>()
+  let attachedContext: Context.Context<any> | undefined
 
   function flushAfterCommitWaiters() {
     if (pendingBoundaries.size > 0 || afterCommitWaiters.size === 0) return
@@ -125,7 +161,11 @@ export function make(options?: Options): Instance {
   }
 
   function useBoundarySnapshot(boundary: BoundaryState): ReactNode {
-    const snapshot = useSyncExternalStore(boundary.store.subscribe, boundary.store.getSnapshot)
+    const snapshot = useSyncExternalStore(
+      boundary.store.subscribe,
+      boundary.store.getSnapshot,
+      boundary.store.getSnapshot
+    )
     // Explicitly approved exception to the AGENTS.md rule against useLayoutEffect /
     // useEffect in the React host: notifies post-commit hooks (such as controlled
     // input caret restoration in `effect-ui-react/dom`) and resolves `React.Host.afterCommit`
@@ -202,11 +242,12 @@ export function make(options?: Options): Instance {
   }
 
   const container = node("$root")
+  const activeRoots = new Set<HostNode>([container])
 
   function isConnected(target: HostNode): boolean {
     let current: HostNode | undefined = target
     while (current !== undefined) {
-      if (current === container) return true
+      if (activeRoots.has(current)) return true
       current = current.parent
     }
     return false
@@ -260,6 +301,9 @@ export function make(options?: Options): Instance {
       if (hasHandlers && target.handlerCache === undefined) {
         target.handlerCache = new Map()
       }
+      if (target.componentCache === undefined && hasComponentMarkers(target.props)) {
+        target.componentCache = new Map()
+      }
       const attachRef = target.props.$hasRef === true
       next = toReactElement(
         target,
@@ -268,7 +312,11 @@ export function make(options?: Options): Instance {
         target.events,
         () => target.events,
         target.handlerCache,
-        attachRef ? getRefCallback(target) : undefined
+        attachRef ? getRefCallback(target) : undefined,
+        target.componentCache,
+        (entry) => {
+          dirtyBridges.add(entry)
+        }
       )
     }
     target.cached = next
@@ -359,7 +407,7 @@ export function make(options?: Options): Instance {
     },
     createContainer: () => node("$container"),
     commit: () => {
-      if (dirtyBoundaries.size === 0) return
+      if (dirtyBoundaries.size === 0 && dirtyBridges.size === 0) return
       const batch = Array.from(dirtyBoundaries)
       dirtyBoundaries.clear()
       const toNotify: Array<BoundaryState> = []
@@ -373,9 +421,16 @@ export function make(options?: Options): Instance {
           toNotify.push(boundary)
         }
       }
-      // Pass 2: notify mounted React boundaries once all snapshots are ready.
+      const bridgesToNotify = Array.from(dirtyBridges)
+      dirtyBridges.clear()
+      // Pass 2: notify mounted React boundaries and component bridges once all snapshots are ready.
       for (const boundary of toNotify) {
         for (const listener of boundary.listeners) listener()
+      }
+      for (const bridge of bridgesToNotify) {
+        if (bridge.listeners !== undefined) {
+          for (const listener of bridge.listeners) listener()
+        }
       }
     }
   }
@@ -402,16 +457,127 @@ export function make(options?: Options): Instance {
     }
   }
 
-  const layer = Layer.mergeAll(
+  const rawLayer = Layer.mergeAll(
     Renderer.layer(host),
     Layer.succeed(React.Host, reactHost)
   )
 
+  const layer: Layer.Layer<Renderer.Renderer | React.Host> = Layer.effectContext(
+    Effect.gen(function* () {
+      const built = yield* Layer.build(rawLayer)
+      attachedContext =
+        attachedContext === undefined ? built : Context.merge(attachedContext, built)
+      return built
+    })
+  )
+
+  function setContext(context: Context.Context<any>) {
+    attachedContext =
+      attachedContext === undefined ? context : Context.merge(attachedContext, context)
+  }
+
+  function mountComponent(
+    component: EffectComponentAny,
+    initialProps: unknown
+  ): SubtreeHandle {
+    const subContainer = node("$root")
+    activeRoots.add(subContainer)
+    const childScope = Effect.runSync(Scope.make())
+    let mountedRoot: Renderer.Root<any, any, any> | undefined
+    let pendingProps: unknown = initialProps
+    let hasPendingProps = false
+    let closed = false
+
+    const ctx = Context.merge(
+      attachedContext ?? Context.empty(),
+      Context.make(Scope.Scope, childScope)
+    )
+
+    const mountEffect = Renderer.mount(component as any, initialProps as any, subContainer).pipe(
+      Effect.provide(ctx),
+      Effect.tap((root) =>
+        Effect.sync(() => {
+          if (closed) return
+          mountedRoot = root
+          if (hasPendingProps) {
+            hasPendingProps = false
+            root.setProps(pendingProps)
+          }
+        })
+      )
+    )
+
+    Effect.runFork(mountEffect as Effect.Effect<any, never, never>)
+
+    return {
+      boundary: subContainer.boundary!.store,
+      setProps: (nextProps) => {
+        if (closed) return
+        if (mountedRoot !== undefined) {
+          mountedRoot.setProps(nextProps)
+        } else {
+          pendingProps = nextProps
+          hasPendingProps = true
+        }
+      },
+      close: () => {
+        if (closed) return
+        closed = true
+        mountedRoot = undefined
+        activeRoots.delete(subContainer)
+        markBoundarySettled(subContainer.boundary!)
+        Effect.runFork(Scope.close(childScope, Exit.void))
+      }
+    }
+  }
+
+  function renderServerComponent(
+    component: EffectComponentAny,
+    initialProps: unknown
+  ): ReactNode {
+    const subContainer = node("$root")
+    activeRoots.add(subContainer)
+    const childScope = Effect.runSync(Scope.make())
+    const ctx = Context.merge(
+      attachedContext ?? Context.empty(),
+      Context.make(Scope.Scope, childScope)
+    )
+    try {
+      Effect.runFork(
+        Renderer.mount(component as any, initialProps as any, subContainer).pipe(
+          Effect.provide(ctx)
+        ) as Effect.Effect<any, never, never>
+      )
+      return subContainer.boundary!.store.getSnapshot()
+    } finally {
+      activeRoots.delete(subContainer)
+      markBoundarySettled(subContainer.boundary!)
+      Effect.runFork(Scope.close(childScope, Exit.void))
+    }
+  }
+
+  const bridgeContext: HostBridgeContext = {
+    mountComponent,
+    mountRender: (render, initialProps) =>
+      mountComponent(RenderShell, { render, reactProps: initialProps }),
+    renderServerComponent,
+    renderServerRender: (render, initialProps) =>
+      renderServerComponent(RenderShell, { render, reactProps: initialProps })
+  }
+
   const rootBoundary = container.boundary!
 
-  function Root() {
+  function RootBoundary() {
     return useBoundarySnapshot(rootBoundary)
   }
 
-  return { host, reactHost, layer, container, Root }
+  function Root() {
+    return createElement(
+      ReactHostContext.Provider,
+      { value: bridgeContext },
+      createElement(RootBoundary)
+    )
+  }
+
+  return { host, reactHost, layer, container, Root, setContext }
 }

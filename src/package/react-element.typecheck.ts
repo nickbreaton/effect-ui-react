@@ -3,9 +3,10 @@ import { Button } from "@base-ui/react/button"
 import { Checkbox } from "@base-ui/react/checkbox"
 import { Field } from "@base-ui/react/field"
 import { Input } from "@base-ui/react/input"
-import { Renderer, View } from "@effect/ui"
+import { Command, Renderer, View } from "@effect/ui"
+import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
-import type { ReactElement, ReactNode, Ref } from "react"
+import type { ComponentType, ReactElement, ReactNode, Ref } from "react"
 import { expectTypeOf } from "vitest"
 import * as React from "./React"
 import * as ReactDomHost from "./dom/ReactDomHost"
@@ -37,6 +38,17 @@ function MouseTracker(_props: {
 function Disclosure(_props: {
   children?: ReactNode | ((state: { open: boolean }) => ReactNode)
 }) { return null }
+
+class FetchRouteLabel extends Command.Service<FetchRouteLabel>()("test/FetchRouteLabel", {
+  success: Schema.String
+}) {}
+
+function RouteSlot(_props: {
+  readonly route: string
+  readonly Component: ComponentType<{ readonly route: string }>
+}) {
+  return null
+}
 
 function TypedInput(_props: {
   ref?: Ref<HTMLInputElement>
@@ -226,4 +238,88 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
     view: (rh) => rh.element("div", { className: "ok", children: "hi" })
   })
   ReactDomHost.mount(Widget, {}, container)
+
+  // h.component and React.toComponent for React components taking a Component prop.
+  const RoutePage = React.component({
+    name: "RoutePage",
+    props: Schema.Struct({ route: Schema.String }),
+    model: Schema.Struct({}),
+    message: Schema.Never
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (rh) => rh.element("span", { children: rh.props.route })
+  })
+
+  const ServiceRoutePage = React.component({
+    name: "ServiceRoutePage",
+    props: Schema.Struct({ route: Schema.String }),
+    model: Schema.Struct({}),
+    message: Schema.Struct({ _tag: Schema.Literal("Done") })
+  }).make({
+    init: () => ({}),
+    update: {
+      Done: ($) => $.run(FetchRouteLabel.make({}).pipe(Command.asNoop))
+    },
+    view: (rh) => rh.element("span", { children: rh.props.route })
+  })
+
+  const ExtraPropsPage = React.component({
+    name: "ExtraPropsPage",
+    props: Schema.Struct({ route: Schema.String, count: Schema.Number }),
+    model: Schema.Struct({}),
+    message: Schema.Never
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (rh) => rh.element("span", { children: `${rh.props.route}:${rh.props.count}` })
+  })
+
+  const HtmlOnlyPage = Html.component({
+    name: "HtmlOnlyPage",
+    props: Schema.Struct({ route: Schema.String }),
+    model: Schema.Struct({}),
+    message: Schema.Never
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (hh) => hh.span(hh.props.route)
+  })
+
+  expectTypeOf(
+    h.element(RouteSlot, {
+      route: "/home",
+      Component: h.component(RoutePage)
+    })
+  ).toEqualTypeOf<View.Element<Message, never>>()
+
+  expectTypeOf(
+    h.element(RouteSlot, {
+      route: "/home",
+      Component: h.component(ServiceRoutePage)
+    })
+  ).toEqualTypeOf<View.Element<Message, FetchRouteLabel>>()
+
+  const ServiceRouteReact = React.toComponent(ServiceRoutePage)
+  expectTypeOf(
+    h.element(RouteSlot, {
+      route: "/home",
+      Component: ServiceRouteReact
+    })
+  ).toEqualTypeOf<View.Element<Message, FetchRouteLabel>>()
+
+  expectTypeOf(
+    h.element(RouteSlot, {
+      route: "/home",
+      Component: h.component((ch, props) => {
+        expectTypeOf(props).toEqualTypeOf<{ readonly route: string }>()
+        return ServiceRoutePage(ch, { props: { route: props.route } })
+      })
+    })
+  ).toEqualTypeOf<View.Element<Message, FetchRouteLabel>>()
+
+  // @ts-expect-error Effect component requires `count` prop that RouteSlot does not pass.
+  h.element(RouteSlot, { route: "/home", Component: h.component(ExtraPropsPage) })
+  // @ts-expect-error Non-React vocabulary components cannot be bridged with h.component.
+  h.component(HtmlOnlyPage)
 }

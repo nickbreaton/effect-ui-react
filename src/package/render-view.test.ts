@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
+import { Button } from "@base-ui/react/button"
 import { Component, Mount, Renderer, View } from "@effect/ui"
 import { Effect, Schema } from "effect"
-import { act, createElement, useState, type ReactNode } from "react"
+import { act, createElement, Fragment, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
@@ -153,4 +154,62 @@ test("h.element renders intrinsic JSX tags with props, styles, data attributes, 
   expect(renderToStaticMarkup(rendered)).toBe(
     '<meta name="viewport" content="width=device-width"/><div class="card" style="margin-top:8px" aria-label="Greeting" data-panel="hero"><span>Hello world</span><input type="email" readOnly="" name="email"/><hr/></div>'
   )
+})
+
+test("h.render returns a single ReactElement directly for Base UI render props and wraps multi-node content in a Fragment", () => {
+  const single = renderView(reactElement("a", { href: "/home" }))
+  expect(single.type).toBe("a")
+  expect(single.key).toBeNull()
+
+  const multi = renderView(["Hello ", reactElement("strong", { children: "world" })])
+  expect(multi.type).toBe(Fragment)
+
+  let staticMarkup = ""
+  let callbackMarkup = ""
+  const Demo = React.component({
+    name: "BaseUiRenderProp",
+    model: Schema.Void,
+    message: Schema.Never
+  }).make({
+    init: () => undefined,
+    update: {},
+    view: (h) => {
+      staticMarkup = renderToStaticMarkup(
+        h.render(
+          h.element(Button, {
+            nativeButton: false,
+            className: "link-btn",
+            render: h.render(h.element("a", { href: "/home" })),
+            children: "Home"
+          })
+        )
+      )
+      callbackMarkup = renderToStaticMarkup(
+        h.render(
+          h.element(Button, {
+            nativeButton: false,
+            disabled: true,
+            render: h.render((props, state) =>
+              h.element("a", {
+                ...props,
+                href: "/locked",
+                "data-state-disabled": String(state.disabled)
+              })
+            ),
+            children: h.element("span", { children: "Locked" })
+          })
+        )
+      )
+      return h.element("div")
+    }
+  })
+
+  Demo.view(undefined, {})
+  expect(staticMarkup).toContain('<a href="/home"')
+  expect(staticMarkup).toContain('class="link-btn"')
+  expect(staticMarkup).toContain(">Home</a>")
+  expect(callbackMarkup).toContain('<a ')
+  expect(callbackMarkup).toContain('href="/locked"')
+  expect(callbackMarkup).toContain('data-state-disabled="true"')
+  expect(callbackMarkup).toContain("><span>Locked</span></a>")
 })

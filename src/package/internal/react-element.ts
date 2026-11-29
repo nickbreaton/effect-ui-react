@@ -1,12 +1,13 @@
 import { type Renderer, View } from "@effect/ui"
 import { Predicate } from "effect"
-import type {
-  ComponentType,
-  ElementType,
-  JSX,
-  ReactElement as ReactElementNode,
-  ReactNode,
-  Ref as ReactRef
+import {
+  isValidElement,
+  type ComponentType,
+  type ElementType,
+  type JSX,
+  type ReactElement as ReactElementNode,
+  type ReactNode,
+  type Ref as ReactRef
 } from "react"
 import { renderView } from "./render-view"
 
@@ -42,6 +43,12 @@ function isViewNode(value: unknown): boolean {
   if (!Predicate.isObject(value)) return false
   const tag = (value as Record<string, unknown>)._tag
   return tag === "Element" || tag === "Text" || tag === "Child" || tag === "Outlet"
+}
+
+function hasReactElement(value: unknown): boolean {
+  if (isValidElement(value)) return true
+  if (Array.isArray(value)) return value.some(hasReactElement)
+  return false
 }
 
 export function isPlainPropsObject(value: unknown): value is Record<string, unknown> {
@@ -81,7 +88,7 @@ export type ChildrenCallback<T, Msg> = T extends (...args: infer A) => infer Ret
   : never
 
 type ChildrenValue<T, Msg, C> =
-  | (AcceptsReactElement<T> extends true ? C : never)
+  | (AcceptsReactElement<T> extends true ? C | ReactNode : never)
   | ChildrenCallback<NonNullable<T>, Msg>
 
 type ChildrenField<P, Msg, C> = "children" extends keyof P
@@ -145,10 +152,10 @@ export interface EventHelper<Msg> {
 }
 
 export interface RenderHelper<Msg> {
-  (view: View.Input<Msg, never>): ReactNode
+  (view: View.Input<Msg, never>): ReactElementNode
   <Args extends ReadonlyArray<any>>(
     fn: (...args: Args) => View.Input<Msg, never>
-  ): (...args: Args) => ReactNode
+  ): (...args: Args) => ReactElementNode
 }
 
 export interface ElementHelper<Msg> {
@@ -183,10 +190,10 @@ export function eventHandler(
   return { [EventSymbol]: { handler, options } } as unknown as (...args: ReadonlyArray<any>) => void
 }
 
-export function renderProp<Msg>(view: View.Input<Msg, never>): ReactNode
+export function renderProp<Msg>(view: View.Input<Msg, never>): ReactElementNode
 export function renderProp<Msg, Args extends ReadonlyArray<any>>(
   fn: (...args: Args) => View.Input<Msg, never>
-): (...args: Args) => ReactNode
+): (...args: Args) => ReactElementNode
 export function renderProp(value: unknown): unknown {
   if (isRenderCallback(value)) {
     return (...args: ReadonlyArray<unknown>) => renderView(value(...args))
@@ -236,6 +243,8 @@ export function applyReactProps(
           "children",
           (...args: ReadonlyArray<unknown>) => renderView(value(...args))
         )
+      } else if (hasReactElement(value)) {
+        current = View.ElementBuilder.prototype.prop.call(current, "children", value)
       } else if (value !== undefined) {
         current = View.withContent(current, [value as View.Input<any, unknown>])
       }

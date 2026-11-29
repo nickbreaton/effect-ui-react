@@ -5,7 +5,7 @@ import { Field } from "@base-ui/react/field"
 import { Input } from "@base-ui/react/input"
 import { Renderer, View } from "@effect/ui"
 import { Schema } from "effect"
-import type { ReactNode, Ref } from "react"
+import type { ReactElement, ReactNode, Ref } from "react"
 import { expectTypeOf } from "vitest"
 import * as React from "./React"
 import * as ReactDomHost from "./dom/ReactDomHost"
@@ -44,11 +44,11 @@ function TypedInput(_props: {
 }) { return null }
 
 export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement) {
-  // Static and callback h.render
-  expectTypeOf(h.render(h.element("strong", { children: "Label" }))).toEqualTypeOf<ReactNode>()
+  // Static and callback h.render (returns ReactElement, assignable to ReactNode and Base UI render props)
+  expectTypeOf(h.render(h.element("strong", { children: "Label" }))).toEqualTypeOf<ReactElement>()
   expectTypeOf(
     h.render(h.element(Required, { title: "Label", children: "Child" }))
-  ).toEqualTypeOf<ReactNode>()
+  ).toEqualTypeOf<ReactElement>()
 
   // @ts-expect-error h.render cannot satisfy Effect service requirements.
   h.render(h.element("div", { children: new View.ContainerBuilder<Message, "ExampleService">("div") }))
@@ -146,6 +146,20 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
     type: "button",
     onClick: h.event({ _tag: "Pressed" }),
     children: "[Clear Completed]"
+  })
+  // Base UI `render` prop accepts both static and callback `h.render(...)` returning ReactElement.
+  h.element(Button, {
+    nativeButton: false,
+    render: h.render(h.element("a", { href: "/home" })),
+    children: "Home"
+  })
+  h.element(Button, {
+    nativeButton: false,
+    render: h.render((props, state) => {
+      expectTypeOf(state.disabled).toEqualTypeOf<boolean>()
+      return h.element("a", { ...props, href: "/home" })
+    }),
+    children: "Home"
   })
 
   h.element(Optional)

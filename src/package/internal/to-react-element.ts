@@ -1,6 +1,6 @@
 import type { Renderer } from "@effect/ui"
 import { Predicate } from "effect"
-import { createElement, type ElementType, type Key, type ReactNode } from "react"
+import { createElement, type ElementType, type Key, type ReactElement, type ReactNode } from "react"
 
 export type EventHandlerCache = Map<string, (...args: ReadonlyArray<any>) => void>
 
@@ -41,12 +41,12 @@ export function toReactElement(
     readonly props: Readonly<Record<string, unknown>>
   },
   children: ReadonlyArray<ReactNode>,
-  key: Key,
+  key: Key | undefined,
   binding?: Renderer.Events,
   getBinding?: () => Renderer.Events | undefined,
   handlerCache?: EventHandlerCache,
   refCallback?: (instance: unknown) => void
-): ReactNode {
+): ReactElement {
   const isReactComponent = node.tag === "$react"
   const props: Record<string, unknown> = { ...node.attrs }
 
@@ -54,7 +54,9 @@ export function toReactElement(
     if (name.startsWith("$")) continue
     props[name] = value
   }
-  props.key = key
+  if (key !== undefined) {
+    props.key = key
+  }
 
   if (refCallback !== undefined && node.props.$hasRef === true) {
     props.ref = refCallback

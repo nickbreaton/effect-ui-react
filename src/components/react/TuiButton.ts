@@ -1,7 +1,7 @@
 import { Button } from "@base-ui/react/button"
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
-import { component } from "../../package"
+import { React } from "effect-ui-react"
 
 const Message = UiSchema.TaggedEnum({
   Pressed: {}
@@ -11,7 +11,7 @@ const Events = UiSchema.TaggedEnum({
   Pressed: {}
 })
 
-export const TuiButton = component({
+export const TuiButton = React.component({
   name: "ReactTuiButton",
   props: Schema.Struct({
     label: Schema.String,

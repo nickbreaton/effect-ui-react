@@ -5,7 +5,7 @@ import { BrowserHost } from "@effect/ui/html"
 import { Effect, Exit, Layer, Scope } from "effect"
 import { DomTodoApp } from "./components/effect-ui/TodoApp"
 import { ReactTodoApp } from "./components/react/TodoApp"
-import { createReactHost } from "./package"
+import { createReactHost } from "effect-ui-react"
 import { TodoHandlersLayer } from "./todo-store"
 import "./style.css"
 

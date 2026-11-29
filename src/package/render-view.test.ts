@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
 import { Component, Mount, Renderer, View } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
-import { act, createElement, useState } from "react"
+import { act, createElement, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
-import { component } from "./component"
+import * as React from "./React"
 import { reactElement } from "./react-element"
 import { renderView } from "./render-view"
 
@@ -26,7 +25,7 @@ test("converts text, holes, arrays, attributes, and nested builders", () => {
 })
 
 test("can return an ordinary React component and preserve its children prop", () => {
-  function Label({ value, children }: { value: number; children?: React.ReactNode }) {
+  function Label({ value, children }: { value: number; children?: ReactNode }) {
     return createElement("strong", null, value, "% ", children)
   }
   const content = renderView(reactElement(Label, { value: 40, children: "complete" }))
@@ -70,60 +69,84 @@ test("preserves React component state when keyed pure views reorder", async () =
 })
 
 test("h.render supports static views and render-prop callbacks without modifying upstream builders", () => {
-  let output: React.ReactNode
-  const Demo = component({ name: "RenderHelper", model: Schema.Void, message: Schema.Never }).make({
+  let output: ReactNode
+  const Demo = React.component({ name: "RenderHelper", model: Schema.Void, message: Schema.Never }).make({
     init: () => undefined,
     update: {},
     view: (h) => {
       function Slider({ icon, renderThumb, children }: {
-        icon?: React.ReactNode
-        renderThumb?: (v: number) => React.ReactNode
-        children?: React.ReactNode
+        icon?: ReactNode
+        renderThumb?: (v: number) => ReactNode
+        children?: ReactNode
       }) {
         return createElement("div", null, icon, renderThumb?.(42), children)
       }
       output = h.render(
         h.react(Slider, {
           key: "slider",
-          icon: h.render(h.span("vol")),
-          renderThumb: h.render((v) => h.strong(`${v}%`)),
-          children: h.span("Master")
+          icon: h.render(h.span({ children: "vol" })),
+          renderThumb: h.render((v) => h.strong({ children: `${v}%` })),
+          children: h.span({ children: "Master" })
         })
       )
-      expect(() => h.render(h.button.on("click", () => undefined))).toThrow("event handlers")
-      return h.div
+      expect(() => h.render(h.button({ onClick: h.dispatch(() => undefined) }))).toThrow("event handlers")
+      return h.div()
     }
   })
   Demo.view(undefined, {})
   expect(renderToStaticMarkup(output)).toBe("<div><span>vol</span><strong>42%</strong><span>Master</span></div>")
-  expect("toReactElement" in Html.tags.strong).toBe(false)
   expect("toReactElement" in View.ContainerBuilder.prototype).toBe(false)
 })
 
-test("function-as-child children callbacks work directly and shorthand builders still render as nodes", () => {
-  let output: React.ReactNode
-  const Demo = component({ name: "FunctionChildren", model: Schema.Void, message: Schema.Never }).make({
+test("function-as-child children callbacks work directly and intrinsic elements render as nodes", () => {
+  let output: ReactNode
+  const Demo = React.component({ name: "FunctionChildren", model: Schema.Void, message: Schema.Never }).make({
     init: () => undefined,
     update: {},
     view: (h) => {
-      function MouseTracker({ children }: { children: (pos: { x: number; y: number }) => React.ReactNode }) {
+      function MouseTracker({ children }: { children: (pos: { x: number; y: number }) => ReactNode }) {
         return createElement("div", null, children({ x: 10, y: 20 }))
       }
-      function Box({ icon, children }: { icon?: React.ReactNode; children?: React.ReactNode }) {
+      function Box({ icon, children }: { icon?: ReactNode; children?: ReactNode }) {
         return createElement("section", null, icon, children)
       }
       output = h.render([
         h.react(MouseTracker, {
-          children: (pos) => h.span(`${pos.x},${pos.y}`)
+          children: (pos) => h.span({ children: `${pos.x},${pos.y}` })
         }),
         h.react(Box, {
-          icon: h.render(h.div),
-          children: h.span
+          icon: h.render(h.div()),
+          children: h.span()
         })
       ])
-      return h.div
+      return h.div()
     }
   })
   Demo.view(undefined, {})
   expect(renderToStaticMarkup(output)).toBe("<div><span>10,20</span></div><section><div></div><span></span></section>")
+})
+
+test("React.component resolves JSX intrinsic tags via Proxy using top-level React props", () => {
+  const ProxyDemo = React.component({
+    name: "ProxyDemo",
+    model: Schema.String,
+    message: Schema.Never
+  }).make({
+    init: () => "world",
+    update: {},
+    view: (h, name) =>
+      h.div({
+        className: "card",
+        style: { marginTop: "8px" },
+        children: [
+          h.span({ children: `Hello ${name}` }),
+          h.hr()
+        ]
+      })
+  })
+
+  const rendered = renderView(ProxyDemo.view("world", {}))
+  expect(renderToStaticMarkup(rendered)).toBe(
+    '<div class="card" style="margin-top:8px"><span>Hello world</span><hr/></div>'
+  )
 })

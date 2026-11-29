@@ -81,7 +81,7 @@ export interface RenderHelper<Msg> {
   (view: View.Input<Msg, never>): ReactNode
 }
 
-type ChildRequirements<C> = [C] extends [never]
+export type ChildRequirements<C> = [C] extends [never]
   ? never
   : [unknown] extends [View.Requirements<C>]
     ? never

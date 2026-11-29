@@ -1,7 +1,7 @@
 import { Checkbox } from "@base-ui/react/checkbox"
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
-import { component } from "../../package"
+import { React } from "effect-ui-react"
 
 const Message = UiSchema.TaggedEnum({
   Toggled: { checked: Schema.Boolean }
@@ -11,7 +11,7 @@ const Events = UiSchema.TaggedEnum({
   Toggled: { checked: Schema.Boolean }
 })
 
-export const TodoCheckbox = component({
+export const TodoCheckbox = React.component({
   name: "ReactTodoCheckbox",
   props: Schema.Struct({
     checked: Schema.Boolean,
@@ -26,22 +26,25 @@ export const TodoCheckbox = component({
     Toggled: ($, { checked }) => $.emit(Events.Toggled({ checked }))
   },
   view: (h) =>
-    h.label.class("inline-flex cursor-pointer items-baseline whitespace-pre select-none").children(
-      "- ",
-      h.react(Checkbox.Root, {
-        checked: h.props.checked,
-        className: "inline-flex cursor-pointer items-baseline bg-transparent p-0 font-mono text-inherit outline-none",
-        onCheckedChange: h.dispatch((checked) => Message.Toggled({ checked })),
-        children: [
-          "[",
-          h.react(Checkbox.Indicator, {
-            keepMounted: true,
-            className: "inline-block w-[1ch] text-center",
-            children: h.props.checked ? "x" : " "
-          }),
-          "]"
-        ]
-      }),
-      ` ${h.props.label}`
-    )
+    h.label({
+      className: "inline-flex cursor-pointer items-baseline whitespace-pre select-none",
+      children: [
+        "- ",
+        h.react(Checkbox.Root, {
+          checked: h.props.checked,
+          className: "inline-flex cursor-pointer items-baseline bg-transparent p-0 font-mono text-inherit outline-none",
+          onCheckedChange: h.dispatch((checked) => Message.Toggled({ checked })),
+          children: [
+            "[",
+            h.react(Checkbox.Indicator, {
+              keepMounted: true,
+              className: "inline-block w-[1ch] text-center",
+              children: h.props.checked ? "x" : " "
+            }),
+            "]"
+          ]
+        }),
+        ` ${h.props.label}`
+      ]
+    })
 })

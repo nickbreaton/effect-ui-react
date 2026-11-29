@@ -4,10 +4,9 @@ import { Checkbox } from "@base-ui/react/checkbox"
 import { Field } from "@base-ui/react/field"
 import { Input } from "@base-ui/react/input"
 import { Renderer, View } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import type { ReactNode, Ref } from "react"
 import { expectTypeOf } from "vitest"
-import type { Elements } from "./component"
+import * as React from "./React"
 
 type Message =
   | { readonly _tag: "Changed"; readonly value: string }
@@ -42,22 +41,22 @@ function TypedInput(_props: {
   value: string
 }) { return null }
 
-export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
-  expectTypeOf(h.render(h.strong("Label"))).toEqualTypeOf<ReactNode>()
+export function checkReactTypes(h: React.H<Message>) {
+  expectTypeOf(h.render(h.strong({ children: "Label" }))).toEqualTypeOf<ReactNode>()
   expectTypeOf(
     h.render(h.react(Required, { title: "Label", children: "Child" }))
   ).toEqualTypeOf<ReactNode>()
 
   // @ts-expect-error h.render cannot satisfy Effect service requirements.
-  h.render(h.div.children(new View.ContainerBuilder<Message, "ExampleService">("div")))
+  h.render(h.div({ children: new View.ContainerBuilder<Message, "ExampleService">("div") }))
 
-  // @ts-expect-error Void elements retain their original builder API.
-  h.input.children("Not allowed")
-
-  // Children service requirements bubble up through h.react.
+  // Children service requirements bubble up through h.react and intrinsic tags.
   const serviceChild = new View.ContainerBuilder<Message, "ExampleService">("div")
   expectTypeOf(
     h.react(Required, { title: "With service", children: [serviceChild] })
+  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
+  expectTypeOf(
+    h.div({ children: [serviceChild] })
   ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
 
   // Full props: data, non-void selector, h.dispatch, static h.render, render-prop h.render, children, key.
@@ -73,10 +72,10 @@ export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
       expectTypeOf(v).toEqualTypeOf<number>()
       return { _tag: "Volume", volume: v }
     }),
-    icon: h.render(h.span("vol")),
+    icon: h.render(h.span({ children: "vol" })),
     renderThumb: h.render((v) => {
       expectTypeOf(v).toEqualTypeOf<number>()
-      return h.strong(`${v}`)
+      return h.strong({ children: `${v}` })
     }),
     children: "Master volume"
   })
@@ -120,24 +119,24 @@ export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
     h.react(MouseTracker, {
       children: (pos) => {
         expectTypeOf(pos).toEqualTypeOf<{ x: number; y: number }>()
-        return h.span(`${pos.x}, ${pos.y}`)
+        return h.span({ children: `${pos.x}, ${pos.y}` })
       }
     })
   ).toEqualTypeOf<View.Element<Message, never>>()
   // Components without children keep R = never.
   expectTypeOf(h.react(Optional, { label: "hi" })).toEqualTypeOf<View.Element<Message, never>>()
   // Hybrid children accepts both static Effect UI views and direct render callbacks.
-  h.react(Disclosure, { children: h.span("Always shown") })
-  h.react(Disclosure, { children: h.div })
+  h.react(Disclosure, { children: h.span({ children: "Always shown" }) })
+  h.react(Disclosure, { children: h.div() })
   h.react(Disclosure, {
     children: ({ open }) => {
       expectTypeOf(open).toEqualTypeOf<boolean>()
-      return h.strong(open ? "Open" : "Closed")
+      return h.strong({ children: open ? "Open" : "Closed" })
     }
   })
 
   // @ts-expect-error MouseTracker requires a callback child, not static markup.
-  h.react(MouseTracker, { children: h.span("Static") })
+  h.react(MouseTracker, { children: h.span({ children: "Static" }) })
   // @ts-expect-error MouseTracker requires children.
   h.react(MouseTracker, {})
   // @ts-expect-error Required component props cannot be omitted.
@@ -149,19 +148,52 @@ export function checkReactTypes(h: View.WithTags<Message, {}, Elements>) {
   // @ts-expect-error h.dispatch (returning void) is rejected on non-void selectors.
   h.react(Slider, { value: 50, formatValue: h.dispatch((v: number) => ({ _tag: "Volume", volume: v })) })
 
-  // Effect UI refs work on HTML builders and React components that accept a matching ref prop.
-  const inputRef = Html.ref("TodoInput", "input")
-  const divRef = Html.ref("Box", "div")
+  // Effect UI refs work on intrinsic JSX tags and React components that accept a matching ref prop.
+  const inputRef = React.ref<HTMLInputElement>("TodoInput")
+  const divRef = React.ref<HTMLDivElement>("Box")
   const numRef = Renderer.ref<number>("Num")
-  h.input.ref(inputRef)
+  h.input({ ref: inputRef })
   h.react(Input, { ref: inputRef, value: "hi" })
   h.react(Input, { ref: (_el) => {}, value: "hi" })
   h.react(TypedInput, { ref: inputRef, value: "hi" })
 
+  // @ts-expect-error Ref element type must match the intrinsic element's ref target.
+  h.input({ ref: divRef })
   // @ts-expect-error Ref element type must match the component's ref target.
   h.react(TypedInput, { ref: divRef, value: "hi" })
   // @ts-expect-error Non-element refs are rejected for element-targeted components.
   h.react(Input, { ref: numRef, value: "hi" })
   // @ts-expect-error Components without a ref prop reject Effect UI refs.
   h.react(Required, { title: "Save", ref: divRef })
+}
+
+export function checkProxyIntrinsicTypes(h: React.H<Message>) {
+  const inputRef = React.ref<HTMLInputElement>("Draft")
+  h.div({
+    className: "space-y-4",
+    "data-panel": "todos",
+    style: { marginTop: "1rem" },
+    onClick: h.dispatch((event) => {
+      expectTypeOf(event.clientX).toEqualTypeOf<number>()
+      return { _tag: "Pressed" }
+    }),
+    children: [
+      h.input({
+        ref: inputRef,
+        type: "text",
+        value: "hello",
+        onChange: h.dispatch((event) => {
+          expectTypeOf(event.currentTarget.value).toEqualTypeOf<string>()
+          return { _tag: "Changed", value: event.currentTarget.value }
+        })
+      }),
+      h.hr(),
+      h.react(Required, { title: "Save", onSave: h.dispatch({ _tag: "Pressed" }) })
+    ]
+  })
+
+  // @ts-expect-error Invalid React prop on intrinsic element is rejected.
+  h.div({ unknownIntrinsicProp: 123 })
+  // @ts-expect-error Style expects CSSProperties, not a raw CSS string.
+  h.div({ style: "color: red" })
 }

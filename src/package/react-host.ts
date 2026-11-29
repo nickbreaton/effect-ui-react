@@ -1,6 +1,6 @@
 import { Renderer } from "@effect/ui"
 import { BrowserHost, Html } from "@effect/ui/html"
-import { type Context, Layer, Predicate } from "effect"
+import { type Context, Effect, Layer, Option, Predicate } from "effect"
 import {
   createElement,
   Fragment,
@@ -11,6 +11,7 @@ import {
   type ReactNode
 } from "react"
 import { createRoot } from "react-dom/client"
+import * as React from "./React"
 import { type EventHandlerCache, toReactElement } from "./to-react-element"
 
 const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect
@@ -381,7 +382,7 @@ export function createReactHost() {
   }
 
   const host: Renderer.Host<HostNode> = {
-    elements: ["html"],
+    elements: ["react"],
     controlled: new Set(["value", "checked", "selected"]),
     // Effect UI onMount timing is outside this prototype.
     runsMounts: false,
@@ -527,8 +528,20 @@ export function createReactHost() {
     }
   }
 
-  const layer = Layer.merge(
+  const reactHost: React.HostService = {
+    afterCommit: Effect.void,
+    resolve: <Node>(node: Node) => {
+      if (hostNodes.has(node as unknown as HostNode)) {
+        const instance = (node as unknown as HostNode).domNode
+        return instance !== undefined ? Option.some(instance as Node) : Option.none()
+      }
+      return Option.some(node)
+    }
+  }
+
+  const layer = Layer.mergeAll(
     Renderer.layer(host),
+    Layer.succeed(React.Host, reactHost),
     Layer.succeed(Html.Host, htmlHost)
   )
 

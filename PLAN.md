@@ -3,12 +3,12 @@
 ## Goals
 
 1. **Keep the base package (`effect-ui-react`) 100% renderer-agnostic and minimal.**
-   - Base (`src/package/`, package `effect-ui-react`) depends **only** on `effect`, `@effect/ui`, and `react`.
+   - Base (`packages/effect-ui-react/src/`, package `effect-ui-react`) depends **only** on `effect`, `@effect/ui`, and `react`.
    - Zero imports from `react-dom`, `@effect/ui/html`, or browser globals (`document`, `window`, `HTMLElement`).
    - Its view vocabulary consists strictly of **`h.element(type, props?)`**, **`h.event(handler, options?)`**, **`h.render(viewOrFn)`**, and **`h.component(effectComponentOrFn)`** — direct JSX-equivalent primitives typed from React's globally registered `React.JSX.IntrinsicElements` and `ComponentType<P>`.
    - Works identically across React DOM, React Three Fiber, Ink, custom React reconcilers, and SSR.
 2. **Put anything DOM / React DOM-specific under `effect-ui-react/dom`.**
-   - DOM subpath (`src/package/dom/`, package `effect-ui-react/dom`) layers `react-dom/client` mounting, controlled-input caret restoration, DOM commands (`ReactDomCommand`), and browser services on top of `effect-ui-react`.
+   - DOM subpath (`packages/effect-ui-react/src/dom/`, package `effect-ui-react/dom`) layers `react-dom/client` mounting, controlled-input caret restoration, DOM commands (`ReactDomCommand`), and browser services on top of `effect-ui-react`.
    - Consumers **never** import directly from `@effect/ui/html` (`Html`, `HtmlCommand`, `HtmlHead`, `HtmlSubscription`, `BrowserHost`, `BrowserRouter`, etc.). `effect-ui-react/dom` may depend on `@effect/ui/html` internally where reuse makes sense, without leaking `BrowserHost` or the `"html"` vocabulary.
 3. **Force React language everywhere.**
    - No HTML-to-React attribute translation (`ATTR_RENAMES`, `BOOLEAN_ATTRS`) and no custom DOM event payload re-serialization layer.
@@ -21,27 +21,30 @@
 Follows `@effect/ui`'s namespace-module convention (`Html.component`, `OpenTui.component`, `Native.component` → **`React.component`**):
 
 ```text
-src/package/
-  index.ts                 # Base package barrel (effect-ui-react): exports React, ReactHost, ReactRefs
-  React.ts                 # `React.component`, `React.toComponent`, `React.ref`, `React.Host`, `React.vocabulary`, `React.H`, `React.Elements`, `React.Tags` (`element`, `event`, `render`, `component`)
-  ReactHost.ts             # `ReactHost.make` (renderer-agnostic), `HostNode`, `Options`, `Instance`, `ReactHostContext` provider
-  ReactRefs.ts             # `ReactRefs.lookup` (awaits Renderer.Refs.lookup + React.Host.afterCommit + unwraps HostNode)
-  internal/
-    react-component-bridge.ts # `ReactHostContext`, `ComponentBridgeCache`, React-owned `Component` prop bridge
-    react-element.ts          # `reactElement`, `eventHandler`, `renderProp`, `componentProp`, `applyReactProps`, `ReactProps`
-    render-view.ts            # Pure view conversion for `h.render` & function-as-child (returns `ReactElement`)
-    to-react-element.ts       # Unified `HostNode` -> `React.createElement` (with `handlerCache` & `componentCache`)
-  dom/
-    index.ts                  # DOM subpath barrel (effect-ui-react/dom): exports ReactDomHost, ReactDomCommand, ReactDomHead, ReactDomSubscription, ReactDomRouter, ReactDomFiles, ReactDomImages, ReactDomKeyboard, ReactDomScheduler
-    ReactDomHost.ts           # `ReactDomHost.make`, `ReactDomHost.mount`, `ReactDomHost.mountEffect`, `ReactRoot<V>`, caret restoration, scoped browser services
-    ReactDomCommand.ts        # `ReactDomCommand` (`focus`, `blur`, `scrollIntoView`, `measure`, `select`, `requestSubmit`, `showPicker`, `waitForAnimations`)
-    ReactDomHead.ts           # Re-export over `HtmlHead`
-    ReactDomSubscription.ts   # Re-export over `HtmlSubscription`
-    ReactDomRouter.ts         # Re-export over `BrowserRouter`
-    ReactDomFiles.ts          # Re-export over `HtmlFiles`
-    ReactDomImages.ts         # Re-export over `HtmlImages`
-    ReactDomKeyboard.ts       # Re-export over `HtmlKeyboard`
-    ReactDomScheduler.ts      # Re-export over `HtmlScheduler`
+packages/
+  effect-ui-react/src/
+    index.ts                    # Base package barrel (effect-ui-react): exports React, ReactHost, ReactRefs
+    React.ts                    # `React.component`, `React.toComponent`, `React.ref`, `React.Host`, `React.vocabulary`, `React.H`, `React.Elements`, `React.Tags` (`element`, `event`, `render`, `component`)
+    ReactHost.ts                # `ReactHost.make` (renderer-agnostic), `HostNode`, `Options`, `Instance`, `ReactHostContext` provider
+    ReactRefs.ts                # `ReactRefs.lookup` (awaits Renderer.Refs.lookup + React.Host.afterCommit + unwraps HostNode)
+    internal/
+      react-component-bridge.ts # `ReactHostContext`, `ComponentBridgeCache`, `useSyncExternalStore` + SSR bridge
+      react-element.ts          # `reactElement`, `eventHandler`, `renderProp`, `componentProp`, `applyReactProps`, `ReactProps`
+      render-view.ts            # Pure view conversion for `h.render` & function-as-child (returns `ReactElement`)
+      to-react-element.ts       # Unified `HostNode` -> `React.createElement` (with `handlerCache` & `componentCache`)
+    dom/
+      index.ts                  # DOM subpath barrel (effect-ui-react/dom): exports ReactDomHost, ReactDomCommand, ReactDomHead, ReactDomSubscription, ReactDomRouter, ReactDomFiles, ReactDomImages, ReactDomKeyboard, ReactDomScheduler
+      ReactDomHost.ts           # `ReactDomHost.make`, `ReactDomHost.mount`, `ReactDomHost.mountEffect`, `ReactRoot<V>`, caret restoration, scoped browser services
+      ReactDomCommand.ts        # `ReactDomCommand` (`focus`, `blur`, `scrollIntoView`, `measure`, `select`, `requestSubmit`, `showPicker`, `waitForAnimations`)
+      ReactDomHead.ts           # Re-export over `HtmlHead`
+      ReactDomSubscription.ts   # Re-export over `HtmlSubscription`
+      ReactDomRouter.ts         # Re-export over `BrowserRouter`
+      ReactDomFiles.ts          # Re-export over `HtmlFiles`
+      ReactDomImages.ts         # Re-export over `HtmlImages`
+      ReactDomKeyboard.ts       # Re-export over `HtmlKeyboard`
+      ReactDomScheduler.ts      # Re-export over `HtmlScheduler`
+  example-comparison/           # Side-by-side DOM (@effect/ui-kit) vs React (@base-ui/react) todo app + host tests
+  example-react-router/         # React Router v7 example using `h.component` on `<Route Component={...} />`
 ```
 
 ---
@@ -90,7 +93,7 @@ h.element(Route, {
 - [x] **Phase 3 (App, Tests, Docs):** Migrated all app components (`TodoApp`, `TodoCheckbox`, `TodoField`, `TuiButton`), `main.ts`, typechecks, unit/integration tests (`measure`, `Select`, custom `Command` `ReactRefs.lookup`, `useImperativeHandle`, Base UI `render` props, React `Component`-prop mounting + `StrictMode`), and `AGENTS.md`.
 
 ### Phase 4: Planned / Future Features
-1. **Remove `hostNodes = new WeakSet<HostNode>()` in `src/package/ReactHost.ts`**: Replace the host-local `WeakSet` check in `reactHost.resolve` with a private symbol brand on `HostNode` so `src/package/` has zero `WeakMap` / `WeakSet` usage.
+1. **Remove `hostNodes = new WeakSet<HostNode>()` in `packages/effect-ui-react/src/ReactHost.ts`**: Replace the host-local `WeakSet` check in `reactHost.resolve` with a private symbol brand on `HostNode` so `packages/effect-ui-react/` has zero `WeakMap` / `WeakSet` usage.
 2. **Optional `@effect/ui/html`-parity fluent DOM layer (`effect-ui-react/dom` → `ReactDom`)**: Re-evaluate after using `React.component` + `h.element` directly for a while. Would layer a `"react-dom"` vocabulary (`ReactDom.component`, `ReactDom.Host`, `ReactDom.ref`, `ReactDom.classNames`) on top of `h.element` with:
    - Fluent `h.<tag>` builders (`h.div`, `h.form`, `h.input`, `h.dialog`, etc.) + `View.Shorthand` callable text/child sugar (`h.span("hello")`)
    - Curated `Html.VoidElement`-equivalent convenience methods (`.id`, `.className` with variadic falsy filtering, `.style`, `.disabled`, `.value`, `.checked`, `.selected`, `.open`, `.modal`, `.popover`, `.draggable`, `.dropTarget`)

@@ -8,28 +8,32 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 If you need to learn more about particular Effect apis and concepts that the
 guide doesn't cover, search through the source code in `node_modules/effect/src`.
 
-# Package split and rendering conventions
+# Monorepo layout and rendering conventions
 
+- Workspace packages live under `packages/`:
+  - `packages/effect-ui-react`: core library (`effect-ui-react` and `effect-ui-react/dom`)
+  - `packages/example-comparison`: side-by-side DOM (`@effect/ui-kit`) vs React (`@base-ui/react`) todo app
+  - `packages/example-react-router`: React Router v7 example using `h.component` on `<Route Component={...} />`
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
 - Application code must render through `React.component` using `h.element`,
   `h.event`, `h.render`, and `h.component`; never use JSX or React
   `createElement` in application code.
 - Inside the library and its test fixtures, use React `createElement` when needed.
-- Keep the base package (`src/package/`, aliased as `effect-ui-react`) 100%
-  renderer-agnostic: depend only on `effect`, `@effect/ui`, and `react`, with
+- Keep the base package (`packages/effect-ui-react/src/`, exported as `effect-ui-react`)
+  100% renderer-agnostic: depend only on `effect`, `@effect/ui`, and `react`, with
   zero imports from `react-dom`, `@effect/ui/html`, or browser globals.
 - Put all React DOM / browser host code, DOM commands, and browser services
-  under `src/package/dom/` (aliased as `effect-ui-react/dom`). React app code
-  should import from `effect-ui-react` and `effect-ui-react/dom`, not directly
-  from `@effect/ui/html`.
+  under `packages/effect-ui-react/src/dom/` (exported as `effect-ui-react/dom`).
+  React app code should import from `effect-ui-react` and `effect-ui-react/dom`,
+  not directly from `@effect/ui/html`.
 
 # React host and synchronization conventions
 
 - Avoid `useRef`, `useEffect`, and `useLayoutEffect` in the React host and bridge.
   Subscribe React components to Effect UI state strictly with `useSyncExternalStore`.
   The only explicitly approved exception is the isomorphic `useLayoutEffect` in
-  `src/package/ReactHost.ts` that invokes post-commit hooks (such as controlled
-  input caret restoration in `effect-ui-react/dom`) and resolves
+  `packages/effect-ui-react/src/ReactHost.ts` that invokes post-commit hooks
+  (such as controlled input caret restoration in `effect-ui-react/dom`) and resolves
   `React.Host.afterCommit` waiters. Confirm with the user before introducing any
   additional exception.
 - Avoid `WeakMap` and `WeakSet` in library and application code. Prefer

@@ -138,7 +138,9 @@ type ChildRequirementsFromProps<Props> = "children" extends keyof Props
   : never
 
 type PropRequirements<Props> = {
-  [K in keyof Props]: [Props[K]] extends [{ readonly [ComponentRequirementsSymbol]?: () => infer R }]
+  [K in keyof Props]-?: [NonNullable<Props[K]>] extends [
+    { readonly [ComponentRequirementsSymbol]?: () => infer R }
+  ]
     ? [unknown] extends [R]
       ? never
       : R

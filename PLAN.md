@@ -48,6 +48,7 @@ packages/
     react-element.typecheck.ts  # Compile-time typechecks
   example-comparison/           # Side-by-side DOM (@effect/ui-kit) vs React (@base-ui/react) todo app + comparison tests
   example-react-router/         # React Router v7 example using `h.component` on `<Route Component={...} />`
+  example-nitroui/              # Native iOS NitroUI Posts app (`EffectPosts`) using renderer-agnostic `effect-ui-react`
 ```
 
 ---

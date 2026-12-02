@@ -97,7 +97,11 @@ export type ChildrenCallback<T, Msg> = T extends (...args: infer A) => infer Ret
   : never
 
 type ChildrenValue<T, Msg, C> =
-  | (AcceptsReactElement<T> extends true ? C | ReactNode : never)
+  | (AcceptsReactElement<T> extends true
+      ? C | ReactNode
+      : [ChildrenCallback<NonNullable<T>, Msg>] extends [never]
+        ? T
+        : never)
   | ChildrenCallback<NonNullable<T>, Msg>
 
 type ChildrenField<P, Msg, C> = "children" extends keyof P
@@ -163,33 +167,46 @@ type ChildRequirementsFromProps<Props> = "children" extends keyof Props
     : ChildRequirements<Props["children"]>
   : never
 
-type PropRequirements<Props> = {
-  [K in keyof Props]-?: [NonNullable<Props[K]>] extends [
-    { readonly [ComponentRequirementsSymbol]?: () => infer R }
-  ]
-    ? [unknown] extends [R]
+type ExtractRequirement<T> = [NonNullable<T>] extends [
+  { readonly [ComponentRequirementsSymbol]?: () => infer R }
+]
+  ? [unknown] extends [R]
+    ? never
+    : R
+  : never
+
+type NestedRecordRequirements<T> = [NonNullable<T>] extends [Record<string, unknown>]
+  ? [NonNullable<T>] extends [ReadonlyArray<any>]
+    ? never
+    : [NonNullable<T>] extends [(...args: ReadonlyArray<any>) => any]
       ? never
-      : R
-    : never
+      : { [K in keyof NonNullable<T>]-?: ExtractRequirement<NonNullable<T>[K]> }[keyof NonNullable<T>]
+  : never
+
+type PropRequirements<Props> = {
+  [K in keyof Props]-?: ExtractRequirement<Props[K]> | NestedRecordRequirements<Props[K]>
 }[keyof Props]
 
-type RejectExcess<Actual, Expected> = [Exclude<keyof Actual, keyof Expected>] extends [never]
+type UnionKeys<T> = T extends unknown ? keyof T : never
+
+type RejectExcess<Actual, Expected> = [Exclude<keyof Actual, UnionKeys<Expected>>] extends [never]
   ? unknown
-  : { readonly [K in Exclude<keyof Actual, keyof Expected>]: never }
+  : { readonly [K in Exclude<keyof Actual, UnionKeys<Expected>>]: never }
+
+type BridgedComponentMember<M> = M extends ComponentType<infer CP>
+  ? Exclude<M, FunctionComponent<CP>> | BridgedComponent<CP, any> | ComponentPropMarker<CP, any>
+  : M
 
 type BridgedComponentProp<T> =
   IsAny<T> extends true
     ? T
     : IsUnknown<T> extends true
       ? T
-      : [Extract<NonNullable<T>, ComponentType<any>>] extends [ComponentType<infer CP>]
-        ? [ComponentType<CP>] extends [NonNullable<T>]
-          ? (undefined extends T ? undefined : never) |
-              Exclude<NonNullable<T>, FunctionComponent<CP>> |
-              BridgedComponent<CP, any> |
-              ComponentPropMarker<CP, any>
-          : T
-        : T
+      : [Extract<NonNullable<T>, ComponentType<any>>] extends [never]
+        ? T
+        : T extends unknown
+          ? BridgedComponentMember<T>
+          : never
 
 type WithBridgedComponents<P> = {
   [K in keyof P]: BridgedComponentProp<P[K]>
@@ -202,11 +219,12 @@ type IntrinsicReactProps<P, Msg, C, M = undefined> = Omit<P, "children" | "ref">
     readonly onMount?: M
   } & DataAttributes
 
-export type ReactProps<P, Msg, C = View.Input<Msg, unknown>> =
-  WithBridgedComponents<Omit<P, "children" | "ref" | "onMount">> &
-    ChildrenField<P, Msg, C> &
-    RefField<P> &
-    MountField<P, Msg> & { readonly key?: string }
+export type ReactProps<P, Msg, C = View.Input<Msg, unknown>> = P extends unknown
+  ? WithBridgedComponents<Omit<P, "children" | "ref" | "onMount">> &
+      ChildrenField<P, Msg, C> &
+      RefField<P> &
+      MountField<P, Msg> & { readonly key?: string }
+  : never
 
 export type ChildRequirements<C> = [C] extends [never]
   ? never
@@ -312,6 +330,14 @@ export function renderProp(value: unknown): unknown {
 
 const renderDispatchIdentity = (msg: unknown) => msg
 
+function hasNestedRenderMarkers(value: unknown): boolean {
+  if (!isPlainPropsObject(value) || isValidElement(value)) return false
+  for (const entry of Object.values(value)) {
+    if (isRenderMarker(entry)) return true
+  }
+  return false
+}
+
 /**
  * Applies a React props object (handling `key`, `ref`, `onMount`, `children`,
  * `h.render`, and `h.event` markers) onto an Effect UI `ElementBuilder`.
@@ -409,6 +435,9 @@ export function applyReactProps(
         options
       )
       continue
+    }
+    if (hasNestedRenderMarkers(value)) {
+      hasRenderCallback = true
     }
     plain ??= {}
     plain[name] = value

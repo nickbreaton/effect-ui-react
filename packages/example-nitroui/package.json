@@ -1,0 +1,28 @@
+{
+  "name": "example-nitroui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "prepare:native": "bun run nitro-ui prepare",
+    "bundle:ios": "bun run nitro-ui bundle --platform ios --output .nitro/bundle-check.js",
+    "start": "bun run nitro-ui start",
+    "ios": "bun run nitro-ui ios"
+  },
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
+    "effect": "4.1.7",
+    "effect-ui-react": "workspace:*",
+    "nitro-ui-cli": "0.2.1",
+    "nitro-ui-core": "0.2.1",
+    "nitro-ui-glass": "0.2.1",
+    "nitro-ui-navigation": "0.2.1",
+    "nitro-ui-renderer": "0.2.1",
+    "react": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}

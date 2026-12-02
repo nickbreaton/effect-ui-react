@@ -1,6 +1,13 @@
 import type { Renderer, View } from "@effect/ui"
 import { Predicate } from "effect"
-import { createElement, type ElementType, type Key, type ReactElement, type ReactNode } from "react"
+import {
+  createElement,
+  isValidElement,
+  type ElementType,
+  type Key,
+  type ReactElement,
+  type ReactNode
+} from "react"
 import {
   ComponentSymbol,
   createBridgedEffectComponent,
@@ -44,6 +51,34 @@ function makeEventWrapper(
   }
 }
 
+function resolveRenderMarker(
+  marker: ReturnType<typeof Object> & { readonly [RenderSymbol]: any },
+  renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined
+): unknown {
+  if (renderDynamic === undefined) {
+    throw new Error("renderView cannot resolve h.render(...) markers without a render helper")
+  }
+  const spec = marker[RenderSymbol]
+  return spec.kind === "fn"
+    ? (...args: ReadonlyArray<unknown>) => renderDynamic(spec.fn(...args))
+    : renderDynamic(spec.view)
+}
+
+function resolveNestedRenderMarkers(
+  value: unknown,
+  renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined
+): unknown {
+  if (!Predicate.isObject(value) || Array.isArray(value) || isValidElement(value)) return value
+  const record = value as Record<string, unknown>
+  let resolved: Record<string, unknown> | undefined
+  for (const [key, entry] of Object.entries(record)) {
+    if (!isRenderMarker(entry)) continue
+    resolved ??= { ...record }
+    resolved[key] = resolveRenderMarker(entry, renderDynamic)
+  }
+  return resolved ?? value
+}
+
 // Shared by the host tree and pure view conversion.
 export function toReactElement(
   node: {
@@ -69,14 +104,7 @@ export function toReactElement(
   for (const [name, value] of Object.entries(node.props)) {
     if (name.startsWith("$")) continue
     if (isRenderMarker(value)) {
-      if (renderDynamic === undefined) {
-        throw new Error("renderView cannot resolve h.render(...) markers without a render helper")
-      }
-      const spec = value[RenderSymbol]
-      props[name] =
-        spec.kind === "fn"
-          ? (...args: ReadonlyArray<unknown>) => renderDynamic(spec.fn(...args))
-          : renderDynamic(spec.view)
+      props[name] = resolveRenderMarker(value, renderDynamic)
       continue
     }
     if (isComponentMarker(value)) {
@@ -113,7 +141,7 @@ export function toReactElement(
       }
       continue
     }
-    props[name] = value
+    props[name] = resolveNestedRenderMarkers(value, renderDynamic)
   }
 
   if (componentCache !== undefined && componentCache.size > 0) {

@@ -2593,3 +2593,99 @@ test("dynamic render callbacks reject Effect UI refs with an actionable error", 
     Effect.runSync(Scope.close(scope, Exit.void))
   }
 })
+
+test("nested object props containing h.render(fn) (e.g. NitroUI List renderers) dispatch events and mount Effect child components", async () => {
+  const RowEvents = UiSchema.TaggedEnum({ Selected: { id: Schema.Number } })
+  const RowMsg = UiSchema.TaggedEnum({ Tap: {} })
+
+  const Row = React.component({
+    name: "NestedRendererRow",
+    props: Schema.Struct({ id: Schema.Number, title: Schema.String }),
+    model: Schema.Struct({}),
+    message: RowMsg,
+    events: RowEvents
+  }).make({
+    init: () => ({}),
+    update: {
+      Tap: ($) => $.emit(RowEvents.Selected({ id: $.props.id }))
+    },
+    view: (h) =>
+      h.element("button", {
+        type: "button",
+        "data-row": String(h.props.id),
+        onClick: h.event(RowMsg.Tap()),
+        children: h.props.title
+      })
+  })
+
+  function ListLike({
+    items,
+    renderers
+  }: {
+    readonly items: ReadonlyArray<{ readonly id: number; readonly title: string }>
+    readonly renderers: {
+      readonly post: (info: { readonly item: { readonly id: number; readonly title: string } }) => ReactNode
+    }
+  }) {
+    return createElement(
+      "div",
+      { "data-list": "true" },
+      items.map((item) => createElement("div", { key: item.id }, renderers.post({ item })))
+    )
+  }
+
+  const Msg = UiSchema.TaggedEnum({ Picked: { id: Schema.Number } })
+  const App = React.component({
+    name: "NestedRenderersApp",
+    model: Schema.Struct({ picked: Schema.Number }),
+    message: Msg
+  }).make({
+    init: () => ({ picked: 0 }),
+    update: {
+      Picked: ($, { id }) => $.evolve({ picked: () => id })
+    },
+    view: (h, model) =>
+      h.element("div", {
+        children: [
+          h.element(ListLike, {
+            items: [
+              { id: 1, title: "First" },
+              { id: 2, title: "Second" }
+            ],
+            renderers: {
+              post: h.render(({ item }) =>
+                Row(h, {
+                  props: { id: item.id, title: item.title },
+                  onEmit: { Selected: ({ id }) => Msg.Picked({ id }) }
+                })
+              )
+            }
+          }),
+          h.element("span", { "data-picked": "true", children: String(model.picked) })
+        ]
+      })
+  })
+
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  try {
+    await act(async () => {
+      await Effect.runPromise(
+        ReactDomHost.mountEffect(App, {}, element).pipe(Scope.provide(scope))
+      )
+      await flush()
+    })
+
+    await act(async () => {
+      element.querySelector<HTMLButtonElement>('[data-row="2"]')!.click()
+      await flush()
+    })
+    expect(element.querySelector('[data-picked="true"]')?.textContent).toBe("2")
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})

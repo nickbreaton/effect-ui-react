@@ -1,7 +1,7 @@
-import { Command, Mount, UiSchema } from "@effect/ui"
-import { Effect, Queue, Schema, Stream } from "effect"
+import { Command, UiSchema } from "@effect/ui"
+import { Schema } from "effect"
 import { React } from "effect-ui-react"
-import { List, View, type ListDataSource, type ViewRef } from "effect-ui-react/nitro-ui"
+import { Gesture, List, View, type ListDataSource } from "effect-ui-react/nitro-ui"
 import {
   createStackNavigator,
   NavigationContainer,
@@ -10,7 +10,6 @@ import {
 import {
   ScrollView,
   ScrollViewContent,
-  TapGestureRecognizer,
   Text,
   useSafeAreaInsets,
   type ColorSchemeName,
@@ -50,27 +49,6 @@ function capitalize(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-// ---- Native tap gesture mount (zero React hooks / components) ------------
-
-const OnTap = Mount.makeStream("OnTap", {}, (view: ViewRef) =>
-  Stream.callback<void>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const recognizer = new TapGestureRecognizer()
-        recognizer.onTap = () => {
-          Queue.offerUnsafe(queue, undefined)
-        }
-        view.setGestureRecognizers([recognizer])
-        return recognizer
-      }),
-      () =>
-        Effect.sync(() => {
-          view.setGestureRecognizers([])
-        })
-    )
-  )
-)
-
 // ---- Post row ------------------------------------------------------------
 
 const PostRowEvents = UiSchema.TaggedEnum({
@@ -100,11 +78,10 @@ const PostRow = React.component({
     return View(h, {
       props: {
         layout: { flexDirection: "column" },
-        style: { background: theme.bg }
+        style: { background: theme.bg },
+        gestureRecognizers: [Gesture.tap(PostRowMsg.Tapped())]
       }
-    })
-      .onMount(OnTap().pipe(Mount.map(() => PostRowMsg.Tapped())))
-      .children(
+    }).children(
         View(h, {
           props: { layout: { paddingHorizontal: 20, paddingVertical: 14, gap: 4 } }
         }).children(

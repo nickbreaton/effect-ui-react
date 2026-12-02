@@ -5,15 +5,20 @@ import {
 } from "nitro-ui-renderer"
 import type { RefAttributes } from "react"
 import type * as React from "../React"
+import * as Gesture from "./Gesture"
 
-export type ViewProps = React.ReactProps<NitroViewProps>
+type BaseViewProps = Omit<NitroViewProps, "gestureRecognizers">
 
-export interface ViewOptions {
-  readonly props?: ViewProps | undefined
+export type ViewProps<Msg = never> = React.ReactProps<BaseViewProps> & {
+  readonly gestureRecognizers?: ReadonlyArray<Gesture.RecognizerInput<Msg>> | undefined
+}
+
+export interface ViewOptions<Msg = never> {
+  readonly props?: ViewProps<Msg> | undefined
 }
 
 export type ViewElement<Msg, R = never> = React.ReactBuilder<
-  NitroViewProps & RefAttributes<ViewRef>,
+  BaseViewProps & RefAttributes<ViewRef>,
   Msg,
   R,
   "$react"
@@ -21,15 +26,23 @@ export type ViewElement<Msg, R = never> = React.ReactBuilder<
 
 /**
  * Stateless view function for NitroUI's native `View` container (root is the hole).
- * Returns a fluent `ReactBuilder` so callers chain `.props(...)`, `.key(...)`,
+ * Accepts declarative `Gesture.*` descriptors via `props.gestureRecognizers` and
+ * returns a fluent `ReactBuilder` so callers chain `.props(...)`, `.key(...)`,
  * `.ref(...)`, `.onMount(...)`, and `.children(...)` directly.
  */
 export function View<Msg>(
   h: { readonly el: React.ElHelper<Msg> },
-  options?: ViewOptions
+  options?: ViewOptions<NoInfer<Msg>>
 ): ViewElement<Msg> {
-  const base = h.el(NitroView)
-  return options?.props !== undefined ? base.props(options.props) : base
+  let builder: ViewElement<Msg> = h.el(NitroView) as ViewElement<Msg>
+  if (options?.props !== undefined) {
+    const { gestureRecognizers, ...restProps } = options.props
+    if (Object.keys(restProps).length > 0) {
+      builder = builder.props(restProps)
+    }
+    builder = Gesture.applyGestureRecognizers(builder, gestureRecognizers)
+  }
+  return builder
 }
 
 export type { ViewRef }

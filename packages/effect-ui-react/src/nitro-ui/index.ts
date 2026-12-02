@@ -1,3 +1,5 @@
+export * as Gesture from "./Gesture"
+export { GestureRecognizerState } from "./Gesture"
 export {
   createListDataSource,
   List,

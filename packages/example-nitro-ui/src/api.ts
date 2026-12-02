@@ -1,3 +1,4 @@
+import { ShareSheet } from "app-sharesheet"
 import { Command, Subscription } from "effect/ui"
 import { Context, Effect, Layer, Queue, Schema, Stream } from "effect"
 import {
@@ -6,6 +7,7 @@ import {
   type ColorSchemeName,
   type ListDataSource
 } from "nitro-ui-renderer"
+import { ImageLoader } from "nitro-ui-renderer/hybrids"
 
 const API = "https://jsonplaceholder.typicode.com"
 
@@ -147,6 +149,45 @@ function readColorSchemeSafe(): ColorSchemeName {
     return "light"
   }
 }
+
+const postImageBytes = new Map<number, Promise<ArrayBuffer>>()
+const postImageLoaders = new Map<number, ImageLoader>()
+
+function fetchPostImageBytes(postId: number): Promise<ArrayBuffer> {
+  let bytes = postImageBytes.get(postId)
+  if (bytes === undefined) {
+    bytes = fetch(`https://picsum.photos/seed/post-${postId}/800/450`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Image request failed: ${response.status}`)
+        return response.arrayBuffer()
+      })
+      .catch((error) => {
+        postImageBytes.delete(postId)
+        throw error
+      })
+    postImageBytes.set(postId, bytes)
+  }
+  return bytes
+}
+
+export function postImageLoader(postId: number): ImageLoader {
+  let loader = postImageLoaders.get(postId)
+  if (loader === undefined) {
+    loader = new ImageLoader(() => fetchPostImageBytes(postId))
+    postImageLoaders.set(postId, loader)
+  }
+  return loader
+}
+
+export const SharePostImage = Command.make(
+  "SharePostImage",
+  { args: { postId: Schema.Number, title: Schema.String } },
+  ({ postId, title }) =>
+    Effect.tryPromise(async () => {
+      const data = await fetchPostImageBytes(postId)
+      await ShareSheet.shareImage(data, title)
+    }).pipe(Effect.ignore)
+)
 
 export function colorSchemeSub<Msg>(onScheme: (scheme: ColorSchemeName) => Msg) {
   return Subscription.make(

@@ -4,6 +4,8 @@ import { React } from "effect-ui-react"
 import {
   createStackNavigator,
   Gesture,
+  GestureRecognizerState,
+  Image,
   List,
   NavigationContainer,
   SafeAreaInset,
@@ -20,8 +22,10 @@ import {
   CommentSchema,
   LoadComments,
   LoadPosts,
+  postImageLoader,
   PostSchema,
   PushPost,
+  SharePostImage,
   type Post,
   type PostRows
 } from "./api"
@@ -226,6 +230,7 @@ const PostsScreen = React.component({
 const PostMsg = UiSchema.TaggedEnum({
   CommentsLoaded: { comments: Schema.Array(CommentSchema) },
   CommentsFailed: {},
+  LongPressedImage: {},
   ColorSchemeChanged: { scheme: Schema.Literals(["light", "dark"]) }
 })
 
@@ -262,6 +267,13 @@ const PostScreen = React.component({
   update: {
     CommentsLoaded: ($, { comments }) => $.evolve({ comments: () => comments }),
     CommentsFailed: ($) => $.evolve({ comments: () => [] }),
+    LongPressedImage: ($) =>
+      $.run(
+        SharePostImage.make({
+          postId: $.props.route.params.post.id,
+          title: capitalize($.props.route.params.post.title)
+        }).pipe(Command.asNoop)
+      ),
     ColorSchemeChanged: ($, { scheme }) => $.evolve({ scheme: () => scheme })
   },
   view: (h, model) => {
@@ -275,6 +287,30 @@ const PostScreen = React.component({
     }).children(
       ScrollView(h, { props: { layout: { flex: 1 } } }).children(
         ScrollViewContent(h, { props: { layout: { padding: 20 } } }).children(
+          Image(h, {
+            props: {
+              image: postImageLoader(post.id),
+              resizeMode: "cover",
+              recyclingKey: `post-${post.id}`,
+              layout: {
+                width: "100%",
+                height: 210,
+                marginBottom: 16,
+                overflow: "hidden"
+              },
+              style: {
+                background: theme.card,
+                cornerRadius: 14
+              },
+              gestureRecognizers: [
+                Gesture.longPress((event) =>
+                  event.state === GestureRecognizerState.Began
+                    ? PostMsg.LongPressedImage()
+                    : undefined
+                )
+              ]
+            }
+          }),
           Text(h, {
             props: {
               fontSize: 26,

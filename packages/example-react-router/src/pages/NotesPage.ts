@@ -1,13 +1,19 @@
-import { UiSchema } from "@effect/ui"
+import { Command, UiSchema } from "@effect/ui"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { React } from "effect-ui-react"
+import { ReactDomCommand } from "effect-ui-react/dom"
 import { AddNote, WatchNotes } from "../notes-store"
+
+const NoteInput = React.ref<HTMLInputElement>("NoteInput")
 
 const Message = UiSchema.TaggedEnum({
   DraftChanged: { value: Schema.String },
-  Submitted: {}
+  Submitted: {},
+  FocusRequested: {}
 })
+
+const focusNoteInput = () => ReactDomCommand.Focus.make({ ref: NoteInput }).pipe(Command.asNoop)
 
 export const NotesPage = React.component({
   name: "NotesPage",
@@ -17,14 +23,15 @@ export const NotesPage = React.component({
     notes: { query: WatchNotes, args: () => ({}) }
   }
 }).make({
-  init: () => ({ draft: "" }),
+  init: ($) => $.set({ draft: "" }).run(focusNoteInput()),
   update: {
     DraftChanged: ($, { value }) => $.evolve({ draft: () => value }),
     Submitted: ($) => {
       const text = $.model.draft.trim()
-      if (text.length === 0) return $.model
-      return $.evolve({ draft: () => "" }).run(AddNote.make({ text }))
-    }
+      if (text.length === 0) return $.run(focusNoteInput())
+      return $.evolve({ draft: () => "" }).run(AddNote.make({ text }), focusNoteInput())
+    },
+    FocusRequested: ($) => $.run(focusNoteInput())
   },
   view: (h, model) => {
     const notes = AsyncResult.getOrElse(h.queries.notes, () => [])
@@ -32,12 +39,25 @@ export const NotesPage = React.component({
       "data-page": "notes",
       className: "space-y-4",
       children: [
-        h.element("h1", { className: "text-base font-semibold", children: "Notes" }),
+        h.element("div", {
+          className: "flex items-center justify-between",
+          children: [
+            h.element("h1", { className: "text-base font-semibold", children: "Notes" }),
+            h.element("button", {
+              type: "button",
+              "data-action": "focus-note-input",
+              className: "cursor-pointer border border-neutral-800 px-2 py-0.5 text-xs text-neutral-400 hover:border-neutral-500 hover:text-neutral-200",
+              onClick: h.event(Message.FocusRequested()),
+              children: "[Focus Input]"
+            })
+          ]
+        }),
         h.element("form", {
           className: "flex gap-2",
           onSubmit: h.event(Message.Submitted(), { preventDefault: true }),
           children: [
             h.element("input", {
+              ref: NoteInput,
               type: "text",
               "data-input": "note",
               value: model.draft,

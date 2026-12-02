@@ -1,5 +1,5 @@
 import { Renderer, type View } from "@effect/ui"
-import { Context, Effect, Exit, Layer, Option, Schema, Scope } from "effect"
+import { Context, Effect, Exit, Layer, Option, Predicate, Schema, Scope } from "effect"
 import {
   createElement,
   Fragment,
@@ -25,9 +25,17 @@ import { type EventHandlerCache, toReactElement } from "./internal/to-react-elem
 const useIsomorphicLayoutEffect =
   typeof globalThis !== "undefined" && "document" in globalThis ? useLayoutEffect : useEffect
 
+const HostNodeBrand = Symbol.for("effect-ui-react/host-node")
+
+function isHostNode(value: unknown): value is HostNode {
+  return Predicate.isObject(value) && HostNodeBrand in value
+}
+
 interface BoundaryState {
   readonly listeners: Set<() => void>
+  readonly firstCommitWaiters: Set<() => void>
   readonly store: BoundaryStore
+  committed: boolean
   dirty: boolean
   snapshot: ReactNode
 }
@@ -37,6 +45,7 @@ interface BoundaryState {
  * (DOM elements, imperative handles, Three.js objects, etc.) when rendering.
  */
 export interface HostNode {
+  readonly [HostNodeBrand]: true
   id: number
   tag: string
   text?: string
@@ -131,13 +140,19 @@ const RenderShell = React.component({
  */
 export function make(options?: Options): Instance {
   let nextId = 0
-  const hostNodes = new WeakSet<HostNode>()
   const dirtyBoundaries = new Set<HostNode>()
   const dirtyBridges = new Set<ComponentBridgeCacheEntry>()
   const pendingBoundaries = new Set<BoundaryState>()
   const afterCommitWaiters = new Set<() => void>()
   const boundaryComponents = new Map<string, ComponentType<{ readonly boundary: BoundaryState }>>()
   let attachedContext: Context.Context<any> | undefined
+
+  function flushFirstCommitWaiters(boundary: BoundaryState) {
+    if (boundary.firstCommitWaiters.size === 0) return
+    const waiters = Array.from(boundary.firstCommitWaiters)
+    boundary.firstCommitWaiters.clear()
+    for (const resolve of waiters) resolve()
+  }
 
   function flushAfterCommitWaiters() {
     if (pendingBoundaries.size > 0 || afterCommitWaiters.size === 0) return
@@ -169,8 +184,10 @@ export function make(options?: Options): Instance {
     // Explicitly approved exception to the AGENTS.md rule against useLayoutEffect /
     // useEffect in the React host: notifies post-commit hooks (such as controlled
     // input caret restoration in `effect-ui-react/dom`) and resolves `React.Host.afterCommit`
-    // waiters once React finishes committing the latest snapshot.
+    // and first-commit ref waiters once React finishes committing the latest snapshot.
     useIsomorphicLayoutEffect(() => {
+      boundary.committed = true
+      flushFirstCommitWaiters(boundary)
       options?.onAfterCommit?.()
       if (Object.is(snapshot, boundary.snapshot)) {
         markBoundarySettled(boundary)
@@ -203,6 +220,8 @@ export function make(options?: Options): Instance {
     const listeners = new Set<() => void>()
     const boundary: BoundaryState = {
       listeners,
+      firstCommitWaiters: new Set(),
+      committed: false,
       dirty: true,
       snapshot: null,
       store: {
@@ -227,6 +246,7 @@ export function make(options?: Options): Instance {
 
   const node = (tag: string): HostNode => {
     const created: HostNode = {
+      [HostNodeBrand]: true,
       id: nextId++,
       tag,
       attrs: {},
@@ -234,7 +254,6 @@ export function make(options?: Options): Instance {
       children: [],
       dirty: true
     }
-    hostNodes.add(created)
     if (tag === "$root" || tag === "$boundary") {
       created.boundary = createBoundary(created)
     }
@@ -280,6 +299,7 @@ export function make(options?: Options): Instance {
   function remove(child: HostNode) {
     child.refTarget = undefined
     if (child.boundary !== undefined) {
+      flushFirstCommitWaiters(child.boundary)
       markBoundarySettled(child.boundary)
     }
     detach(child)
@@ -446,15 +466,44 @@ export function make(options?: Options): Instance {
     })
   })
 
+  function owningBoundaryOf(target: HostNode): BoundaryState | undefined {
+    let current: HostNode | undefined = target
+    while (current !== undefined) {
+      if (current.boundary !== undefined) return current.boundary
+      current = current.parent
+    }
+    return undefined
+  }
+
   const reactHost: React.HostService = {
     afterCommit,
     resolve: <Node>(target: Node) => {
-      if (hostNodes.has(target as unknown as HostNode)) {
-        const instance = (target as unknown as HostNode).refTarget
+      if (isHostNode(target)) {
+        const instance = target.refTarget
         return instance !== undefined ? Option.some(instance as Node) : Option.none()
       }
       return Option.some(target)
-    }
+    },
+    resolveRef: <Node>(target: Node) =>
+      Effect.gen(function* () {
+        yield* afterCommit
+        if (!isHostNode(target)) return Option.some(target)
+        if (target.refTarget !== undefined) return Option.some(target.refTarget as Node)
+        if (!isConnected(target)) return Option.none()
+        const boundary = owningBoundaryOf(target)
+        if (boundary !== undefined && !boundary.committed) {
+          yield* Effect.callback<void>((resume) => {
+            const onCommit = () => resume(Effect.void)
+            boundary.firstCommitWaiters.add(onCommit)
+            return Effect.sync(() => {
+              boundary.firstCommitWaiters.delete(onCommit)
+            })
+          })
+        }
+        return target.refTarget !== undefined
+          ? Option.some(target.refTarget as Node)
+          : Option.none()
+      })
   }
 
   const rawLayer = Layer.mergeAll(
@@ -525,6 +574,7 @@ export function make(options?: Options): Instance {
         closed = true
         mountedRoot = undefined
         activeRoots.delete(subContainer)
+        flushFirstCommitWaiters(subContainer.boundary!)
         markBoundarySettled(subContainer.boundary!)
         Effect.runFork(Scope.close(childScope, Exit.void))
       }
@@ -551,6 +601,7 @@ export function make(options?: Options): Instance {
       return subContainer.boundary!.store.getSnapshot()
     } finally {
       activeRoots.delete(subContainer)
+      flushFirstCommitWaiters(subContainer.boundary!)
       markBoundarySettled(subContainer.boundary!)
       Effect.runFork(Scope.close(childScope, Exit.void))
     }

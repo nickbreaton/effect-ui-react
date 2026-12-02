@@ -1842,3 +1842,51 @@ test("SSR renderToStaticMarkup renders bridged h.component and React.toComponent
     await Effect.runPromise(Scope.close(scope, Exit.void))
   }
 })
+
+test("ReactRefs.withRef resolves a ref issued from root init once React commits", async () => {
+  const AutoInput = React.ref<HTMLInputElement>("AutoInput")
+  let focusedTag = ""
+
+  const FocusAndReadTag = Command.make(
+    "FocusAndReadTag",
+    { args: { ref: Renderer.Ref } },
+    ({ ref }) =>
+      ReactRefs.withRef(ref, (el) => {
+        const input = el as HTMLInputElement
+        input.focus()
+        focusedTag = input.tagName
+      })
+  )
+
+  const AutoFocusApp = React.component({
+    name: "AutoFocusApp",
+    model: Schema.Struct({}),
+    message: Schema.Never
+  }).make({
+    init: ($) => $.set({}).run(FocusAndReadTag.make({ ref: AutoInput }).pipe(Command.asNoop)),
+    update: {},
+    view: (h) => h.element("input", { ref: AutoInput, "data-auto": "true" })
+  })
+
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = ReactDomHost.mount(AutoFocusApp, {}, element)
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(layer, scope))
+      await flush()
+    })
+
+    const input = element.querySelector<HTMLInputElement>('[data-auto="true"]')!
+    expect(focusedTag).toBe("INPUT")
+    expect(document.activeElement).toBe(input)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})

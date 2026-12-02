@@ -66,6 +66,19 @@ test("React Router mounts nested Effect UI routes via h.component, navigates via
 
     expect(element.querySelector('[data-page="home"]')).toBeNull()
     expect(element.querySelector('[data-page="notes"]')).not.toBeNull()
+    const input = element.querySelector<HTMLInputElement>('[data-input="note"]')!
+    // Navigating to /notes auto-focuses the note input via React.ref + init command.
+    expect(document.activeElement).toBe(input)
+
+    // Blur and use the [Focus Input] button to re-focus via React.ref.
+    input.blur()
+    expect(document.activeElement).not.toBe(input)
+    await act(async () => {
+      element.querySelector<HTMLButtonElement>('[data-action="focus-note-input"]')!.click()
+      await flush()
+    })
+    expect(document.activeElement).toBe(input)
+
     const initialNotes = Array.from(element.querySelectorAll('[data-note="true"]')).map(
       (li) => li.textContent
     )
@@ -75,19 +88,23 @@ test("React Router mounts nested Effect UI routes via h.component, navigates via
     ])
 
     // Submit a new note through Effect Command.Service inside the routed page.
-    const input = element.querySelector<HTMLInputElement>('[data-input="note"]')!
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
     await act(async () => {
       setter.call(input, "Added inside NotesPage")
       input.dispatchEvent(new Event("input", { bubbles: true }))
       await flush()
     })
+    input.blur()
+    expect(document.activeElement).not.toBe(input)
     await act(async () => {
       element.querySelector("form")!.dispatchEvent(
         new Event("submit", { bubbles: true, cancelable: true })
       )
       await flush()
     })
+
+    // Submitting re-focuses NoteInput via React.ref.
+    expect(document.activeElement).toBe(input)
 
     const updatedNotes = Array.from(element.querySelectorAll('[data-note="true"]')).map(
       (li) => li.textContent

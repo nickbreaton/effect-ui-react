@@ -38,6 +38,11 @@ export interface HostService {
   readonly afterCommit: Effect.Effect<void>
   /** Unwraps a virtual `HostNode` into its mounted React ref target (DOM node, imperative handle, etc.). */
   readonly resolve: <Node>(node: Node) => Option.Option<Node>
+  /**
+   * Awaits any pending or initial React commit for `node`'s owning boundary,
+   * then unwraps `node` into its mounted React ref target.
+   */
+  readonly resolveRef: <Node>(node: Node) => Effect.Effect<Option.Option<Node>>
 }
 
 /**

@@ -88,20 +88,19 @@ h.element(Route, {
 ## Status
 
 ### Completed
-- [x] **Phase 1 (`effect-ui-react`):** Minimal `React.component` (`h.element`, `h.event`, `h.render`, `h.component`), `React.toComponent`, `React.ref`, `React.Host`, renderer-agnostic `ReactHost.make` (with `Options` hooks, `afterCommit`, and `ReactHostContext` subtree mounting), `ReactRefs.lookup`, unified `to-react-element.ts`, zero `react-dom` / `@effect/ui/html` / DOM globals.
+- [x] **Phase 1 (`effect-ui-react`):** Minimal `React.component` (`h.element`, `h.event`, `h.render`, `h.component`), `React.toComponent`, `React.ref`, `React.Host`, renderer-agnostic `ReactHost.make` (symbol-branded `HostNode`, `Options` hooks, `afterCommit`, `resolveRef` for init-time refs, and `ReactHostContext` subtree mounting), `ReactRefs.lookup` & `ReactRefs.withRef`, unified `to-react-element.ts`, zero `react-dom` / `@effect/ui/html` / DOM globals / `WeakMap` / `WeakSet`.
 - [x] **Phase 2 (`effect-ui-react/dom`):** `ReactDomHost` (`make`, `mount`, `mountEffect`, `renderInto`, `ReactRoot`, Effect `Context` capture for bridged subtrees, controlled input caret preservation, scoped browser services omitting `Renderer` and `Html.Host`), `ReactDomCommand`, and browser module re-exports (`ReactDomHead`, `ReactDomSubscription`, `ReactDomRouter`, `ReactDomFiles`, `ReactDomImages`, `ReactDomKeyboard`, `ReactDomScheduler`).
-- [x] **Phase 3 (App, Tests, Docs):** Migrated all app components (`TodoApp`, `TodoCheckbox`, `TodoField`, `TuiButton`), `main.ts`, typechecks, unit/integration tests (`measure`, `Select`, custom `Command` `ReactRefs.lookup`, `useImperativeHandle`, Base UI `render` props, React `Component`-prop mounting + `StrictMode`), and `AGENTS.md`.
+- [x] **Phase 3 (App, Tests, Docs):** Reorganized into `packages/` monorepo (`effect-ui-react`, `example-comparison`, `example-react-router`), migrated all components, typechecks, unit/integration tests (`measure`, `Select`, `init`-time ref auto-focus, `ReactRefs.lookup`/`withRef`, `useImperativeHandle`, Base UI `render` props, React Router `Component`-prop mounting + SSR + `StrictMode`), and `AGENTS.md`.
 
 ### Phase 4: Planned / Future Features
-1. **Remove `hostNodes = new WeakSet<HostNode>()` in `packages/effect-ui-react/src/ReactHost.ts`**: Replace the host-local `WeakSet` check in `reactHost.resolve` with a private symbol brand on `HostNode` so `packages/effect-ui-react/` has zero `WeakMap` / `WeakSet` usage.
-2. **Optional `@effect/ui/html`-parity fluent DOM layer (`effect-ui-react/dom` → `ReactDom`)**: Re-evaluate after using `React.component` + `h.element` directly for a while. Would layer a `"react-dom"` vocabulary (`ReactDom.component`, `ReactDom.Host`, `ReactDom.ref`, `ReactDom.classNames`) on top of `h.element` with:
+1. **Optional `@effect/ui/html`-parity fluent DOM layer (`effect-ui-react/dom` → `ReactDom`)**: Re-evaluate after using `React.component` + `h.element` directly for a while. Would layer a `"react-dom"` vocabulary (`ReactDom.component`, `ReactDom.Host`, `ReactDom.ref`, `ReactDom.classNames`) on top of `h.element` with:
    - Fluent `h.<tag>` builders (`h.div`, `h.form`, `h.input`, `h.dialog`, etc.) + `View.Shorthand` callable text/child sugar (`h.span("hello")`)
    - Curated `Html.VoidElement`-equivalent convenience methods (`.id`, `.className` with variadic falsy filtering, `.style`, `.disabled`, `.value`, `.checked`, `.selected`, `.open`, `.modal`, `.popover`, `.draggable`, `.dropTarget`)
    - Lowercase `.on(event, handler, options?)` over a known DOM event map (no `.dispatch` on intrinsic DOM elements), while keeping `h.element` / `h.event` / `h.render` / `h.component` for custom React components
    - `ReactDomHost` post-commit hooks for `.modal` (`showModal`/`close`), `.popover` (`showPopover`/`hidePopover`), and drag-and-drop (`draggable`/`dropTarget`)
-3. **`onMount` (`Mount.make` / `Mount.makeStream`)**: Implementable via `@effect/ui@9a74c82`'s `Host.runsMounts` function hook awaiting `React.Host.afterCommit` + `React.Host.resolve(node)` (no `flushSync`).
-4. **`$.viewTransition`**: Implementable in `ReactDomHost` via `document.startViewTransition(() => Effect.runPromise(reactHost.afterCommit))` (no `flushSync`).
-5. **`h.keepAlive` preserving React local `useState`**: Requires React 19.2 `<Activity mode="hidden">`.
-6. **SSR & Hydration**: Add `getServerSnapshot` to `useSyncExternalStore`, `renderToString`/`renderToPipeableStream`, and `hydrateRoot` support in `src/package/dom/`.
-7. **HMR (`host.hot`)**: Wire Effect UI hot-swap hook with React Fast Refresh boundary stability.
-8. **Runtime-backed `h.render` / `renderView` lifting**: Virtual `$prop` host nodes for static `h.render(view)` props and event forwarding for dynamic render callbacks.
+2. **`onMount` (`Mount.make` / `Mount.makeStream`)**: Implementable via `@effect/ui@9a74c82`'s `Host.runsMounts` function hook awaiting `React.Host.afterCommit` + `React.Host.resolve(node)` (no `flushSync`).
+3. **`$.viewTransition`**: Implementable in `ReactDomHost` via `document.startViewTransition(() => Effect.runPromise(reactHost.afterCommit))` (no `flushSync`).
+4. **`h.keepAlive` preserving React local `useState`**: Requires React 19.2 `<Activity mode="hidden">`.
+5. **SSR & Hydration**: Add `renderToString`/`renderToPipeableStream` and `hydrateRoot` helpers in `packages/effect-ui-react/src/dom/`.
+6. **HMR (`host.hot`)**: Wire Effect UI hot-swap hook with React Fast Refresh boundary stability.
+7. **Runtime-backed `h.render` / `renderView` lifting**: Virtual `$prop` host nodes for static `h.render(view)` props and event forwarding for dynamic render callbacks.

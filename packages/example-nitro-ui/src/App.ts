@@ -16,19 +16,15 @@ import {
   type ListDataSource,
   type StackNavigationProp
 } from "effect-ui-react/nitro-ui"
-import type { ColorSchemeName } from "nitro-ui-renderer"
-import {
-  colorSchemeSub,
-  CommentSchema,
-  LoadComments,
-  LoadPosts,
-  postImageLoader,
-  PostSchema,
-  PushPost,
-  SharePostImage,
-  type Post,
-  type PostRows
-} from "./api"
+import { ColorScheme, type ColorSchemeName } from "./services/ColorScheme"
+import { LoadComments } from "./services/LoadComments"
+import { LoadPostImage } from "./services/LoadPostImage"
+import { LoadPosts } from "./services/LoadPosts"
+import type { ImageLoader } from "./services/PostImages"
+import { PostsApi, type Post } from "./services/PostsApi"
+import type { PostRows } from "./services/PostsListStore"
+import { PushPost } from "./services/PushPost"
+import { SharePostImage } from "./services/SharePostImage"
 
 type Routes = {
   Posts: undefined
@@ -55,7 +51,7 @@ function capitalize(text: string) {
 // ---- Post row ------------------------------------------------------------
 
 const PostRowEvents = UiSchema.TaggedEnum({
-  Pressed: { post: PostSchema }
+  Pressed: { post: PostsApi.Post }
 })
 
 const PostRowMsg = UiSchema.TaggedEnum({
@@ -65,7 +61,7 @@ const PostRowMsg = UiSchema.TaggedEnum({
 const PostRow = React.component({
   name: "PostRow",
   props: Schema.Struct({
-    post: PostSchema,
+    post: PostsApi.Post,
     scheme: Schema.Literals(["light", "dark"])
   }),
   model: Schema.Struct({}),
@@ -120,7 +116,7 @@ const PostsMsg = UiSchema.TaggedEnum({
   Loaded: { dataSource: Schema.Any },
   Failed: {},
   PulledRefresh: {},
-  OpenedPost: { post: PostSchema },
+  OpenedPost: { post: PostsApi.Post },
   ColorSchemeChanged: { scheme: Schema.Literals(["light", "dark"]) }
 })
 
@@ -151,7 +147,7 @@ const PostsScreen = React.component({
       scheme: "light"
     }).run(loadPostsCommand()),
   subscriptions: () => [
-    colorSchemeSub((scheme) => PostsMsg.ColorSchemeChanged({ scheme }))
+    ColorScheme.subscription((scheme) => PostsMsg.ColorSchemeChanged({ scheme }))
   ],
   update: {
     Loaded: ($, { dataSource }) =>
@@ -228,8 +224,9 @@ const PostsScreen = React.component({
 // ---- Post detail screen --------------------------------------------------
 
 const PostMsg = UiSchema.TaggedEnum({
-  CommentsLoaded: { comments: Schema.Array(CommentSchema) },
+  CommentsLoaded: { comments: Schema.Array(PostsApi.Comment) },
   CommentsFailed: {},
+  ImageReady: { imageLoader: Schema.Any },
   LongPressedImage: {},
   ColorSchemeChanged: { scheme: Schema.Literals(["light", "dark"]) }
 })
@@ -239,12 +236,13 @@ const PostScreen = React.component({
   props: Schema.Struct({
     route: Schema.Struct({
       params: Schema.Struct({
-        post: PostSchema
+        post: PostsApi.Post
       })
     })
   }),
   model: Schema.Struct({
-    comments: Schema.NullOr(Schema.Array(CommentSchema)),
+    comments: Schema.NullOr(Schema.Array(PostsApi.Comment)),
+    imageLoader: Schema.Any,
     scheme: Schema.Literals(["light", "dark"])
   }),
   message: PostMsg
@@ -252,21 +250,29 @@ const PostScreen = React.component({
   init: ($) =>
     $.set({
       comments: null,
+      imageLoader: undefined,
       scheme: "light"
-    }).run(
-      LoadComments.make({ postId: $.props.route.params.post.id }).pipe(
-        Command.match({
-          onSuccess: (comments) => PostMsg.CommentsLoaded({ comments }),
-          onFailure: () => PostMsg.CommentsFailed()
-        })
+    })
+      .run(
+        LoadComments.make({ postId: $.props.route.params.post.id }).pipe(
+          Command.match({
+            onSuccess: (comments) => PostMsg.CommentsLoaded({ comments }),
+            onFailure: () => PostMsg.CommentsFailed()
+          })
+        )
       )
-    ),
+      .run(
+        LoadPostImage.make({ postId: $.props.route.params.post.id }).pipe(
+          Command.map((imageLoader) => PostMsg.ImageReady({ imageLoader }))
+        )
+      ),
   subscriptions: () => [
-    colorSchemeSub((scheme) => PostMsg.ColorSchemeChanged({ scheme }))
+    ColorScheme.subscription((scheme) => PostMsg.ColorSchemeChanged({ scheme }))
   ],
   update: {
     CommentsLoaded: ($, { comments }) => $.evolve({ comments: () => comments }),
     CommentsFailed: ($) => $.evolve({ comments: () => [] }),
+    ImageReady: ($, { imageLoader }) => $.evolve({ imageLoader: () => imageLoader }),
     LongPressedImage: ($) =>
       $.run(
         SharePostImage.make({
@@ -289,7 +295,7 @@ const PostScreen = React.component({
         ScrollViewContent(h, { props: { layout: { padding: 20 } } }).children(
           Image(h, {
             props: {
-              image: postImageLoader(post.id),
+              image: model.imageLoader as ImageLoader | undefined,
               resizeMode: "cover",
               recyclingKey: `post-${post.id}`,
               layout: {

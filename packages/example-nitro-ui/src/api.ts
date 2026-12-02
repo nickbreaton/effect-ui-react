@@ -35,7 +35,7 @@ export class PostsApi extends Context.Service<
     readonly fetchPosts: Effect.Effect<ReadonlyArray<Post>, string>
     readonly fetchComments: (postId: number) => Effect.Effect<ReadonlyArray<Comment>, string>
   }
->()("example-nitroui/PostsApi") {
+>()("example-nitro-ui/PostsApi") {
   static readonly layer = Layer.succeed(PostsApi, {
     fetchPosts: Effect.tryPromise({
       try: async () => {
@@ -69,7 +69,7 @@ export class PostsListStore extends Context.Service<
     readonly dataSource: ListDataSource<PostRows>
     readonly replacePosts: (posts: ReadonlyArray<Post>) => Effect.Effect<void>
   }
->()("example-nitroui/PostsListStore") {
+>()("example-nitro-ui/PostsListStore") {
   static readonly layer = Layer.sync(PostsListStore, () => {
     const dataSource = createListDataSource<PostRows>({
       isContentEqualByType: {
@@ -92,7 +92,7 @@ export class PostsListStore extends Context.Service<
   })
 }
 
-export class LoadPosts extends Command.Service<LoadPosts>()("example-nitroui/LoadPosts", {
+export class LoadPosts extends Command.Service<LoadPosts>()("example-nitro-ui/LoadPosts", {
   success: Schema.Struct({
     dataSource: Schema.Any,
     count: Schema.Number
@@ -113,7 +113,7 @@ export class LoadPosts extends Command.Service<LoadPosts>()("example-nitroui/Loa
   )
 }
 
-export class LoadComments extends Command.Service<LoadComments>()("example-nitroui/LoadComments", {
+export class LoadComments extends Command.Service<LoadComments>()("example-nitro-ui/LoadComments", {
   args: { postId: Schema.Number },
   success: Schema.Array(CommentSchema),
   error: Schema.String

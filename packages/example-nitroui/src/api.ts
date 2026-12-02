@@ -4,9 +4,7 @@ import {
   Appearance,
   createListDataSource,
   type ColorSchemeName,
-  type EdgeInsets,
-  type ListDataSource,
-  type ViewController
+  type ListDataSource
 } from "nitro-ui-renderer"
 
 const API = "https://jsonplaceholder.typicode.com"
@@ -26,13 +24,6 @@ export const CommentSchema = Schema.Struct({
   body: Schema.String
 })
 export type Comment = Schema.Schema.Type<typeof CommentSchema>
-
-export const EdgeInsetsSchema = Schema.Struct({
-  top: Schema.Number,
-  right: Schema.Number,
-  bottom: Schema.Number,
-  left: Schema.Number
-})
 
 export type PostRows = {
   readonly post: Post
@@ -171,37 +162,5 @@ export function colorSchemeSub<Msg>(onScheme: (scheme: ColorSchemeName) => Msg) 
         (sub) => Effect.sync(() => sub.remove())
       )
     ).pipe(Stream.map(onScheme))
-  )
-}
-
-function readSafeArea(vc: ViewController): EdgeInsets {
-  const insets = vc.view.safeAreaInsets
-  return {
-    top: insets.top,
-    right: insets.right,
-    bottom: insets.bottom,
-    left: insets.left
-  }
-}
-
-export function safeAreaSub<Msg>(vc: unknown, onInsets: (insets: EdgeInsets) => Msg) {
-  return Subscription.make(
-    "SafeArea",
-    Stream.callback<EdgeInsets>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const controller = vc as ViewController | undefined
-          if (controller === undefined) {
-            Queue.offerUnsafe(queue, { top: 0, right: 0, bottom: 0, left: 0 })
-            return undefined
-          }
-          Queue.offerUnsafe(queue, readSafeArea(controller))
-          return controller.addOnSafeAreaInsetsChangedListener(() => {
-            Queue.offerUnsafe(queue, readSafeArea(controller))
-          })
-        }),
-        (sub) => Effect.sync(() => sub?.remove())
-      )
-    ).pipe(Stream.map(onInsets))
   )
 }

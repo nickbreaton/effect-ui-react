@@ -12,21 +12,21 @@ import {
   ScrollViewContent,
   TapGestureRecognizer,
   Text,
+  useSafeAreaInsets,
   View,
-  ViewControllerContext,
   type ColorSchemeName,
+  type EdgeInsets,
   type ListDataSource,
   type ViewRef
 } from "nitro-ui-renderer"
+import type { ReactNode } from "react"
 import {
   colorSchemeSub,
   CommentSchema,
-  EdgeInsetsSchema,
   LoadComments,
   LoadPosts,
   PostSchema,
   PushPost,
-  safeAreaSub,
   type Post,
   type PostRows
 } from "./api"
@@ -132,27 +132,32 @@ const PostRow = React.component({
   }
 })
 
+// ---- Safe area render-prop bridge ----------------------------------------
+
+function SafeAreaInset(props: {
+  readonly children: (insets: EdgeInsets) => ReactNode
+}): ReactNode {
+  return props.children(useSafeAreaInsets())
+}
+
 // ---- Posts list screen ---------------------------------------------------
 
 const PostsMsg = UiSchema.TaggedEnum({
   Loaded: { dataSource: Schema.Any },
   Failed: {},
   OpenedPost: { post: PostSchema },
-  ColorSchemeChanged: { scheme: Schema.Literals(["light", "dark"]) },
-  SafeAreaChanged: { insets: EdgeInsetsSchema }
+  ColorSchemeChanged: { scheme: Schema.Literals(["light", "dark"]) }
 })
 
-const PostsContent = React.component({
-  name: "PostsContent",
+const PostsScreen = React.component({
+  name: "PostsScreen",
   props: Schema.Struct({
-    navigation: Schema.Any,
-    vc: Schema.Any
+    navigation: Schema.Any
   }),
   model: Schema.Struct({
     status: Schema.Literals(["loading", "ready", "error"]),
     dataSource: Schema.Any,
-    scheme: Schema.Literals(["light", "dark"]),
-    insets: EdgeInsetsSchema
+    scheme: Schema.Literals(["light", "dark"])
   }),
   message: PostsMsg
 }).make({
@@ -160,8 +165,7 @@ const PostsContent = React.component({
     $.set({
       status: "loading",
       dataSource: undefined,
-      scheme: "light",
-      insets: { top: 0, right: 0, bottom: 0, left: 0 }
+      scheme: "light"
     }).run(
       LoadPosts.make({}).pipe(
         Command.match({
@@ -170,9 +174,8 @@ const PostsContent = React.component({
         })
       )
     ),
-  subscriptions: ($) => [
-    colorSchemeSub((scheme) => PostsMsg.ColorSchemeChanged({ scheme })),
-    safeAreaSub($.props.vc, (insets) => PostsMsg.SafeAreaChanged({ insets }))
+  subscriptions: () => [
+    colorSchemeSub((scheme) => PostsMsg.ColorSchemeChanged({ scheme }))
   ],
   update: {
     Loaded: ($, { dataSource }) =>
@@ -183,68 +186,55 @@ const PostsContent = React.component({
     Failed: ($) => $.evolve({ status: () => "error" as const }),
     OpenedPost: ($, { post }) =>
       $.run(PushPost.make({ navigation: $.props.navigation, post }).pipe(Command.asNoop)),
-    ColorSchemeChanged: ($, { scheme }) => $.evolve({ scheme: () => scheme }),
-    SafeAreaChanged: ($, { insets }) => $.evolve({ insets: () => insets })
+    ColorSchemeChanged: ($, { scheme }) => $.evolve({ scheme: () => scheme })
   },
   view: (h, model) => {
     const theme = themeFor(model.scheme)
-    if (model.status !== "ready" || model.dataSource === undefined) {
-      return h.element(View, {
-        layout: {
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          paddingTop: model.insets.top,
-          paddingBottom: model.insets.bottom
-        },
-        style: { background: theme.bg },
-        children: h.element(Text, {
-          color: theme.secondary,
-          children: model.status === "loading" ? "Loading posts…" : "Could not load posts."
-        })
-      })
-    }
-
-    return h.element(View, {
-      layout: { flex: 1 },
-      style: { background: theme.bg },
-      children: h.element(List<PostRows>, {
-        dataSource: model.dataSource as ListDataSource<PostRows>,
-        renderers: {
-          post: h.render(({ item }) =>
-            PostRow(h, {
-              props: { post: item.data, scheme: model.scheme },
-              onEmit: {
-                Pressed: ({ post }) => PostsMsg.OpenedPost({ post })
-              }
+    return h.element(SafeAreaInset, {
+      children: (insets) => {
+        if (model.status !== "ready" || model.dataSource === undefined) {
+          return h.element(View, {
+            layout: {
+              flex: 1,
+              justifyContent: "center",
+              alignItems: "center",
+              paddingTop: insets.top,
+              paddingBottom: insets.bottom
+            },
+            style: { background: theme.bg },
+            children: h.element(Text, {
+              color: theme.secondary,
+              children: model.status === "loading" ? "Loading posts…" : "Could not load posts."
             })
-          )
-        },
-        contentPadding: {
-          top: model.insets.top,
-          bottom: model.insets.bottom
-        },
-        layout: { flex: 1 },
-        estimatedItemSize: 96
-      })
+          })
+        }
+
+        return h.element(View, {
+          layout: { flex: 1 },
+          style: { background: theme.bg },
+          children: h.element(List<PostRows>, {
+            dataSource: model.dataSource as ListDataSource<PostRows>,
+            renderers: {
+              post: h.render(({ item }) =>
+                PostRow(h, {
+                  props: { post: item.data, scheme: model.scheme },
+                  onEmit: {
+                    Pressed: ({ post }) => PostsMsg.OpenedPost({ post })
+                  }
+                })
+              )
+            },
+            contentPadding: {
+              top: insets.top,
+              bottom: insets.bottom
+            },
+            layout: { flex: 1 },
+            estimatedItemSize: 96
+          })
+        })
+      }
     })
   }
-})
-
-const PostsScreen = React.component({
-  name: "PostsScreen",
-  props: Schema.Struct({
-    navigation: Schema.Any
-  }),
-  model: Schema.Struct({}),
-  message: Schema.Never
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) =>
-    h.element(ViewControllerContext.Consumer, {
-      children: (vc) => PostsContent(h, { props: { navigation: h.props.navigation, vc } })
-    })
 })
 
 // ---- Post detail screen --------------------------------------------------

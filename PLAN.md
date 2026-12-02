@@ -43,7 +43,10 @@ packages/
       ReactDomImages.ts         # Re-export over `HtmlImages`
       ReactDomKeyboard.ts       # Re-export over `HtmlKeyboard`
       ReactDomScheduler.ts      # Re-export over `HtmlScheduler`
-  example-comparison/           # Side-by-side DOM (@effect/ui-kit) vs React (@base-ui/react) todo app + host tests
+    react-host.test.ts          # ReactHost / ReactDomHost / refs / onMount / h.render / h.component tests
+    render-view.test.ts         # Standalone pure renderView tests
+    react-element.typecheck.ts  # Compile-time typechecks
+  example-comparison/           # Side-by-side DOM (@effect/ui-kit) vs React (@base-ui/react) todo app + comparison tests
   example-react-router/         # React Router v7 example using `h.component` on `<Route Component={...} />`
 ```
 

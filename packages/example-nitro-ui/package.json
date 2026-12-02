@@ -12,13 +12,13 @@
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
-    "effect": "4.1.7",
+    "effect": "4.2.0",
     "effect-ui-react": "workspace:*",
-    "nitro-ui-cli": "0.2.1",
-    "nitro-ui-core": "0.2.1",
-    "nitro-ui-glass": "0.2.1",
-    "nitro-ui-navigation": "0.2.1",
-    "nitro-ui-renderer": "0.2.1",
+    "nitro-ui-cli": "0.3.0",
+    "nitro-ui-core": "0.3.0",
+    "nitro-ui-glass": "0.3.0",
+    "nitro-ui-navigation": "0.3.0",
+    "nitro-ui-renderer": "0.3.0",
     "react": "19.3.0"
   },
   "devDependencies": {

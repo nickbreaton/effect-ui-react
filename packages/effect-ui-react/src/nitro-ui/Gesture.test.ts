@@ -79,6 +79,9 @@ class FakePanGestureRecognizer extends FakeGestureRecognizer {
   lastVelocityTarget?: FakeViewHandle | undefined
   nextTranslation = { x: 0, y: 0 }
   nextVelocity = { x: 0, y: 0 }
+  gestureRecognizerShouldBegin?:
+    | ((recognizer: FakePanGestureRecognizer, view: FakeViewHandle) => boolean)
+    | undefined
   onPan?: ((recognizer: FakePanGestureRecognizer, view: FakeViewHandle) => void) | undefined
 
   constructor() {
@@ -532,4 +535,120 @@ test("Gesture.Attach works in Effect UI Scene tests without a native runtime", a
       })
     )
   )
+})
+
+test("Gesture.pan axis lock wires, updates, and clears gestureRecognizerShouldBegin in place", async () => {
+  const Msg = UiSchema.TaggedEnum({
+    Panned: {},
+    SetAxis: { axis: Schema.UndefinedOr(Schema.Literals(["horizontal", "vertical"])) }
+  })
+
+  const Screen = React.component({
+    name: "PanAxisScreen",
+    model: Schema.Struct({
+      axis: Schema.UndefinedOr(Schema.Literals(["horizontal", "vertical"]))
+    }),
+    message: Msg
+  }).make({
+    init: () => ({ axis: "horizontal" as "horizontal" | "vertical" | undefined }),
+    update: {
+      Panned: ($) => $,
+      SetAxis: ($, { axis }) => $.evolve({ axis: () => axis })
+    },
+    view: (h, model) =>
+      View(h, {
+        props: {
+          gestureRecognizers: [
+            Gesture.pan(
+              {
+                key: "swipe",
+                ...(model.axis !== undefined ? { axis: model.axis } : {})
+              },
+              Msg.Panned()
+            )
+          ]
+        }
+      }).children(
+        h.button
+          .props({
+            "data-btn": "vertical",
+            onClick: h.event(Msg.SetAxis({ axis: "vertical" }))
+          })
+          .children("vertical"),
+        h.button
+          .props({
+            "data-btn": "clear",
+            onClick: h.event(Msg.SetAxis({ axis: undefined }))
+          })
+          .children("clear")
+      )
+  })
+
+  const host = ReactHost.make()
+  const scope = Effect.runSync(Scope.make())
+  const container = document.createElement("div")
+  document.body.appendChild(container)
+  const root = createRoot(container)
+
+  try {
+    await act(async () => {
+      root.render(createElement(host.Root))
+    })
+
+    await act(async () => {
+      await Effect.runPromise(
+        Renderer.mount(Screen, {}, host.container).pipe(
+          Effect.provide(host.layer),
+          Effect.provideService(Scope.Scope, scope)
+        )
+      )
+      await flush()
+    })
+
+    expect(createdPans.length).toBe(1)
+    expect(viewHandles.length).toBe(1)
+    const pan = createdPans[0]!
+    const handle = viewHandles[0]!
+    expect(pan.gestureRecognizerShouldBegin).toBeTypeOf("function")
+
+    // Horizontal axis: accepts horizontal translation, rejects vertical translation
+    pan.nextTranslation = { x: -24, y: 4 }
+    expect(pan.gestureRecognizerShouldBegin!(pan, handle)).toBe(true)
+    pan.nextTranslation = { x: 3, y: 18 }
+    expect(pan.gestureRecognizerShouldBegin!(pan, handle)).toBe(false)
+
+    // Zero translation falls back to velocity
+    pan.nextTranslation = { x: 0, y: 0 }
+    pan.nextVelocity = { x: 250, y: 20 }
+    expect(pan.gestureRecognizerShouldBegin!(pan, handle)).toBe(true)
+    pan.nextVelocity = { x: 10, y: 200 }
+    expect(pan.gestureRecognizerShouldBegin!(pan, handle)).toBe(false)
+
+    // Switch to vertical in-place without recreating recognizer or re-calling setGestureRecognizers
+    await act(async () => {
+      ;(container.querySelector("[data-btn='vertical']") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(createdPans.length).toBe(1)
+    expect(handle.setGestureRecognizersCalls.length).toBe(1)
+    pan.nextTranslation = { x: 3, y: 18 }
+    expect(pan.gestureRecognizerShouldBegin!(pan, handle)).toBe(true)
+    pan.nextTranslation = { x: 24, y: 4 }
+    expect(pan.gestureRecognizerShouldBegin!(pan, handle)).toBe(false)
+
+    // Clear axis -> clears gestureRecognizerShouldBegin to undefined in place
+    await act(async () => {
+      ;(container.querySelector("[data-btn='clear']") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(createdPans.length).toBe(1)
+    expect(handle.setGestureRecognizersCalls.length).toBe(1)
+    expect(pan.gestureRecognizerShouldBegin).toBeUndefined()
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      root.unmount()
+    })
+    container.remove()
+  }
 })

@@ -15,12 +15,12 @@
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82",
-    "effect": "4.1.7",
+    "effect": "4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "peerDependencies": {
-    "nitro-ui-renderer": "0.2.1"
+    "nitro-ui-renderer": "0.3.0"
   },
   "peerDependenciesMeta": {
     "nitro-ui-renderer": {
@@ -33,7 +33,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "happy-dom": "^21.0.4",
-    "nitro-ui-renderer": "0.2.1",
+    "nitro-ui-renderer": "0.3.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

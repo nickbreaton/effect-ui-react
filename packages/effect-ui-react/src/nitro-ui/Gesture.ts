@@ -62,6 +62,9 @@ export type GestureEvent = Schema.Schema.Type<typeof GestureEventSchema>
 export const CoordinateSpaceSchema = Schema.Literals(["parent", "self"])
 export type CoordinateSpace = Schema.Schema.Type<typeof CoordinateSpaceSchema>
 
+export const PanAxisSchema = Schema.Literals(["horizontal", "vertical"])
+export type PanAxis = Schema.Schema.Type<typeof PanAxisSchema>
+
 export const TapSpecSchema = Schema.Struct({
   key: Schema.String,
   kind: Schema.Literal("tap"),
@@ -88,6 +91,7 @@ export const PanSpecSchema = Schema.Struct({
   minimumNumberOfTouches: Schema.optionalKey(Schema.Number),
   maximumNumberOfTouches: Schema.optionalKey(Schema.Number),
   coordinateSpace: Schema.optionalKey(CoordinateSpaceSchema),
+  axis: Schema.optionalKey(PanAxisSchema),
   states: Schema.optionalKey(Schema.Array(GestureStateSchema))
 })
 
@@ -132,6 +136,12 @@ export interface PanOptions {
   readonly minimumNumberOfTouches?: number | undefined
   readonly maximumNumberOfTouches?: number | undefined
   readonly coordinateSpace?: CoordinateSpace | undefined
+  /**
+   * Restricts pan recognition to the dominant axis via `gestureRecognizerShouldBegin`,
+   * allowing perpendicular gestures (such as vertical `List` / `ScrollView` scrolling)
+   * to proceed uninterrupted.
+   */
+  readonly axis?: PanAxis | undefined
   readonly states?: ReadonlyArray<GestureRecognizerState> | undefined
 }
 
@@ -299,6 +309,7 @@ function buildSpec(recognizer: Recognizer<unknown>, index: number): GestureSpec 
     minimumNumberOfTouches?: number
     maximumNumberOfTouches?: number
     coordinateSpace?: CoordinateSpace
+    axis?: PanAxis
     states?: ReadonlyArray<GestureRecognizerState>
   } = { key, kind: "pan" }
   if (opts.isEnabled !== undefined) spec.isEnabled = opts.isEnabled as boolean
@@ -310,6 +321,9 @@ function buildSpec(recognizer: Recognizer<unknown>, index: number): GestureSpec 
   }
   if (opts.coordinateSpace !== undefined) {
     spec.coordinateSpace = opts.coordinateSpace as CoordinateSpace
+  }
+  if (opts.axis !== undefined) {
+    spec.axis = opts.axis as PanAxis
   }
   if (opts.states !== undefined) {
     spec.states = opts.states as ReadonlyArray<GestureRecognizerState>
@@ -406,6 +420,29 @@ function syncRecognizerProps(
   const prev = prevSpec?.kind === "pan" ? prevSpec : undefined
   applyProp("minimumNumberOfTouches", nextSpec.minimumNumberOfTouches, prev?.minimumNumberOfTouches)
   applyProp("maximumNumberOfTouches", nextSpec.maximumNumberOfTouches, prev?.maximumNumberOfTouches)
+
+  const panRecognizer = recognizer as PanGestureRecognizer
+  if (nextSpec.axis !== undefined) {
+    if (prev?.axis === undefined) {
+      panRecognizer.gestureRecognizerShouldBegin = (r, view) => {
+        const current = managed.spec as PanSpec
+        if (current.axis === undefined) return true
+        const target = current.coordinateSpace === "self" ? view : (view.parent ?? view)
+        const { x, y } = r.translation(target)
+        if (x === 0 && y === 0) {
+          const velocity = r.velocity(target)
+          return current.axis === "horizontal"
+            ? Math.abs(velocity.x) > Math.abs(velocity.y)
+            : Math.abs(velocity.y) > Math.abs(velocity.x)
+        }
+        return current.axis === "horizontal"
+          ? Math.abs(x) > Math.abs(y)
+          : Math.abs(y) > Math.abs(x)
+      }
+    }
+  } else if (prev?.axis !== undefined) {
+    panRecognizer.gestureRecognizerShouldBegin = undefined
+  }
 }
 
 function createManagedRecognizer(

@@ -1,9 +1,13 @@
 import {
   Text as NitroText,
-  type TextProps as NitroTextProps
+  type TextProps as NitroTextProps,
+  type ViewDefinitionMap
 } from "nitro-ui-renderer"
+import type { RefAttributes } from "react"
 import type * as React from "../React"
 import * as Gesture from "./Gesture"
+
+export type TextRef = ViewDefinitionMap["Text"]["view"]
 
 type BaseTextProps = Omit<NitroTextProps, "gestureRecognizers">
 
@@ -16,7 +20,7 @@ export interface TextOptions<Msg = never> {
 }
 
 export type TextElement<Msg, R = never> = React.ReactBuilder<
-  BaseTextProps,
+  BaseTextProps & RefAttributes<TextRef>,
   Msg,
   R,
   "$react"

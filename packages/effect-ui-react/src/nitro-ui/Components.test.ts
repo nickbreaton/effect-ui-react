@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { Renderer, UiSchema } from "effect/ui"
-import { Effect, Exit, Schema, Scope } from "effect"
+import { Command, Renderer, UiSchema } from "effect/ui"
+import { Effect, Exit, Option, Schema, Scope } from "effect"
 import { act, createElement, useImperativeHandle, type ReactNode, type Ref } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
-import { React, ReactHost } from "../index"
+import { React, ReactHost, ReactRefs } from "../index"
+import type { TextInputChange, TextInputEdit, TextInputRef } from "./index"
 
 const MockGestureState = {
   Possible: 0,
@@ -38,22 +39,38 @@ class FakeTapGestureRecognizer {
 }
 
 interface FakeViewHandle {
+  readonly kind: string
   isUserInteractionEnabled: boolean
   recognizers: Array<FakeTapGestureRecognizer>
   setGestureRecognizers: (list?: Array<FakeTapGestureRecognizer>) => void
+  setText?: (text: string) => void
+  lastSetText?: string | undefined
+}
+
+interface CapturedTextInputProps {
+  readonly defaultValue?: string | undefined
+  readonly placeholder?: string | undefined
+  readonly multiline?: boolean | undefined
+  readonly onBeforeTextChange?: ((edit: TextInputEdit) => string) | undefined
+  readonly onTextChanged?: ((change: TextInputChange) => void) | undefined
+  readonly onSelectionChanged?: ((change: TextInputChange) => void) | undefined
+  readonly hasRawGestures: boolean
 }
 
 const taps: Array<FakeTapGestureRecognizer> = []
 const handles: Array<FakeViewHandle> = []
+const textInputRenders: Array<CapturedTextInputProps> = []
 
 vi.mock("nitro-ui-renderer", () => {
-  const makeMockView = (attr: string) =>
+  const makeMockView = (kind: string, attr: string) =>
     ({
       children,
       ref,
       layout,
       color,
       fontSize,
+      resizeMode,
+      recyclingKey,
       ...rest
     }: {
       readonly children?: ReactNode
@@ -61,12 +78,15 @@ vi.mock("nitro-ui-renderer", () => {
       readonly layout?: Record<string, unknown>
       readonly color?: unknown
       readonly fontSize?: number
+      readonly resizeMode?: string
+      readonly recyclingKey?: string
       readonly [key: string]: unknown
     }) => {
       useImperativeHandle(
         ref,
         () => {
           const handle: FakeViewHandle = {
+            kind,
             isUserInteractionEnabled: false,
             recognizers: [],
             setGestureRecognizers(list = []) {
@@ -85,17 +105,119 @@ vi.mock("nitro-ui-renderer", () => {
           "data-layout": layout ? JSON.stringify(layout) : undefined,
           "data-color": color !== undefined ? String(color) : undefined,
           "data-font-size": fontSize !== undefined ? String(fontSize) : undefined,
+          "data-resize-mode": resizeMode,
+          "data-recycling-key": recyclingKey,
           "data-has-raw-gestures": "gestureRecognizers" in rest ? "true" : "false"
         },
         children
       )
     }
 
+  const MockMaskedView = ({
+    maskElement,
+    children,
+    ref,
+    layout,
+    ...rest
+  }: {
+    readonly maskElement: ReactNode
+    readonly children?: ReactNode
+    readonly ref?: Ref<FakeViewHandle>
+    readonly layout?: Record<string, unknown>
+    readonly [key: string]: unknown
+  }) => {
+    useImperativeHandle(
+      ref,
+      () => {
+        const handle: FakeViewHandle = {
+          kind: "MaskedView",
+          isUserInteractionEnabled: false,
+          recognizers: [],
+          setGestureRecognizers(list = []) {
+            this.recognizers = list
+          }
+        }
+        handles.push(handle)
+        return handle
+      },
+      []
+    )
+    return createElement(
+      "div",
+      {
+        "data-nitro-masked-view": "true",
+        "data-layout": layout ? JSON.stringify(layout) : undefined,
+        "data-has-raw-gestures": "gestureRecognizers" in rest ? "true" : "false"
+      },
+      createElement("div", { "data-nitro-mask-slot": "true" }, maskElement),
+      createElement("div", { "data-nitro-masked-content": "true" }, children)
+    )
+  }
+
+  const MockTextInput = ({
+    ref,
+    defaultValue,
+    placeholder,
+    multiline,
+    onBeforeTextChange,
+    onTextChanged,
+    onSelectionChanged,
+    ...rest
+  }: {
+    readonly ref?: Ref<FakeViewHandle>
+    readonly defaultValue?: string
+    readonly placeholder?: string
+    readonly multiline?: boolean
+    readonly onBeforeTextChange?: (edit: TextInputEdit) => string
+    readonly onTextChanged?: (change: TextInputChange) => void
+    readonly onSelectionChanged?: (change: TextInputChange) => void
+    readonly [key: string]: unknown
+  }) => {
+    textInputRenders.push({
+      defaultValue,
+      placeholder,
+      multiline,
+      onBeforeTextChange,
+      onTextChanged,
+      onSelectionChanged,
+      hasRawGestures: "gestureRecognizers" in rest
+    })
+    useImperativeHandle(
+      ref,
+      () => {
+        const handle: FakeViewHandle = {
+          kind: "TextInput",
+          isUserInteractionEnabled: false,
+          recognizers: [],
+          setGestureRecognizers(list = []) {
+            this.recognizers = list
+          },
+          setText(text: string) {
+            this.lastSetText = text
+          }
+        }
+        handles.push(handle)
+        return handle
+      },
+      []
+    )
+    return createElement("input", {
+      "data-nitro-text-input": "true",
+      defaultValue,
+      placeholder,
+      "data-multiline": multiline ? "true" : "false",
+      "data-has-raw-gestures": "gestureRecognizers" in rest ? "true" : "false"
+    })
+  }
+
   return {
-    View: makeMockView("data-nitro-view"),
-    Text: makeMockView("data-nitro-text"),
-    ScrollView: makeMockView("data-nitro-scroll-view"),
-    ScrollViewContent: makeMockView("data-nitro-scroll-content"),
+    View: makeMockView("View", "data-nitro-view"),
+    Text: makeMockView("Text", "data-nitro-text"),
+    ScrollView: makeMockView("ScrollView", "data-nitro-scroll-view"),
+    ScrollViewContent: makeMockView("ScrollViewContent", "data-nitro-scroll-content"),
+    Image: makeMockView("Image", "data-nitro-image"),
+    MaskedView: MockMaskedView,
+    TextInput: MockTextInput,
     useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
     GestureRecognizerState: MockGestureState,
     TapGestureRecognizer: FakeTapGestureRecognizer
@@ -107,7 +229,17 @@ vi.mock("nitro-ui-navigation", () => ({
   createStackNavigator: () => ({ Navigator: () => null, Screen: () => null })
 }))
 
-const { Gesture, SafeAreaInset, ScrollView, ScrollViewContent, Text } = await import("./index")
+const {
+  Gesture,
+  Image,
+  MaskedView,
+  SafeAreaInset,
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  TextInput,
+  View
+} = await import("./index")
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -116,29 +248,45 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
 beforeEach(() => {
   taps.length = 0
   handles.length = 0
+  textInputRenders.length = 0
 })
 
 test("Text, ScrollView, ScrollViewContent, and SafeAreaInset render props, children, and Gesture recognizers", async () => {
   const Msg = UiSchema.TaggedEnum({
-    TappedText: {}
+    TappedText: {},
+    TappedScrollView: {},
+    TappedScrollContent: {}
   })
 
   const Screen = React.component({
     name: "NitroComponentsScreen",
-    model: Schema.Struct({ clicks: Schema.Number }),
+    model: Schema.Struct({
+      textClicks: Schema.Number,
+      scrollClicks: Schema.Number,
+      contentClicks: Schema.Number
+    }),
     message: Msg
   }).make({
-    init: () => ({ clicks: 0 }),
+    init: () => ({ textClicks: 0, scrollClicks: 0, contentClicks: 0 }),
     update: {
-      TappedText: ($) => $.evolve({ clicks: (n) => n + 1 })
+      TappedText: ($) => $.evolve({ textClicks: (n) => n + 1 }),
+      TappedScrollView: ($) => $.evolve({ scrollClicks: (n) => n + 1 }),
+      TappedScrollContent: ($) => $.evolve({ contentClicks: (n) => n + 1 })
     },
     view: (h, model) =>
       SafeAreaInset(h, (insets) =>
         ScrollView(h, {
-          props: { layout: { flex: 1 }, showsVerticalScrollIndicator: false }
+          props: {
+            layout: { flex: 1 },
+            showsVerticalScrollIndicator: false,
+            gestureRecognizers: [Gesture.tap(Msg.TappedScrollView())]
+          }
         }).children(
           ScrollViewContent(h, {
-            props: { layout: { paddingTop: insets.top, paddingBottom: insets.bottom } }
+            props: {
+              layout: { paddingTop: insets.top, paddingBottom: insets.bottom },
+              gestureRecognizers: [Gesture.tap(Msg.TappedScrollContent())]
+            }
           }).children(
             Text(h, {
               props: {
@@ -146,7 +294,7 @@ test("Text, ScrollView, ScrollViewContent, and SafeAreaInset render props, child
                 color: 0xffffffff,
                 gestureRecognizers: [Gesture.tap(Msg.TappedText())]
               }
-            }).children(`clicks:${model.clicks}`)
+            }).children(`t:${model.textClicks},s:${model.scrollClicks},c:${model.contentClicks}`)
           )
         )
       )
@@ -181,16 +329,261 @@ test("Text, ScrollView, ScrollViewContent, and SafeAreaInset render props, child
     const textEl = container.querySelector("[data-nitro-text='true']")
     expect(textEl?.getAttribute("data-font-size")).toBe("20")
     expect(textEl?.getAttribute("data-has-raw-gestures")).toBe("false")
-    expect(textEl?.textContent).toBe("clicks:0")
-    expect(taps.length).toBe(1)
-    expect(handles.length).toBe(1)
-    expect(handles[0]!.isUserInteractionEnabled).toBe(true)
+    expect(textEl?.textContent).toBe("t:0,s:0,c:0")
+    expect(taps.length).toBe(3)
+    expect(handles.length).toBe(3)
+
+    for (const handle of handles) {
+      expect(handle.isUserInteractionEnabled).toBe(true)
+      expect(handle.recognizers.length).toBe(1)
+    }
 
     await act(async () => {
-      taps[0]!.fire(handles[0]!)
+      for (const handle of handles) {
+        handle.recognizers[0]!.fire(handle)
+      }
       await flush()
     })
-    expect(textEl?.textContent).toBe("clicks:1")
+    expect(textEl?.textContent).toBe("t:1,s:1,c:1")
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      root.unmount()
+    })
+    container.remove()
+  }
+})
+
+test("Image and MaskedView render props, maskElement, children, and Gesture recognizers", async () => {
+  const Msg = UiSchema.TaggedEnum({
+    TappedImage: {},
+    TappedMask: {}
+  })
+
+  const Screen = React.component({
+    name: "ImageAndMaskScreen",
+    model: Schema.Struct({
+      imageTaps: Schema.Number,
+      maskTaps: Schema.Number
+    }),
+    message: Msg
+  }).make({
+    init: () => ({ imageTaps: 0, maskTaps: 0 }),
+    update: {
+      TappedImage: ($) => $.evolve({ imageTaps: (n) => n + 1 }),
+      TappedMask: ($) => $.evolve({ maskTaps: (n) => n + 1 })
+    },
+    view: (h, model) =>
+      MaskedView(h, {
+        props: {
+          layout: { width: 120, height: 120 },
+          maskElement: View(h, {
+            props: { style: { cornerRadius: 60, background: 0xffffffff } }
+          }).children(Text(h).children("mask")),
+          gestureRecognizers: [Gesture.tap(Msg.TappedMask())]
+        }
+      }).children(
+        Image(h, {
+          props: {
+            resizeMode: "cover",
+            recyclingKey: "avatar-1",
+            gestureRecognizers: [Gesture.tap(Msg.TappedImage())]
+          }
+        }),
+        Text(h).children(`img:${model.imageTaps},mask:${model.maskTaps}`)
+      )
+  })
+
+  const host = ReactHost.make()
+  const scope = Effect.runSync(Scope.make())
+  const container = document.createElement("div")
+  document.body.appendChild(container)
+  const root = createRoot(container)
+
+  try {
+    await act(async () => {
+      root.render(createElement(host.Root))
+    })
+
+    await act(async () => {
+      await Effect.runPromise(
+        Renderer.mount(Screen, {}, host.container).pipe(
+          Effect.provide(host.layer),
+          Effect.provideService(Scope.Scope, scope)
+        )
+      )
+      await flush()
+    })
+
+    const maskedEl = container.querySelector("[data-nitro-masked-view='true']")
+    expect(maskedEl?.getAttribute("data-has-raw-gestures")).toBe("false")
+    expect(maskedEl?.querySelector("[data-nitro-mask-slot='true']")?.textContent).toBe("mask")
+
+    const contentEl = maskedEl?.querySelector("[data-nitro-masked-content='true']")
+    const imgEl = contentEl?.querySelector("[data-nitro-image='true']")
+    expect(imgEl?.getAttribute("data-resize-mode")).toBe("cover")
+    expect(imgEl?.getAttribute("data-recycling-key")).toBe("avatar-1")
+    expect(imgEl?.getAttribute("data-has-raw-gestures")).toBe("false")
+
+    const statusEl = contentEl?.querySelector("[data-nitro-text='true']")
+    expect(statusEl?.textContent).toBe("img:0,mask:0")
+
+    const imageHandle = handles.find((handle) => handle.kind === "Image")
+    const maskedHandle = handles.find((handle) => handle.kind === "MaskedView")
+    expect(imageHandle?.recognizers.length).toBe(1)
+    expect(maskedHandle?.recognizers.length).toBe(1)
+
+    await act(async () => {
+      imageHandle!.recognizers[0]!.fire(imageHandle!)
+      maskedHandle!.recognizers[0]!.fire(maskedHandle!)
+      await flush()
+    })
+    expect(statusEl?.textContent).toBe("img:1,mask:1")
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      root.unmount()
+    })
+    container.remove()
+  }
+})
+
+test("TextInput preserves defaultValue/onBeforeTextChange and bridges events, ref, and Gesture recognizers", async () => {
+  const inputRef = React.ref<TextInputRef>("search-input")
+
+  const ClearInput = Command.make("ClearInput", {}, () =>
+    Effect.gen(function* () {
+      const target = yield* ReactRefs.lookup(inputRef)
+      if (Option.isSome(target)) {
+        target.value.setText("")
+      }
+    })
+  )
+
+  const Msg = UiSchema.TaggedEnum({
+    TextChanged: { text: Schema.String },
+    SelectionChanged: { start: Schema.Number },
+    TappedInput: {}
+  })
+
+  const beforeTextChange = (edit: TextInputEdit) => edit.proposedText.trimStart()
+
+  const Screen = React.component({
+    name: "TextInputScreen",
+    model: Schema.Struct({
+      text: Schema.String,
+      cursor: Schema.Number,
+      taps: Schema.Number,
+      trackSelection: Schema.Boolean
+    }),
+    message: Msg
+  }).make({
+    init: () => ({
+      text: "hello",
+      cursor: 0,
+      taps: 0,
+      trackSelection: false
+    }),
+    update: {
+      TextChanged: ($, { text }) =>
+        $.evolve({
+          text: () => text,
+          trackSelection: () => true
+        }),
+      SelectionChanged: ($, { start }) =>
+        $.evolve({ cursor: () => start }),
+      TappedInput: ($) =>
+        $.evolve({ taps: (n) => n + 1 }).run(ClearInput.make().pipe(Command.asNoop))
+    },
+    view: (h, model) =>
+      View(h).children(
+        TextInput(h, {
+          props: {
+            defaultValue: "hello",
+            placeholder: "Search…",
+            multiline: true,
+            onBeforeTextChange: beforeTextChange,
+            onTextChanged: (change) => Msg.TextChanged({ text: change.text }),
+            ...(model.trackSelection
+              ? {
+                  onSelectionChanged: (change: TextInputChange) =>
+                    Msg.SelectionChanged({ start: change.selectedTextRange?.start ?? 0 })
+                }
+              : {}),
+            gestureRecognizers: [Gesture.tap(Msg.TappedInput())]
+          }
+        }).ref(inputRef),
+        Text(h).children(`text:${model.text}|cursor:${model.cursor}|taps:${model.taps}`)
+      )
+  })
+
+  const host = ReactHost.make()
+  const scope = Effect.runSync(Scope.make())
+  const container = document.createElement("div")
+  document.body.appendChild(container)
+  const root = createRoot(container)
+
+  try {
+    await act(async () => {
+      root.render(createElement(host.Root))
+    })
+
+    await act(async () => {
+      await Effect.runPromise(
+        Renderer.mount(Screen, {}, host.container).pipe(
+          Effect.provide(host.layer),
+          Effect.provideService(Scope.Scope, scope)
+        )
+      )
+      await flush()
+    })
+
+    const inputEl = container.querySelector("[data-nitro-text-input='true']") as HTMLInputElement | null
+    const statusEl = container.querySelector("[data-nitro-text='true']")
+    expect(inputEl?.defaultValue).toBe("hello")
+    expect(inputEl?.placeholder).toBe("Search…")
+    expect(inputEl?.getAttribute("data-multiline")).toBe("true")
+    expect(inputEl?.getAttribute("data-has-raw-gestures")).toBe("false")
+    expect(statusEl?.textContent).toBe("text:hello|cursor:0|taps:0")
+
+    const firstRender = textInputRenders[textInputRenders.length - 1]!
+    expect(firstRender.hasRawGestures).toBe(false)
+    expect(firstRender.onBeforeTextChange).toBe(beforeTextChange)
+    expect(typeof firstRender.onTextChanged).toBe("function")
+    expect(firstRender.onSelectionChanged).toBeUndefined()
+
+    await act(async () => {
+      firstRender.onTextChanged!({
+        text: "effect",
+        selectedTextRange: { start: 6, end: 6 }
+      })
+      await flush()
+    })
+    expect(statusEl?.textContent).toBe("text:effect|cursor:0|taps:0")
+
+    const secondRender = textInputRenders[textInputRenders.length - 1]!
+    // Stable event handler identity across renders.
+    expect(secondRender.onTextChanged).toBe(firstRender.onTextChanged)
+    expect(typeof secondRender.onSelectionChanged).toBe("function")
+
+    await act(async () => {
+      secondRender.onSelectionChanged!({
+        text: "effect",
+        selectedTextRange: { start: 3, end: 3 }
+      })
+      await flush()
+    })
+    expect(statusEl?.textContent).toBe("text:effect|cursor:3|taps:0")
+
+    const inputHandle = handles.find((handle) => handle.kind === "TextInput")
+    expect(inputHandle?.recognizers.length).toBe(1)
+
+    await act(async () => {
+      inputHandle!.recognizers[0]!.fire(inputHandle!)
+      await flush()
+    })
+    expect(statusEl?.textContent).toBe("text:effect|cursor:3|taps:1")
+    expect(inputHandle?.lastSetText).toBe("")
   } finally {
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))

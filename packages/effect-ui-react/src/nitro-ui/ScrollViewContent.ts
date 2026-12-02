@@ -1,9 +1,13 @@
 import {
   ScrollViewContent as NitroScrollViewContent,
-  type ScrollViewContentProps as NitroScrollViewContentProps
+  type ScrollViewContentProps as NitroScrollViewContentProps,
+  type ViewDefinitionMap
 } from "nitro-ui-renderer"
+import type { RefAttributes } from "react"
 import type * as React from "../React"
 import * as Gesture from "./Gesture"
+
+export type ScrollViewContentRef = ViewDefinitionMap["ScrollViewContent"]["view"]
 
 type BaseScrollViewContentProps = Omit<NitroScrollViewContentProps, "gestureRecognizers">
 
@@ -16,7 +20,7 @@ export interface ScrollViewContentOptions<Msg = never> {
 }
 
 export type ScrollViewContentElement<Msg, R = never> = React.ReactBuilder<
-  BaseScrollViewContentProps,
+  BaseScrollViewContentProps & RefAttributes<ScrollViewContentRef>,
   Msg,
   R,
   "$react"

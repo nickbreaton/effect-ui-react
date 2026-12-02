@@ -1,6 +1,16 @@
 export * as Gesture from "./Gesture"
 export { GestureRecognizerState } from "./Gesture"
 export {
+  Image,
+  type DropShadow,
+  type ImageElement,
+  type ImageFilterStyle,
+  type ImageOptions,
+  type ImageProps,
+  type ImageRef,
+  type ImageStyleProps
+} from "./Image"
+export {
   createListDataSource,
   List,
   ListDataSource,
@@ -14,6 +24,13 @@ export {
   type ListRendererInfo,
   type ListRenderers
 } from "./List"
+export {
+  MaskedView,
+  type MaskedViewElement,
+  type MaskedViewOptions,
+  type MaskedViewProps,
+  type MaskedViewRef
+} from "./MaskedView"
 export {
   createStackNavigator,
   NavigationContainer,
@@ -45,13 +62,31 @@ export {
   type ContentInsetAdjustmentBehavior,
   type ScrollViewElement,
   type ScrollViewOptions,
-  type ScrollViewProps
+  type ScrollViewProps,
+  type ScrollViewRef
 } from "./ScrollView"
 export {
   ScrollViewContent,
   type ScrollViewContentElement,
   type ScrollViewContentOptions,
-  type ScrollViewContentProps
+  type ScrollViewContentProps,
+  type ScrollViewContentRef
 } from "./ScrollViewContent"
-export { Text, type TextElement, type TextOptions, type TextProps } from "./Text"
+export {
+  Text,
+  type TextElement,
+  type TextOptions,
+  type TextProps,
+  type TextRef
+} from "./Text"
+export {
+  TextInput,
+  type TextInputChange,
+  type TextInputEdit,
+  type TextInputElement,
+  type TextInputOptions,
+  type TextInputProps,
+  type TextInputRef,
+  type TextRange
+} from "./TextInput"
 export { View, type ViewElement, type ViewOptions, type ViewProps, type ViewRef } from "./View"

@@ -55,6 +55,9 @@ importers:
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
+      nitro-ui-renderer:
+        specifier: 0.2.1
+        version: 0.2.1(@types/react@19.3.3)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -3512,6 +3515,10 @@ snapshots:
     dependencies:
       '@types/react': 19.3.0
 
+  '@types/react-reconciler@0.34.1(@types/react@19.3.3)':
+    dependencies:
+      '@types/react': 19.3.3
+
   '@types/react@19.3.0':
     dependencies:
       csstype: 3.2.4
@@ -4312,6 +4319,17 @@ snapshots:
   nitro-ui-renderer@0.2.1(@types/react@19.3.0):
     dependencies:
       '@types/react-reconciler': 0.34.1(@types/react@19.3.0)
+      nitro-core: 1.0.0-alpha.nightly.137.gd4793c40b8b8
+      nitro-ui-layout: 0.2.1
+      nitro-ui-runtime: 0.2.1
+      react: 19.3.0
+      react-reconciler: 0.34.0(react@19.3.0)
+    transitivePeerDependencies:
+      - '@types/react'
+
+  nitro-ui-renderer@0.2.1(@types/react@19.3.3):
+    dependencies:
+      '@types/react-reconciler': 0.34.1(@types/react@19.3.3)
       nitro-core: 1.0.0-alpha.nightly.137.gd4793c40b8b8
       nitro-ui-layout: 0.2.1
       nitro-ui-runtime: 0.2.1

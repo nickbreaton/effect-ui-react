@@ -48,3 +48,12 @@ test.each(["nitro-ui-renderer", "react"])(
     expect(unique.size, JSON.stringify(resolved, null, 2)).toBe(1)
   }
 )
+
+test("nitro-ui-navigation resolves to a single module instance across library and app", () => {
+  const resolved = [
+    { consumer: "effect-ui-react", path: resolvePackageDir(libraryDir, "nitro-ui-navigation") },
+    { consumer: "example-nitro-ui", path: resolvePackageDir(exampleDir, "nitro-ui-navigation") }
+  ]
+  const unique = new Set(resolved.map((entry) => entry.path))
+  expect(unique.size, JSON.stringify(resolved, null, 2)).toBe(1)
+})

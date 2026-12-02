@@ -56,6 +56,9 @@ importers:
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
+      nitro-ui-navigation:
+        specifier: 0.3.0
+        version: 0.3.0(@types/react@19.3.3)
       nitro-ui-renderer:
         specifier: 0.3.0
         version: 0.3.0(@types/react@19.3.3)

@@ -19,9 +19,13 @@
     "react-dom": "^19.3.1"
   },
   "peerDependencies": {
+    "nitro-ui-navigation": "0.3.0",
     "nitro-ui-renderer": "0.3.0"
   },
   "peerDependenciesMeta": {
+    "nitro-ui-navigation": {
+      "optional": true
+    },
     "nitro-ui-renderer": {
       "optional": true
     }
@@ -32,6 +36,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "happy-dom": "^21.0.4",
+    "nitro-ui-navigation": "0.3.0",
     "nitro-ui-renderer": "0.3.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

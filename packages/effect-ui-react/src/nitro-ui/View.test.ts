@@ -50,6 +50,11 @@ vi.mock("nitro-ui-renderer", () => {
   return { View: MockNitroView }
 })
 
+vi.mock("nitro-ui-navigation", () => ({
+  NavigationContainer: () => null,
+  createStackNavigator: () => ({ Navigator: () => null, Screen: () => null })
+}))
+
 const { View } = await import("./index")
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

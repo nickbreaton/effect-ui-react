@@ -1,0 +1,43 @@
+import {
+  Text as NitroText,
+  type TextProps as NitroTextProps
+} from "nitro-ui-renderer"
+import type * as React from "../React"
+import * as Gesture from "./Gesture"
+
+type BaseTextProps = Omit<NitroTextProps, "gestureRecognizers">
+
+export type TextProps<Msg = never> = React.ReactProps<BaseTextProps> & {
+  readonly gestureRecognizers?: ReadonlyArray<Gesture.RecognizerInput<Msg>> | undefined
+}
+
+export interface TextOptions<Msg = never> {
+  readonly props?: TextProps<Msg> | undefined
+}
+
+export type TextElement<Msg, R = never> = React.ReactBuilder<
+  BaseTextProps,
+  Msg,
+  R,
+  "$react"
+>
+
+/**
+ * Stateless view function for NitroUI's native `Text` label (root is the hole).
+ * Accepts declarative `Gesture.*` descriptors via `props.gestureRecognizers` and
+ * returns a fluent `ReactBuilder` for `.children(...)`, `.props(...)`, `.key(...)`, etc.
+ */
+export function Text<Msg>(
+  h: { readonly el: React.ElHelper<Msg> },
+  options?: TextOptions<NoInfer<Msg>>
+): TextElement<Msg> {
+  let builder: TextElement<Msg> = h.el(NitroText) as TextElement<Msg>
+  if (options?.props !== undefined) {
+    const { gestureRecognizers, ...restProps } = options.props
+    if (Object.keys(restProps).length > 0) {
+      builder = builder.props(restProps)
+    }
+    builder = Gesture.applyGestureRecognizers(builder, gestureRecognizers)
+  }
+  return builder
+}

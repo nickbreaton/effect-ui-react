@@ -40,7 +40,10 @@ type RejectExcessRenderers<Renderers, Types> = [
   ? unknown
   : { readonly [K in Exclude<keyof Renderers, keyof Types & string>]: never }
 
-export type ListProps<Types> = Omit<NitroListProps<Types>, "renderers">
+export type ListProps<Types> = Omit<
+  NitroListProps<Types>,
+  "renderers" | "refreshControl" | "gestureRecognizers"
+>
 
 export interface ListOptions<
   Types,

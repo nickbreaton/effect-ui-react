@@ -1,5 +1,6 @@
 import { Component, Renderer, View } from "@effect/ui"
 import { Context, type Effect, type Option } from "effect"
+import type { IntrinsicElements, VoidIntrinsicElements } from "./Intrinsics"
 import {
   createBridgedEffectComponent,
   type BridgedComponent
@@ -7,30 +8,42 @@ import {
 import {
   componentProp,
   eventHandler,
-  reactElement,
+  reactEl,
+  ReactElementBuilder,
   renderProp,
   type ChildRequirements,
   type ComponentHelper,
   type DataAttributes,
-  type ElementHelper,
+  type ElHelper,
   type EventHelper,
+  type IntrinsicBuilder,
+  type IntrinsicElementBuilder,
+  type ReactBuilder,
   type ReactEventHandler,
   type ReactProps,
-  type RenderHelper
+  type RenderHelper,
+  type VoidIntrinsicTag
 } from "./internal/react-element"
 import { renderView } from "./internal/render-view"
+import { wrapHelper } from "./internal/wrap-helper"
 
-export { renderView }
+export { ReactElementBuilder, renderView }
 export type {
   BridgedComponent,
   ChildRequirements,
   ComponentHelper,
   DataAttributes,
-  ElementHelper,
+  ElHelper,
   EventHelper,
+  IntrinsicBuilder,
+  IntrinsicElementBuilder,
+  IntrinsicElements,
+  ReactBuilder,
   ReactEventHandler,
   ReactProps,
-  RenderHelper
+  RenderHelper,
+  VoidIntrinsicElements,
+  VoidIntrinsicTag
 }
 
 export interface HostService {
@@ -85,8 +98,35 @@ export function toComponent<
   return createBridgedEffectComponent(component) as BridgedComponent<Props, R>
 }
 
-export interface Tags<Msg> {
-  readonly element: ElementHelper<Msg>
+type ReservedHelperKeys =
+  | "props"
+  | "el"
+  | "text"
+  | "isRunning"
+  | "id"
+  | "lazy"
+  | "queries"
+  | "reads"
+  | "slots"
+  | "keepAlive"
+  | "event"
+  | "render"
+  | "component"
+
+export type IntrinsicElement<
+  K extends keyof IntrinsicElements & string,
+  Msg
+> = IntrinsicBuilder<K, IntrinsicElements[K], Msg>
+
+export type IntrinsicTags<Msg> = {
+  readonly [K in Exclude<keyof IntrinsicElements & string, ReservedHelperKeys>]: IntrinsicElement<
+    K,
+    Msg
+  >
+}
+
+export type Tags<Msg> = IntrinsicTags<Msg> & {
+  readonly el: ElHelper<Msg>
   readonly event: EventHelper<Msg>
   readonly render: RenderHelper<Msg>
   readonly component: ComponentHelper<Host, H<never>>
@@ -100,14 +140,16 @@ export interface Elements extends View.Elements {
 /**
  * The view helper type for reusable pure React view functions.
  */
-export type H<Msg> = View.WithTags<Msg, unknown, Elements>
+export type H<Msg> = Omit<View.Helper<Msg, unknown>, "el"> & Tags<Msg>
 
 export const name = "react" as const
 
 export const vocabulary: View.Vocabulary<Elements> = {
   name,
+  // Static helpers installed on the helper prototype; intrinsic JSX tags are
+  // resolved lazily by `wrapHelper` inside `React.component`.
   tags: {
-    element: reactElement,
+    el: reactEl,
     event: eventHandler,
     render: renderProp,
     component: componentProp
@@ -118,9 +160,10 @@ export const vocabulary: View.Vocabulary<Elements> = {
 const defineBase = Component.withElements<Elements>(vocabulary)
 
 /**
- * Defines a component using the minimal renderer-agnostic React vocabulary
- * (`h.element`, `h.event`, `h.render`, `h.component`), wrapping each view in a
- * `$boundary` host node for per-component React subscriptions.
+ * Defines a component using the renderer-agnostic React vocabulary
+ * (`h.el`, intrinsic JSX tag shorthands like `h.div`, `h.event`, `h.render`,
+ * `h.component`), wrapping `h` with the intrinsic tag `Proxy` and each view
+ * in a `$boundary` host node for per-component React subscriptions.
  */
 export const component: Component.Define<Elements> = ((
   options: Parameters<Component.Define<Elements>>[0]
@@ -137,7 +180,7 @@ export const component: Component.Define<Elements> = ((
       view: (h: unknown, model: unknown) =>
         new View.ContainerBuilder<any, any, Record<string, unknown>>("$boundary")
           .prop("$name", def.name)
-          .children(userView(h, model))
+          .children(userView(wrapHelper(h as object), model))
     })
   }
   return def

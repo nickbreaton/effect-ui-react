@@ -9,15 +9,10 @@ export const AboutPage = React.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    h.element("section", {
-      "data-page": "about",
-      className: "space-y-2",
-      children: [
-        h.element("h1", { className: "text-base font-semibold", children: "About" }),
-        h.element("p", {
-          className: "text-neutral-400",
-          children: "Built with effect-ui-react and React Router v7."
-        })
-      ]
-    })
+    h.section.props({ "data-page": "about", className: "space-y-2" }).children(
+      h.h1.props({ className: "text-base font-semibold" }).children("About"),
+      h.p
+        .props({ className: "text-neutral-400" })
+        .children("Built with effect-ui-react and React Router v7.")
+    )
 })

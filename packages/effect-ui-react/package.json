@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./dom": "./src/dom/index.ts"
+    "./dom": "./src/dom/index.ts",
+    "./intrinsics": "./src/Intrinsics.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

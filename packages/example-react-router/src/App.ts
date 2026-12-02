@@ -14,17 +14,18 @@ export const AppRoutes = React.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    h.element(Routes, {
-      children: h.element(Route, {
-        path: "/",
-        Component: h.component(Layout),
-        children: [
-          h.element(Route, { index: true, Component: h.component(HomePage) }),
-          h.element(Route, { path: "notes", Component: h.component(NotesPage) }),
-          h.element(Route, { path: "about", Component: h.component(AboutPage) })
-        ]
-      })
-    })
+    h.el(Routes).children(
+      h.el(Route)
+        .props({
+          path: "/",
+          Component: h.component(Layout)
+        })
+        .children(
+          h.el(Route).props({ index: true, Component: h.component(HomePage) }),
+          h.el(Route).props({ path: "notes", Component: h.component(NotesPage) }),
+          h.el(Route).props({ path: "about", Component: h.component(AboutPage) })
+        )
+    )
 })
 
 export const BrowserRouterApp = React.component({
@@ -34,8 +35,5 @@ export const BrowserRouterApp = React.component({
 }).make({
   init: () => ({}),
   update: {},
-  view: (h) =>
-    h.element(BrowserRouter, {
-      children: AppRoutes(h, { props: {} })
-    })
+  view: (h) => h.el(BrowserRouter).children(AppRoutes(h, { props: {} }))
 })

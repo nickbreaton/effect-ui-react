@@ -83,18 +83,16 @@ test("untouched React subtrees bail out and keep stable handler references acros
       Ping: ($) => $.evolve({ pings: (n) => n + 1 })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element(CounterView, {
-            count: model.count,
-            onInc: h.event(Msg.Inc())
-          }),
-          h.element(StaticPanel, {
-            label: "Static",
-            onPing: h.event(Msg.Ping())
-          })
-        ]
-      })
+      h.div(
+        h.el(CounterView).props({
+          count: model.count,
+          onInc: h.event(Msg.Inc())
+        }),
+        h.el(StaticPanel).props({
+          label: "Static",
+          onPing: h.event(Msg.Ping())
+        })
+      )
   })
 
   const renderer = ReactDomHost.make()
@@ -197,7 +195,7 @@ test("per-component React boundaries isolate updates, preserve names, and pass R
       Inc: ($) => $.evolve({ count: (n) => n + 1 })
     },
     view: (h, model) =>
-      h.element(ChildButton, {
+      h.el(ChildButton).props({
         id: h.props.id,
         count: model.count,
         onInc: h.event(ChildMsg.Inc())
@@ -215,19 +213,19 @@ test("per-component React boundaries isolate updates, preserve names, and pass R
       ToggleTheme: ($) => $.evolve({ theme: (t) => (t === "dark" ? "light" : "dark") })
     },
     view: (h, model) =>
-      h.element(ThemeProvider, {
-        theme: model.theme,
-        children: [
-          h.element(ParentProbe, { label: "Header" }),
-          h.element("button", {
-            "data-id": "theme",
-            onClick: h.event(ParentMsg.ToggleTheme()),
-            children: model.theme
-          }),
+      h.el(ThemeProvider)
+        .props({ theme: model.theme })
+        .children(
+          h.el(ParentProbe).props({ label: "Header" }),
+          h.button
+            .props({
+              "data-id": "theme",
+              onClick: h.event(ParentMsg.ToggleTheme())
+            })
+            .children(model.theme),
           CounterChild(h, { key: "a", props: { id: "a" } }),
           CounterChild(h, { key: "b", props: { id: "b" } })
-        ]
-      })
+        )
   })
 
   const renderer = ReactDomHost.make()
@@ -312,16 +310,15 @@ test("Effect UI slots update cleanly across per-component React boundaries", asy
     init: () => true,
     update: ($) => !$.model,
     view: (h, open) =>
-      h.element("section", {
-        children: [
-          h.element("button", {
+      h.section(
+        h.button
+          .props({
             "data-id": "toggle",
-            onClick: h.event("Toggle"),
-            children: open ? "Hide" : "Show"
-          }),
-          open && h.element("div", { "data-id": "slot-body", children: h.slots.body })
-        ]
-      })
+            onClick: h.event("Toggle")
+          })
+          .children(open ? "Hide" : "Show"),
+        open && h.div.props({ "data-id": "slot-body" }).children(h.slots.body)
+      )
   })
 
   const Page = React.component({
@@ -335,11 +332,12 @@ test("Effect UI slots update cleanly across per-component React boundaries", asy
       Card(h, {
         key: "card",
         slots: {
-          body: h.element("button", {
-            "data-id": "like",
-            onClick: h.event("Like"),
-            children: `${likes} likes`
-          })
+          body: h.button
+            .props({
+              "data-id": "like",
+              onClick: h.event("Like")
+            })
+            .children(`${likes} likes`)
         }
       })
   })
@@ -455,14 +453,15 @@ test("preserves caret position when editing in the middle of a controlled React 
       Cleared: ($) => $.evolve({ draft: () => "" })
     },
     view: (h, model) =>
-      h.element("form", {
-        onSubmit: h.event(Msg.Cleared(), { preventDefault: true }),
-        children: h.element(Input, {
-          type: "text",
-          value: model.draft,
-          onValueChange: h.event((value) => Msg.Changed({ value }))
-        })
-      })
+      h.form
+        .props({ onSubmit: h.event(Msg.Cleared(), { preventDefault: true }) })
+        .children(
+          h.el(Input).props({
+            type: "text",
+            value: model.draft,
+            onValueChange: h.event((value) => Msg.Changed({ value }))
+          })
+        )
   })
 
   const renderer = ReactDomHost.make()
@@ -546,7 +545,7 @@ test("preserves caret position when controlled input transforms text (e.g. upper
       Changed: ($, { value }) => $.evolve({ text: () => value })
     },
     view: (h, model) =>
-      h.element(Input, {
+      h.el(Input).props({
         type: "text",
         value: model.text.toUpperCase(),
         onValueChange: h.event((value) => Msg.Changed({ value }))
@@ -674,41 +673,37 @@ test("HtmlCommand refs work on HTML elements, React components, keyed lists, and
       FocusMissingResult: ($, { found }) => $.evolve({ missingFound: () => found })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element("form", {
-            ref: FormRef,
-            onSubmit: h.event(Msg.SubmittedForm(), { preventDefault: true }),
-            children: h.element("input", {
-              ref: HtmlInput,
+      h.div(
+        h.form
+          .ref(FormRef)
+          .props({ onSubmit: h.event(Msg.SubmittedForm(), { preventDefault: true }) })
+          .children(
+            h.input.ref(HtmlInput).props({
               "data-id": "html-input",
               readOnly: true,
               value: "abcdef"
             })
-          }),
-          h.element(Input, {
-            ref: ReactInput,
-            type: "text",
-            readOnly: true,
-            value: "react-value",
-            id: "react-input"
-          }),
-          ...["one", "two"].map((id) =>
-            h.element("button", { key: id, ref: RowButton.at(id), "data-row": id, children: id })
           ),
-          h.element("button", { "data-action": "focus-react", onClick: h.event(Msg.FocusReact()), children: "Focus React" }),
-          h.element("button", { "data-action": "blur-react", onClick: h.event(Msg.BlurReact()), children: "Blur React" }),
-          h.element("button", { "data-action": "select-html", onClick: h.event(Msg.SelectHtml()), children: "Select HTML" }),
-          h.element("button", { "data-action": "focus-row-two", onClick: h.event(Msg.FocusRow({ id: "two" })), children: "Focus Row 2" }),
-          h.element("button", { "data-action": "measure", onClick: h.event(Msg.MeasureHtml()), children: "Measure" }),
-          h.element("button", { "data-action": "request-submit", onClick: h.event(Msg.RequestSubmit()), children: "Request Submit" }),
-          h.element("button", { "data-action": "missing", onClick: h.event(Msg.FocusMissing()), children: "Missing" }),
-          h.element("span", {
-            "data-status": "true",
-            children: `${model.width}x${model.height}:${model.submits}:${String(model.missingFound)}`
-          })
-        ]
-      })
+        h.el(Input).ref(ReactInput).props({
+          type: "text",
+          readOnly: true,
+          value: "react-value",
+          id: "react-input"
+        }),
+        ...["one", "two"].map((id) =>
+          h.button.key(id).ref(RowButton.at(id)).props({ "data-row": id }).children(id)
+        ),
+        h.button.props({ "data-action": "focus-react", onClick: h.event(Msg.FocusReact()) }).children("Focus React"),
+        h.button.props({ "data-action": "blur-react", onClick: h.event(Msg.BlurReact()) }).children("Blur React"),
+        h.button.props({ "data-action": "select-html", onClick: h.event(Msg.SelectHtml()) }).children("Select HTML"),
+        h.button.props({ "data-action": "focus-row-two", onClick: h.event(Msg.FocusRow({ id: "two" })) }).children("Focus Row 2"),
+        h.button.props({ "data-action": "measure", onClick: h.event(Msg.MeasureHtml()) }).children("Measure"),
+        h.button.props({ "data-action": "request-submit", onClick: h.event(Msg.RequestSubmit()) }).children("Request Submit"),
+        h.button.props({ "data-action": "missing", onClick: h.event(Msg.FocusMissing()) }).children("Missing"),
+        h.span
+          .props({ "data-status": "true" })
+          .children(`${model.width}x${model.height}:${model.submits}:${String(model.missingFound)}`)
+      )
   })
 
   const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
@@ -791,12 +786,10 @@ test("ReactDomCommand.focus focuses a newly mounted element in the same update, 
         )
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element("button", { "data-open": "true", onClick: h.event(Msg.Open()), children: "Open" }),
-          model.open && h.element(Input, { ref: RevealInput, type: "text", defaultValue: "" })
-        ]
-      })
+      h.div(
+        h.button.props({ "data-open": "true", onClick: h.event(Msg.Open()) }).children("Open"),
+        model.open && h.el(Input).ref(RevealInput).props({ type: "text", defaultValue: "" })
+      )
   })
 
   const renderer = ReactDomHost.make()
@@ -862,13 +855,11 @@ test("ReactDomCommand.measure works on a newly mounted element in the same updat
       Measured: ($, { width, height }) => $.evolve({ width: () => width, height: () => height })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element("button", { "data-open": "true", onClick: h.event(Msg.Open()), children: "Open" }),
-          model.open && h.element("div", { ref: Panel, children: "Popover" }),
-          h.element("span", { "data-size": "true", children: `${model.width}x${model.height}` })
-        ]
-      })
+      h.div(
+        h.button.props({ "data-open": "true", onClick: h.event(Msg.Open()) }).children("Open"),
+        model.open && h.div.ref(Panel).children("Popover"),
+        h.span.props({ "data-size": "true" }).children(`${model.width}x${model.height}`)
+      )
   })
 
   const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
@@ -936,21 +927,19 @@ test("updating props and running ReactDomCommand.Select on an already-mounted in
       Changed: ($, { value }) => $.evolve({ text: () => value })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element("input", {
-            ref: EmailInput,
-            "data-id": "email",
-            value: model.text,
-            onChange: h.event((event) => Msg.Changed({ value: event.currentTarget.value }))
-          }),
-          h.element("button", {
+      h.div(
+        h.input.ref(EmailInput).props({
+          "data-id": "email",
+          value: model.text,
+          onChange: h.event((event) => Msg.Changed({ value: event.currentTarget.value }))
+        }),
+        h.button
+          .props({
             "data-action": "select",
-            onClick: h.event(Msg.PopulateAndSelect()),
-            children: "Populate"
+            onClick: h.event(Msg.PopulateAndSelect())
           })
-        ]
-      })
+          .children("Populate")
+      )
   })
 
   const renderer = ReactDomHost.make()
@@ -1012,16 +1001,15 @@ test("ReactRefs.lookup in a custom Command returns the real mounted DOM Element"
       Inspect: ($) => $.run(InspectRef.make({ ref: TargetInput }).pipe(Command.asNoop))
     },
     view: (h) =>
-      h.element("div", {
-        children: [
-          h.element("input", { ref: TargetInput, "data-id": "target" }),
-          h.element("button", {
+      h.div(
+        h.input.ref(TargetInput).props({ "data-id": "target" }),
+        h.button
+          .props({
             "data-action": "inspect",
-            onClick: h.event(Msg.Inspect()),
-            children: "Inspect"
+            onClick: h.event(Msg.Inspect())
           })
-        ]
-      })
+          .children("Inspect")
+      )
   })
 
   const renderer = ReactDomHost.make()
@@ -1100,17 +1088,16 @@ test("ReactRefs.lookup resolves renderer-agnostic useImperativeHandle refs on cu
       Measured: ($, { reading }) => $.evolve({ reading: () => reading })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element(Meter, { ref: MeterRef, value: model.value }),
-          h.element("button", {
+      h.div(
+        h.el(Meter).ref(MeterRef).props({ value: model.value }),
+        h.button
+          .props({
             "data-action": "read",
-            onClick: h.event(Msg.BumpAndRead()),
-            children: "Read"
-          }),
-          h.element("span", { "data-reading": "true", children: String(model.reading) })
-        ]
-      })
+            onClick: h.event(Msg.BumpAndRead())
+          })
+          .children("Read"),
+        h.span.props({ "data-reading": "true" }).children(String(model.reading))
+      )
   })
 
   const scope = Effect.runSync(Scope.make())
@@ -1229,31 +1216,33 @@ test("React component taking a Component prop mounts Effect UI components via h.
       FocusInput: ($) => $.run(ReactDomCommand.Focus.make({ ref: PageInput }).pipe(Command.asNoop))
     },
     view: (h, model) =>
-      h.element("div", {
-        "data-page": "route",
-        children: [
-          h.element("span", { "data-route": "true", children: h.props.route }),
-          h.element("span", { "data-count": "true", children: String(model.count) }),
-          h.element("span", { "data-greeting": "true", children: model.greeting }),
-          h.element(ThemeBadge),
-          h.element("input", { ref: PageInput, "data-page-input": "true" }),
-          h.element("button", {
-            "data-action": "inc",
-            onClick: h.event(PageMsg.Increment()),
-            children: "+1"
-          }),
-          h.element("button", {
-            "data-action": "load",
-            onClick: h.event(PageMsg.Load()),
-            children: "Load"
-          }),
-          h.element("button", {
-            "data-action": "focus",
-            onClick: h.event(PageMsg.FocusInput()),
-            children: "Focus"
-          })
-        ]
-      })
+      h.div
+        .props({ "data-page": "route" })
+        .children(
+          h.span.props({ "data-route": "true" }).children(h.props.route),
+          h.span.props({ "data-count": "true" }).children(String(model.count)),
+          h.span.props({ "data-greeting": "true" }).children(model.greeting),
+          h.el(ThemeBadge),
+          h.input.ref(PageInput).props({ "data-page-input": "true" }),
+          h.button
+            .props({
+              "data-action": "inc",
+              onClick: h.event(PageMsg.Increment())
+            })
+            .children("+1"),
+          h.button
+            .props({
+              "data-action": "load",
+              onClick: h.event(PageMsg.Load())
+            })
+            .children("Load"),
+          h.button
+            .props({
+              "data-action": "focus",
+              onClick: h.event(PageMsg.FocusInput())
+            })
+            .children("Focus")
+        )
   })
 
   const SettingsPage = React.component({
@@ -1278,7 +1267,7 @@ test("React component taking a Component prop mounts Effect UI components via h.
         )
       )
     ],
-    view: (h) => h.element("div", { "data-page": "settings", children: `settings:${h.props.route}` })
+    view: (h) => h.div.props({ "data-page": "settings" }).children(`settings:${h.props.route}`)
   })
 
   const ParentMsg = UiSchema.TaggedEnum({
@@ -1306,38 +1295,40 @@ test("React component taking a Component prop mounts Effect UI components via h.
       ToggleOpen: ($) => $.evolve({ open: (open) => !open })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element("span", { "data-parent-tick": "true", children: String(model.parentTick) }),
-          h.element("button", {
+      h.div(
+        h.span.props({ "data-parent-tick": "true" }).children(String(model.parentTick)),
+        h.button
+          .props({
             "data-action": "route-b",
-            onClick: h.event(ParentMsg.SetRoute({ route: "/b" })),
-            children: "Go /b"
-          }),
-          h.element("button", {
-            "data-action": "bump",
-            onClick: h.event(ParentMsg.BumpParent()),
-            children: "Bump"
-          }),
-          h.element("button", {
-            "data-action": "settings",
-            onClick: h.event(ParentMsg.SwitchToSettings()),
-            children: "Settings"
-          }),
-          h.element("button", {
-            "data-action": "toggle",
-            onClick: h.event(ParentMsg.ToggleOpen()),
-            children: "Toggle"
-          }),
-          h.element(DemoRouter, {
-            open: model.open,
-            route: model.route,
-            theme: "dark",
-            Component:
-              model.tab === "route" ? h.component(RoutePage) : h.component(SettingsPage)
+            onClick: h.event(ParentMsg.SetRoute({ route: "/b" }))
           })
-        ]
-      })
+          .children("Go /b"),
+        h.button
+          .props({
+            "data-action": "bump",
+            onClick: h.event(ParentMsg.BumpParent())
+          })
+          .children("Bump"),
+        h.button
+          .props({
+            "data-action": "settings",
+            onClick: h.event(ParentMsg.SwitchToSettings())
+          })
+          .children("Settings"),
+        h.button
+          .props({
+            "data-action": "toggle",
+            onClick: h.event(ParentMsg.ToggleOpen())
+          })
+          .children("Toggle"),
+        h.el(DemoRouter).props({
+          open: model.open,
+          route: model.route,
+          theme: "dark",
+          Component:
+            model.tab === "route" ? h.component(RoutePage) : h.component(SettingsPage)
+        })
+      )
   })
 
   const scope = Effect.runSync(Scope.make())
@@ -1455,17 +1446,16 @@ test("h.component((h, props) => ...) and React.toComponent maintain stable ident
       Inc: ($) => $.evolve({ count: (n) => n + 1 })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element("span", { "data-label": "true", children: h.props.label }),
-          h.element("span", { "data-count": "true", children: String(model.count) }),
-          h.element("button", {
+      h.div(
+        h.span.props({ "data-label": "true" }).children(h.props.label),
+        h.span.props({ "data-count": "true" }).children(String(model.count)),
+        h.button
+          .props({
             "data-action": "inc",
-            onClick: h.event(CounterMsg.Inc()),
-            children: "+1"
+            onClick: h.event(CounterMsg.Inc())
           })
-        ]
-      })
+          .children("+1")
+      )
   })
 
   // Also test module-style React.toComponent inside a nested config array.
@@ -1501,32 +1491,32 @@ test("h.component((h, props) => ...) and React.toComponent maintain stable ident
       Close: ($) => $.evolve({ open: () => false })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element("button", {
+      h.div(
+        h.button
+          .props({
             "data-action": "prefix",
-            onClick: h.event(AppMsg.ChangePrefix()),
-            children: "Prefix"
-          }),
-          h.element("button", {
+            onClick: h.event(AppMsg.ChangePrefix())
+          })
+          .children("Prefix"),
+        h.button
+          .props({
             "data-action": "close",
-            onClick: h.event(AppMsg.Close()),
-            children: "Close"
-          }),
-          h.element(StrictRouter, {
-            route: "/items",
-            open: model.open,
-            Component: h.component((ch, props) =>
-              InnerPage(ch, { props: { label: `${model.prefix}:${props.route}` } })
-            )
-          }),
-          model.open
-            ? h.element(RouteTable, {
-                routes: [{ label: "table-row", Component: InnerPageReact }]
-              })
-            : null
-        ]
-      })
+            onClick: h.event(AppMsg.Close())
+          })
+          .children("Close"),
+        h.el(StrictRouter).props({
+          route: "/items",
+          open: model.open,
+          Component: h.component((ch, props) =>
+            InnerPage(ch, { props: { label: `${model.prefix}:${props.route}` } })
+          )
+        }),
+        model.open
+          ? h.el(RouteTable).props({
+              routes: [{ label: "table-row", Component: InnerPageReact }]
+            })
+          : null
+      )
   })
 
   const scope = Effect.runSync(Scope.make())
@@ -1612,7 +1602,7 @@ test("SSR renderToStaticMarkup renders bridged h.component and React.toComponent
         )
       )
     ],
-    view: (h) => h.element("article", { children: `page:${h.props.route}` })
+    view: (h) => h.article(`page:${h.props.route}`)
   })
 
   const SsrFooter = React.component({
@@ -1623,7 +1613,7 @@ test("SSR renderToStaticMarkup renders bridged h.component and React.toComponent
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.element("footer", { children: `foot:${h.props.label}` })
+    view: (h) => h.footer(`foot:${h.props.label}`)
   })
 
   const SsrFooterReact = React.toComponent(SsrFooter)
@@ -1636,22 +1626,20 @@ test("SSR renderToStaticMarkup renders bridged h.component and React.toComponent
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.element("div", {
-        children: [
-          h.element(SsrRouter, {
-            route: "/docs",
-            Component: h.component(SsrPage),
-            Footer: SsrFooterReact
-          }),
-          h.element(SsrRouter, {
-            route: "/about",
-            Component: h.component((ch, props) =>
-              SsrPage(ch, { props: { route: `wrapped:${props.route}` } })
-            ),
-            Footer: SsrFooterReact
-          })
-        ]
-      })
+      h.div(
+        h.el(SsrRouter).props({
+          route: "/docs",
+          Component: h.component(SsrPage),
+          Footer: SsrFooterReact
+        }),
+        h.el(SsrRouter).props({
+          route: "/about",
+          Component: h.component((ch, props) =>
+            SsrPage(ch, { props: { route: `wrapped:${props.route}` } })
+          ),
+          Footer: SsrFooterReact
+        })
+      )
   })
 
   const host = ReactHost.make()
@@ -1695,7 +1683,7 @@ test("ReactRefs.withRef resolves a ref issued from root init once React commits"
   }).make({
     init: ($) => $.set({}).run(FocusAndReadTag.make({ ref: AutoInput }).pipe(Command.asNoop)),
     update: {},
-    view: (h) => h.element("input", { ref: AutoInput, "data-auto": "true" })
+    view: (h) => h.input.ref(AutoInput).props({ "data-auto": "true" })
   })
 
   const scope = Effect.runSync(Scope.make())
@@ -1776,23 +1764,21 @@ test("onMount runs Mount.make with real DOM node, streams arg changes, maps mess
       Reported: ($, { value }) => $.evolve({ reported: () => value })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element("span", { "data-reported": "true", children: model.reported }),
-          model.mode === "hidden"
-            ? null
-            : h.element("div", {
-                "data-box": "primary",
-                onMount:
-                  model.mode === "track"
-                    ? TrackBox({ label: model.label })
-                    : model.mode === "once"
-                      ? ReadTagOnce().pipe(Mount.map((value) => Msg.Reported({ value })))
-                      : undefined,
-                children: model.label
-              })
-        ]
-      })
+      h.div(
+        h.span.props({ "data-reported": "true" }).children(model.reported),
+        model.mode === "hidden"
+          ? null
+          : h.div
+              .props({ "data-box": "primary" })
+              .onMount(
+                model.mode === "track"
+                  ? TrackBox({ label: model.label })
+                  : model.mode === "once"
+                    ? ReadTagOnce().pipe(Mount.map((value) => Msg.Reported({ value })))
+                    : undefined
+              )
+              .children(model.label)
+      )
   })
 
   const scope = Effect.runSync(Scope.make())
@@ -1910,19 +1896,18 @@ test("onMount supports Mount.makeStream with repeated messages and cleanup under
       Toggle: ($) => $.evolve({ open: (open) => !open })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element("span", { "data-items": "true", children: model.items.join(",") }),
-          model.open
-            ? h.element("div", {
-                "data-widget": "true",
-                onMount: ListenWidget({ channel: "ch1" }).pipe(
+      h.div(
+        h.span.props({ "data-items": "true" }).children(model.items.join(",")),
+        model.open
+          ? h.div
+              .props({ "data-widget": "true" })
+              .onMount(
+                ListenWidget({ channel: "ch1" }).pipe(
                   Mount.map((entry) => Msg.Received({ entry }))
                 )
-              })
-            : null
-        ]
-      })
+              )
+          : null
+      )
   })
 
   const renderer = ReactDomHost.make()
@@ -2024,25 +2009,21 @@ test("onMount works with useImperativeHandle, composed refs, bridged h.component
       GotRef: ($, { value }) => $.evolve({ refTag: () => value })
     },
     view: (h, model) =>
-      h.element("section", {
-        onMount: SsrGuardMount(),
-        children: [
-          h.element(HandleBox, {
-            ref: (instance) => {
+      h.section
+        .onMount(SsrGuardMount())
+        .children(
+          h.el(HandleBox)
+            .ref((instance) => {
               seenReactRefs.push(instance === null ? "null" : instance.ping())
-            },
-            onMount: MountHandle().pipe(Mount.map((value) => Msg.GotHandle({ value })))
-          }),
-          h.element("input", {
-            ref: InputRef,
-            onMount: MountWithRef().pipe(Mount.map((value) => Msg.GotInputMount({ value })))
-          }),
-          h.element("span", {
-            "data-summary": "true",
-            children: `${model.handle}|${model.input}|${model.refTag}`
-          })
-        ]
-      })
+            })
+            .onMount(MountHandle().pipe(Mount.map((value) => Msg.GotHandle({ value })))),
+          h.input
+            .ref(InputRef)
+            .onMount(MountWithRef().pipe(Mount.map((value) => Msg.GotInputMount({ value })))),
+          h.span
+            .props({ "data-summary": "true" })
+            .children(`${model.handle}|${model.input}|${model.refTag}`)
+        )
   })
 
   function Slot({ Component: Page }: { readonly Component: ComponentType<{}> }) {
@@ -2056,7 +2037,7 @@ test("onMount works with useImperativeHandle, composed refs, bridged h.component
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.element(Slot, { Component: h.component(ChildPage) })
+    view: (h) => h.el(Slot).props({ Component: h.component(ChildPage) })
   })
 
   // 1. SSR renders markup without ever executing `onMount` bodies.
@@ -2146,12 +2127,13 @@ test("static h.render(view) lifts into $prop with full Effect UI events, refs, o
         )
     },
     view: (h, model) =>
-      h.element("button", {
-        type: "button",
-        "data-header-btn": "true",
-        onClick: h.event(HeaderMsg.Increment()),
-        children: `${h.props.title}:${model.count}`
-      })
+      h.button
+        .props({
+          type: "button",
+          "data-header-btn": "true",
+          onClick: h.event(HeaderMsg.Increment())
+        })
+        .children(`${h.props.title}:${model.count}`)
   })
 
   function Card({ header, children }: { readonly header?: ReactNode; readonly children?: ReactNode }) {
@@ -2190,36 +2172,38 @@ test("static h.render(view) lifts into $prop with full Effect UI events, refs, o
       FocusLink: ($) => $.run(ReactDomCommand.Focus.make({ ref: LinkRef }).pipe(Command.asNoop))
     },
     view: (h, model) =>
-      h.element(Card, {
-        header: h.render(
-          HeaderChild(h, {
-            props: { title: `H(${model.href})` },
-            onEmit: {
-              HeaderClicked: ({ count }) => Msg.HeaderReported({ count })
-            }
-          })
-        ),
-        children: [
-          h.element(Button, {
-            nativeButton: false,
-            className: "base-ui-link",
-            render: h.render(
-              h.element("a", {
-                href: model.href,
-                ref: LinkRef,
-                "data-link": "true",
-                onMount: TrackLink({ href: model.href }),
-                onClick: h.event(Msg.LinkClicked(), { preventDefault: true })
-              })
-            ),
-            children: `Go (${model.clicks})`
-          }),
-          h.element("span", {
-            "data-state": "true",
-            children: `clicks=${model.clicks},header=${model.headerCount}`
-          })
-        ]
-      })
+      h.el(Card)
+        .props({
+          header: h.render(
+            HeaderChild(h, {
+              props: { title: `H(${model.href})` },
+              onEmit: {
+                HeaderClicked: ({ count }) => Msg.HeaderReported({ count })
+              }
+            })
+          )
+        })
+        .children(
+          h.el(Button)
+            .props({
+              nativeButton: false,
+              className: "base-ui-link",
+              render: h.render(
+                h.a
+                  .ref(LinkRef)
+                  .onMount(TrackLink({ href: model.href }))
+                  .props({
+                    href: model.href,
+                    "data-link": "true",
+                    onClick: h.event(Msg.LinkClicked(), { preventDefault: true })
+                  })
+              )
+            })
+            .children(`Go (${model.clicks})`),
+          h.span
+            .props({ "data-state": "true" })
+            .children(`clicks=${model.clicks},header=${model.headerCount}`)
+        )
   })
 
   const scope = Effect.runSync(Scope.make())
@@ -2326,14 +2310,15 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
         )
     },
     view: (h, model) =>
-      h.element("span", {
-        "data-badge": "true",
-        onClick: h.event((e) => {
-          e.stopPropagation()
-          return BadgeMsg.Tap()
-        }),
-        children: `${h.props.label}(${model.taps})`
-      })
+      h.span
+        .props({
+          "data-badge": "true",
+          onClick: h.event((e) => {
+            e.stopPropagation()
+            return BadgeMsg.Tap()
+          })
+        })
+        .children(`${h.props.label}(${model.taps})`)
   })
 
   function ListRenderer({
@@ -2388,69 +2373,69 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
       ClearItems: ($) => $.evolve({ showItems: () => false })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          // Base UI render callback with outer ref, h.event, AND nested Effect child component!
-          h.element(Button, {
+      h.div(
+        // Base UI render callback with outer ref, h.event, AND nested Effect child component!
+        h.el(Button)
+          .ref(OuterLinkRef)
+          .props({
             nativeButton: false,
             disabled: model.disabled,
-            ref: OuterLinkRef,
             className: "dynamic-base-btn",
             render: h.render((props, state) =>
-              h.element("a", {
-                ...props,
-                href: "/dynamic",
-                "data-dyn-link": "true",
-                "data-disabled": String(state.disabled),
-                onClick: h.event(
-                  (e) => {
-                    props.onClick?.(e as any)
-                    return Msg.LinkClicked()
-                  },
-                  { preventDefault: true }
-                ),
-                children: [
+              h.a
+                .spread(props)
+                .props({
+                  href: "/dynamic",
+                  "data-dyn-link": "true",
+                  "data-disabled": String(state.disabled),
+                  onClick: h.event(
+                    (e) => {
+                      props.onClick?.(e as any)
+                      return Msg.LinkClicked()
+                    },
+                    { preventDefault: true }
+                  )
+                })
+                .children(
                   StatusBadge(h, {
                     props: { label: state.disabled ? "off" : "on" },
                     onEmit: {
                       Pinged: ({ tag }) => Msg.BadgePinged({ tag })
                     }
                   })
-                ]
-              })
+                )
             )
           }),
-          // Function-as-child with h.event forwarding.
-          h.element(MouseBox, {
-            pos: { x: model.x, y: 99 },
-            children: (pos) =>
-              h.element("button", {
+        // Function-as-child with h.event forwarding.
+        h.el(MouseBox)
+          .props({ pos: { x: model.x, y: 99 } })
+          .children((pos) =>
+            h.button
+              .props({
                 type: "button",
                 "data-mouse-btn": "true",
-                onClick: h.event(Msg.MouseClicked({ x: pos.x })),
-                children: `pos:${pos.x}`
+                onClick: h.event(Msg.MouseClicked({ x: pos.x }))
               })
-          }),
-          // Multi-call renderItem with keyed onMount elements.
-          h.element(ListRenderer, {
-            items: model.showItems
-              ? [
-                  { id: "i1", label: `one-${model.suffix}` },
-                  { id: "i2", label: `two-${model.suffix}` }
-                ]
-              : [],
-            renderItem: h.render((item) =>
-              h.element("li", {
-                key: item.id,
-                "data-item": item.id,
-                onMount: TrackItem({ id: item.id, label: item.label }),
-                children: item.label
-              })
-            )
-          }),
-          h.element("output", { "data-log": "true", children: model.log.join("|") })
-        ]
-      })
+              .children(`pos:${pos.x}`)
+          ),
+        // Multi-call renderItem with keyed onMount elements.
+        h.el(ListRenderer).props({
+          items: model.showItems
+            ? [
+                { id: "i1", label: `one-${model.suffix}` },
+                { id: "i2", label: `two-${model.suffix}` }
+              ]
+            : [],
+          renderItem: h.render((item) =>
+            h.li
+              .key(item.id)
+              .props({ "data-item": item.id })
+              .onMount(TrackItem({ id: item.id, label: item.label }))
+              .children(item.label)
+          )
+        }),
+        h.output.props({ "data-log": "true" }).children(model.log.join("|"))
+      )
   })
 
   // 1. SSR renders Base UI render callback, nested Effect child, function-as-child, and list items without running onMount.
@@ -2571,10 +2556,7 @@ test("dynamic render callbacks reject Effect UI refs with an actionable error", 
   }).make({
     init: () => undefined,
     update: {},
-    view: (h) =>
-      h.element(Box, {
-        children: () => h.element("div", { ref: BadRef })
-      })
+    view: (h) => h.el(Box).children(() => h.div.ref(BadRef))
   })
 
   const renderer = ReactHost.make()
@@ -2610,12 +2592,13 @@ test("nested object props containing h.render(fn) (e.g. NitroUI List renderers) 
       Tap: ($) => $.emit(RowEvents.Selected({ id: $.props.id }))
     },
     view: (h) =>
-      h.element("button", {
-        type: "button",
-        "data-row": String(h.props.id),
-        onClick: h.event(RowMsg.Tap()),
-        children: h.props.title
-      })
+      h.button
+        .props({
+          type: "button",
+          "data-row": String(h.props.id),
+          onClick: h.event(RowMsg.Tap())
+        })
+        .children(h.props.title)
   })
 
   function ListLike({
@@ -2645,25 +2628,23 @@ test("nested object props containing h.render(fn) (e.g. NitroUI List renderers) 
       Picked: ($, { id }) => $.evolve({ picked: () => id })
     },
     view: (h, model) =>
-      h.element("div", {
-        children: [
-          h.element(ListLike, {
-            items: [
-              { id: 1, title: "First" },
-              { id: 2, title: "Second" }
-            ],
-            renderers: {
-              post: h.render(({ item }) =>
-                Row(h, {
-                  props: { id: item.id, title: item.title },
-                  onEmit: { Selected: ({ id }) => Msg.Picked({ id }) }
-                })
-              )
-            }
-          }),
-          h.element("span", { "data-picked": "true", children: String(model.picked) })
-        ]
-      })
+      h.div(
+        h.el(ListLike).props({
+          items: [
+            { id: 1, title: "First" },
+            { id: 2, title: "Second" }
+          ],
+          renderers: {
+            post: h.render(({ item }) =>
+              Row(h, {
+                props: { id: item.id, title: item.title },
+                onEmit: { Selected: ({ id }) => Msg.Picked({ id }) }
+              })
+            )
+          }
+        }),
+        h.span.props({ "data-picked": "true" }).children(String(model.picked))
+      )
   })
 
   const scope = Effect.runSync(Scope.make())

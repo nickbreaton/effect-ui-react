@@ -5,11 +5,11 @@ import {
   type ComponentType,
   type ElementType,
   type FunctionComponent,
-  type JSX,
   type ReactElement as ReactElementNode,
   type ReactNode,
   type Ref as ReactRef
 } from "react"
+import type { IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics"
 import {
   ComponentRequirementsSymbol,
   ComponentSymbol,
@@ -44,7 +44,7 @@ export function isEffectRef(value: unknown): value is Renderer.Ref<unknown> {
 
 export function isRenderCallback(
   value: unknown
-): value is (...args: ReadonlyArray<unknown>) => View.Input<unknown, never> {
+): value is (...args: ReadonlyArray<unknown>) => View.Input<unknown, unknown> {
   return typeof value === "function" && !(value instanceof View.ElementBuilder)
 }
 
@@ -90,33 +90,23 @@ export type AcceptsReactElement<T> =
         ? true
         : false
 
-export type ChildrenCallback<T, Msg> = T extends (...args: infer A) => infer Ret
+type ChildrenCallbackArgs<T> = T extends (...args: infer A) => infer Ret
   ? AcceptsReactElement<Ret> extends true
-    ? (...args: A) => View.Input<Msg, unknown>
+    ? A
     : never
   : never
 
-type ChildrenValue<T, Msg, C> =
-  | (AcceptsReactElement<T> extends true
-      ? C | ReactNode
-      : [ChildrenCallback<NonNullable<T>, Msg>] extends [never]
-        ? T
-        : never)
-  | ChildrenCallback<NonNullable<T>, Msg>
-
-type ChildrenField<P, Msg, C> = "children" extends keyof P
-  ? undefined extends P["children"]
-    ? { readonly children?: ChildrenValue<P["children"], Msg, C> | undefined }
-    : { readonly children: ChildrenValue<P["children"], Msg, C> }
-  : {}
+type HasChildrenCallback<T> = [ChildrenCallbackArgs<NonNullable<T>>] extends [never] ? false : true
 
 type ExtractRefTarget<R> = [NonNullable<R>] extends [ReactRef<infer T>] ? T : never
 
-export type HostNodeOfProps<P> = "ref" extends keyof P
-  ? [ExtractRefTarget<P["ref"]>] extends [never]
-    ? unknown
-    : ExtractRefTarget<P["ref"]>
-  : unknown
+export type HostNodeOfProps<P> = P extends unknown
+  ? "ref" extends keyof P
+    ? [ExtractRefTarget<P["ref"]>] extends [never]
+      ? unknown
+      : ExtractRefTarget<P["ref"]>
+    : unknown
+  : never
 
 type RefValue<R> =
   | R
@@ -124,48 +114,21 @@ type RefValue<R> =
       ? never
       : Renderer.Ref<any> & { readonly "~Node"?: (_: never) => ExtractRefTarget<R> })
 
-export type RefField<P> = "ref" extends keyof P
-  ? undefined extends P["ref"]
-    ? { readonly ref?: RefValue<P["ref"]> | undefined }
-    : { readonly ref: RefValue<P["ref"]> }
-  : {}
-
-export type RefParam<P> = "ref" extends keyof P ? RefValue<NonNullable<P["ref"]>> : never
-
-type OnMountProp<P, Msg, MR = any> = Mount.Issued<
-  Msg | Component.Noop,
-  MR,
-  HostNodeOfProps<P>,
-  never
->
-
-type MountField<P, Msg, MR = any> = "onMount" extends keyof P
-  ? undefined extends P["onMount"]
-    ? { readonly onMount?: P["onMount"] | OnMountProp<P, Msg, MR> | undefined }
-    : { readonly onMount: P["onMount"] | OnMountProp<P, Msg, MR> }
-  : { readonly onMount?: OnMountProp<P, Msg, MR> | undefined }
-
-type MountRequirements<M> = [NonNullable<M>] extends [never]
-  ? never
-  : [NonNullable<M>] extends [Mount.Issued<any, infer R, never, never>]
-    ? [unknown] extends [R]
-      ? never
-      : R
+export type RefParam<P> = P extends unknown
+  ? "ref" extends keyof P
+    ? RefValue<NonNullable<P["ref"]>>
     : never
-
-type MountRequirementsFromProps<Props> = "onMount" extends keyof Props
-  ? MountRequirements<Props["onMount"]>
   : never
 
 export type DataAttributes = {
   readonly [key: `data-${string}`]: unknown
 }
 
-type ChildRequirementsFromProps<Props> = "children" extends keyof Props
-  ? Props["children"] extends (...args: ReadonlyArray<any>) => infer Out
-    ? ChildRequirements<Out>
-    : ChildRequirements<Props["children"]>
-  : never
+export type ChildRequirements<C> = [C] extends [never]
+  ? never
+  : [unknown] extends [View.Requirements<C>]
+    ? never
+    : View.Requirements<C>
 
 type ExtractRequirement<T> = [NonNullable<T>] extends [
   { readonly [ComponentRequirementsSymbol]?: () => infer R }
@@ -212,25 +175,15 @@ type WithBridgedComponents<P> = {
   [K in keyof P]: BridgedComponentProp<P[K]>
 }
 
-type IntrinsicReactProps<P, Msg, C, M = undefined> = Omit<P, "children" | "ref"> &
-  ChildrenField<P, Msg, C> &
-  RefField<P> & {
-    readonly key?: string
-    readonly onMount?: M
-  } & DataAttributes
-
-export type ReactProps<P, Msg, C = View.Input<Msg, unknown>> = P extends unknown
-  ? WithBridgedComponents<Omit<P, "children" | "ref" | "onMount">> &
-      ChildrenField<P, Msg, C> &
-      RefField<P> &
-      MountField<P, Msg> & { readonly key?: string }
+export type ReactProps<P> = P extends unknown
+  ? Partial<WithBridgedComponents<Omit<P, "children" | "ref" | "key">>>
   : never
 
-export type ChildRequirements<C> = [C] extends [never]
-  ? never
-  : [unknown] extends [View.Requirements<C>]
-    ? never
-    : View.Requirements<C>
+type PropValueFor<Bag, K extends string> = Bag extends unknown
+  ? K extends keyof Bag
+    ? Bag[K]
+    : never
+  : never
 
 export type ReactEventHandler<Msg, Args extends ReadonlyArray<any>> =
   | Msg
@@ -271,31 +224,172 @@ export interface ComponentHelper<Host, H> {
   ): ComponentPropMarker<P, ChildRequirements<Out>>
 }
 
-export interface ElementHelper<Msg> {
-  <
-    P,
-    const Props extends ReactProps<NoInfer<P>, Msg> = ReactProps<NoInfer<P>, Msg>
+export type VoidIntrinsicTag = keyof VoidIntrinsicElements & string
+
+type ChildrenPropOf<P> = P extends unknown ? ("children" extends keyof P ? P["children"] : never) : never
+
+type ChildrenMethods<P, Msg, Tag extends string = string> = Tag extends VoidIntrinsicTag
+  ? {}
+  : "children" extends UnionKeys<P>
+    ? AcceptsReactElement<ChildrenPropOf<P>> extends true
+      ? HasChildrenCallback<ChildrenPropOf<P>> extends true
+        ? {
+            children<
+              This,
+              const C extends ReadonlyArray<View.Input<Msg, unknown> | ReactElementNode>
+            >(
+              this: This,
+              ...inputs: C
+            ): View.WithRequirements<This, View.Requirements<C[number]>>
+            children<This, const Out extends View.Input<Msg, unknown>>(
+              this: This,
+              render: (...args: ChildrenCallbackArgs<NonNullable<ChildrenPropOf<P>>>) => Out
+            ): View.WithRequirements<This, ChildRequirements<Out>>
+          }
+        : {
+            children<
+              This,
+              const C extends ReadonlyArray<View.Input<Msg, unknown> | ReactElementNode>
+            >(
+              this: This,
+              ...inputs: C
+            ): View.WithRequirements<This, View.Requirements<C[number]>>
+          }
+      : HasChildrenCallback<ChildrenPropOf<P>> extends true
+        ? {
+            children<This, const Out extends View.Input<Msg, unknown>>(
+              this: This,
+              render: (...args: ChildrenCallbackArgs<NonNullable<ChildrenPropOf<P>>>) => Out
+            ): View.WithRequirements<This, ChildRequirements<Out>>
+          }
+        : {
+            children<This>(this: This, value: ChildrenPropOf<P>): This
+          }
+    : {}
+
+/**
+ * Fluent builder for React elements and components (`h.div`, `h.input`, `h.el(View)`, `h.el("custom-tag")`).
+ * Subclasses `View.ElementBuilder` so `.key()`, `.ref()`, `.onMount()`, `.forward()`,
+ * `.pipe()`, and `View.Shorthand` work natively across Effect UI.
+ */
+export class ReactElementBuilder<
+  out Msg,
+  out R = never,
+  in out P = {},
+  out Tag extends string = string,
+  in out Node = HostNodeOfProps<P>
+> extends View.ElementBuilder<Msg, R, any, Node, Tag> {
+  /**
+   * Phantom: keeps `ReactBuilder` through `View.WithRequirements`.
+   */
+  declare readonly "~With"?: ReactBuilder<P, Msg, R | this["~Add"], Tag, Node>
+}
+
+export interface ReactElementBuilder<
+  out Msg,
+  out R = never,
+  in out P = {},
+  out Tag extends string = string,
+  in out Node = HostNodeOfProps<P>
+> {
+  prop<
+    This,
+    K extends UnionKeys<ReactProps<P>> & string,
+    const V extends PropValueFor<ReactProps<P>, K>
   >(
-    component: ComponentType<P>,
-    props: Props & RejectExcess<NoInfer<Props>, ReactProps<NoInfer<P>, Msg>>
-  ): View.Element<
+    this: This,
+    name: K,
+    value: V
+  ): View.WithRequirements<This, ExtractRequirement<V> | NestedRecordRequirements<V>>
+  /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
+  prop(name: never, value: never): this
+
+  props<This, const Props extends ReactProps<P>>(
+    this: This,
+    properties: Props & RejectExcess<NoInfer<Props>, ReactProps<P>>
+  ): View.WithRequirements<This, PropRequirements<Props>>
+  /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
+  props(properties: never): this
+
+  /**
+   * Forwards a raw third-party React props object (such as Base UI's `render(props, state)` bag,
+   * which may include `ref` or `children`). Prefer `.props()`, `.ref()`, `.key()`, and `.children()`
+   * for direct authoring.
+   */
+  spread<This>(this: This, properties: object): This
+
+  ref(ref: RefParam<P>): this
+  /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
+  ref(ref: never): this
+
+  onMount<This, R2 = never>(
+    this: This,
+    mount: Mount.Issued<Msg | Component.Noop, R2, Node, never> | undefined
+  ): View.WithRequirements<This, R2>
+  onMount<This>(
+    this: This,
+    mount: Mount.Issued<Msg | Component.Noop | View.MountHint, any, Node, never>
+  ): never
+}
+
+export type ReactBuilder<
+  P,
+  Msg,
+  R = never,
+  Tag extends string = string,
+  Node = HostNodeOfProps<P>
+> = ReactElementBuilder<Msg, R, P, Tag, Node> & ChildrenMethods<P, Msg, Tag>
+
+type MaybeShorthand<B> = B extends {
+  readonly children: (...inputs: any) => View.WithRequirements<B, any>
+}
+  ? View.Shorthand<B>
+  : B
+
+export type IntrinsicBuilder<K extends string, P, Msg> = K extends VoidIntrinsicTag
+  ? ReactBuilder<P & DataAttributes, Msg, never, K>
+  : "children" extends UnionKeys<P>
+    ? AcceptsReactElement<ChildrenPropOf<P>> extends true
+      ? MaybeShorthand<ReactBuilder<P & DataAttributes, Msg, never, K>>
+      : ReactBuilder<P & DataAttributes, Msg, never, K>
+    : ReactBuilder<P & DataAttributes, Msg, never, K>
+
+export type IntrinsicElementBuilder<K extends string, P, Msg> = ReactBuilder<
+  P & DataAttributes,
+  Msg,
+  never,
+  K
+>
+
+export interface ElHelper<Msg> {
+  <P>(component: ComponentType<P>): ReactBuilder<P, Msg, never, "$react">
+  <K extends keyof IntrinsicElements & string>(
+    tag: K
+  ): IntrinsicElementBuilder<K, IntrinsicElements[K], Msg>
+  <
+    K extends keyof IntrinsicElements & string,
+    const C extends readonly [View.Input<Msg, unknown>, ...ReadonlyArray<View.Input<Msg, unknown>>]
+  >(
+    tag: K,
+    ...children: C
+  ): ReactBuilder<IntrinsicElements[K] & DataAttributes, Msg, View.Requirements<C[number]>, K>
+  (tag: string): ReactBuilder<
+    Record<string, unknown> & { readonly children?: ReactNode },
     Msg,
-    ChildRequirementsFromProps<Props> | PropRequirements<Props> | MountRequirementsFromProps<Props>
+    never,
+    string
   >
-  <P>(
-    component: ComponentType<P> & ({} extends P ? unknown : never)
-  ): View.Element<Msg, never>
   <
-    K extends keyof JSX.IntrinsicElements,
-    const C extends View.Input<Msg, unknown> = never,
-    M extends OnMountProp<JSX.IntrinsicElements[NoInfer<K>], Msg> | undefined = undefined
+    const C extends readonly [View.Input<Msg, unknown>, ...ReadonlyArray<View.Input<Msg, unknown>>]
   >(
-    type: K,
-    props: IntrinsicReactProps<JSX.IntrinsicElements[NoInfer<K>], Msg, C, M>
-  ): View.Element<Msg, ChildRequirements<C> | MountRequirements<M>>
-  <K extends keyof JSX.IntrinsicElements>(
-    type: {} extends Omit<JSX.IntrinsicElements[K], "children" | "ref" | "key"> ? K : never
-  ): View.Element<Msg, never>
+    tag: string,
+    ...children: C
+  ): ReactBuilder<
+    Record<string, unknown> & { readonly children?: ReactNode },
+    Msg,
+    View.Requirements<C[number]>,
+    string
+  >
 }
 
 export function eventHandler<Msg>(
@@ -353,7 +447,9 @@ export function applyReactProps(
 
   const flushPlain = () => {
     if (plain !== undefined) {
-      current = View.ElementBuilder.prototype.props.call(current, plain)
+      for (const [key, val] of Object.entries(plain)) {
+        current = View.ElementBuilder.prototype.prop.call(current, key, val)
+      }
       plain = undefined
     }
   }
@@ -457,6 +553,99 @@ export function applyReactProps(
   return current
 }
 
+Object.defineProperties(ReactElementBuilder.prototype, {
+  prop: {
+    value(this: any, name: string, value: unknown) {
+      return applyReactProps(this, { [name]: value })
+    },
+    writable: true,
+    configurable: true
+  },
+  props: {
+    value(this: any, properties: Readonly<Record<string, unknown>>) {
+      return applyReactProps(this, properties)
+    },
+    writable: true,
+    configurable: true
+  },
+  spread: {
+    value(this: any, properties: Readonly<Record<string, unknown>>) {
+      return applyReactProps(this, properties)
+    },
+    writable: true,
+    configurable: true
+  },
+  ref: {
+    value(this: any, value: unknown) {
+      if (isEffectRef(value)) {
+        return View.ElementBuilder.prototype.prop.call(
+          View.ElementBuilder.prototype.ref.call(this, value),
+          "$hasRef",
+          true
+        )
+      }
+      if (value !== undefined) {
+        return View.ElementBuilder.prototype.prop.call(this, "ref", value)
+      }
+      return this
+    },
+    writable: true,
+    configurable: true
+  },
+  onMount: {
+    value(this: any, mount: unknown) {
+      if (mount === undefined) return this
+      return View.ElementBuilder.prototype.prop.call(
+        View.ElementBuilder.prototype.onMount.call(this, mount as any),
+        "$hasRef",
+        true
+      )
+    },
+    writable: true,
+    configurable: true
+  },
+  children: {
+    value(this: any, ...inputs: ReadonlyArray<unknown>) {
+      if (inputs.length === 1) {
+        const only = inputs[0]
+        if (isRenderCallback(only)) {
+          let current = View.ElementBuilder.prototype.prop.call(this, "children", {
+            [RenderSymbol]: { kind: "fn", fn: only }
+          })
+          current = View.ElementBuilder.prototype.on.call(
+            current,
+            "$renderDispatch",
+            renderDispatchIdentity
+          )
+          return current
+        }
+        if (isRenderMarker(only)) {
+          const spec = only[RenderSymbol]
+          if (spec.kind === "fn") {
+            let current = View.ElementBuilder.prototype.prop.call(this, "children", only)
+            current = View.ElementBuilder.prototype.on.call(
+              current,
+              "$renderDispatch",
+              renderDispatchIdentity
+            )
+            return current
+          }
+          return View.withContent(this, [spec.view])
+        }
+        if (hasReactElement(only)) {
+          return View.ElementBuilder.prototype.prop.call(this, "children", only)
+        }
+      }
+      if (inputs.some(hasReactElement)) {
+        return View.ElementBuilder.prototype.prop.call(this, "children", inputs)
+      }
+      return View.withContent(this, inputs as ReadonlyArray<View.Input<any, any>>)
+    },
+    writable: true,
+    configurable: true
+  }
+})
+
 export function componentProp(target: unknown): unknown {
   if (isEffectComponent(target)) {
     return { [ComponentSymbol]: { kind: "component", component: target } }
@@ -467,47 +656,33 @@ export function componentProp(target: unknown): unknown {
   throw new Error("h.component expects a React.component or a (h, props) => view function")
 }
 
-export function reactElement<
-  P,
-  Msg = never,
-  const Props extends ReactProps<NoInfer<P>, Msg> = ReactProps<NoInfer<P>, Msg>
->(
-  component: ComponentType<P>,
-  props: Props & RejectExcess<NoInfer<Props>, ReactProps<NoInfer<P>, Msg>>
-): View.Element<
-  Msg,
-  ChildRequirementsFromProps<Props> | PropRequirements<Props> | MountRequirementsFromProps<Props>
->
-export function reactElement<P>(
-  component: ComponentType<P> & ({} extends P ? unknown : never)
-): View.Element<never, never>
-export function reactElement<
-  K extends keyof JSX.IntrinsicElements,
-  Msg = never,
-  const C extends View.Input<Msg, unknown> = never,
-  M extends OnMountProp<JSX.IntrinsicElements[NoInfer<K>], Msg> | undefined = undefined
->(
-  type: K,
-  props: IntrinsicReactProps<JSX.IntrinsicElements[NoInfer<K>], Msg, C, M>
-): View.Element<Msg, ChildRequirements<C> | MountRequirements<M>>
-export function reactElement<K extends keyof JSX.IntrinsicElements>(
-  type: {} extends Omit<JSX.IntrinsicElements[K], "children" | "ref" | "key"> ? K : never
-): View.Element<never, never>
-export function reactElement(
+/**
+ * Creates a cached intrinsic JSX root builder that supports fluent chaining
+ * (`h.div.props({ className: "..." }).children(...)`) and callable children
+ * shorthand (`h.strong("bold")`, `h.div(child1, child2)`).
+ */
+export function createIntrinsicRoot(tag: string): unknown {
+  const base = new ReactElementBuilder(tag)
+  const root = (...inputs: ReadonlyArray<unknown>) => (base as any).children(...inputs)
+  Object.setPrototypeOf(root, Object.getPrototypeOf(base))
+  return Object.assign(root, base)
+}
+
+/**
+ * Creates a fluent `ReactElementBuilder` for a React component or tag string
+ * (`h.el(View)`, `h.el(Button)`, `h.el("custom-tag")`).
+ */
+export function reactEl(
   type: ElementType,
-  rawProps?: Record<string, unknown>
-): View.Element<any, any> {
-  let builder: any =
+  ...children: ReadonlyArray<unknown>
+): unknown {
+  const builder: any =
     typeof type === "string"
-      ? new View.ContainerBuilder<any, any, Record<string, unknown>>(type)
-      : new View.ContainerBuilder<any, any, Record<string, unknown>>("$react").prop(
+      ? new ReactElementBuilder(type)
+      : View.ElementBuilder.prototype.prop.call(
+          new ReactElementBuilder("$react"),
           "$component",
           type
         )
-
-  if (rawProps !== undefined) {
-    builder = applyReactProps(builder, rawProps)
-  }
-
-  return View.build(builder, [])
+  return children.length === 0 ? builder : builder.children(...children)
 }

@@ -16,9 +16,9 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `packages/example-react-router`: React Router v7 example using `h.component` on `<Route Component={...} />`
   - `packages/example-nitro-ui`: NitroUI iOS app (`EffectPosts`) driven by renderer-agnostic `effect-ui-react` (zero `react-dom`, zero React components)
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
-- Application code must render through `React.component` using `h.element`,
-  `h.event`, `h.render`, and `h.component`; never use JSX or React
-  `createElement` in application code.
+- Application code must render through `React.component` using intrinsic
+  shorthands (`h.div`, `h.span`, ...), `h.el`, `h.event`, `h.render`, and
+  `h.component`; never use JSX or React `createElement` in application code.
 - Inside the library and its test fixtures, use React `createElement` when needed.
 - Keep the base package (`packages/effect-ui-react/src/`, exported as `effect-ui-react`)
   100% renderer-agnostic: depend only on `effect`, `@effect/ui`, and `react`, with

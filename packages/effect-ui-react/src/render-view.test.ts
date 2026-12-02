@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
 import * as React from "./React"
-import { reactElement } from "./internal/react-element"
+import { reactEl } from "./internal/react-element"
 import { renderView } from "./internal/render-view"
 
 const el = (tag: string) => new View.ContainerBuilder<never>(tag)
@@ -29,7 +29,7 @@ test("can return an ordinary React component and preserve its children prop", ()
   function Label({ value, children }: { value: number; children?: ReactNode }) {
     return createElement("strong", null, value, "% ", children)
   }
-  const content = renderView(reactElement(Label, { value: 40, children: "complete" }))
+  const content = renderView((reactEl(Label) as any).props({ value: 40 }).children("complete"))
   expect(renderToStaticMarkup(content)).toBe("<strong>40% complete</strong>")
 })
 
@@ -53,7 +53,7 @@ test("preserves React component state when keyed pure views reorder", async () =
   const element = document.createElement("div")
   const root = createRoot(element)
   const render = (names: string[]) => root.render(renderView(
-    names.map((name) => reactElement(Counter, { key: name, name }))
+    names.map((name) => (reactEl(Counter) as any).key(name).props({ name }))
   ))
   try {
     await act(async () => { render(["A", "B"]) })
@@ -83,23 +83,24 @@ test("h.render supports static views and render-prop callbacks without modifying
         return createElement("div", null, icon, renderThumb?.(42), children)
       }
       output = renderView(
-        h.element(Slider, {
-          key: "slider",
-          icon: h.render(h.element("span", { children: "vol" })),
-          renderThumb: h.render((v) => h.element("strong", { children: `${v}%` })),
-          children: h.element("span", { children: "Master" })
-        })
+        h.el(Slider)
+          .key("slider")
+          .props({
+            icon: h.render(h.span("vol")),
+            renderThumb: h.render((v) => h.strong(`${v}%`))
+          })
+          .children(h.span("Master"))
       )
       expect(() =>
-        renderView(h.element("button", { onClick: h.event(() => undefined) }))
+        renderView(h.button.props({ onClick: h.event(() => undefined) }))
       ).toThrow("event handlers")
       function HostSlot(_props: { Component: ComponentType<{}> }) {
         return null
       }
       expect(() =>
-        renderView(h.element(HostSlot, { Component: h.component((ch) => ch.element("div")) }))
+        renderView(h.el(HostSlot).props({ Component: h.component((ch) => ch.div) }))
       ).toThrow("without an owning ReactHost")
-      return h.element("div")
+      return h.div
     }
   })
   Demo.view(undefined, {})
@@ -120,22 +121,19 @@ test("function-as-child children callbacks work directly and intrinsic elements 
         return createElement("section", null, icon, children)
       }
       output = renderView([
-        h.element(MouseTracker, {
-          children: (pos) => h.element("span", { children: `${pos.x},${pos.y}` })
-        }),
-        h.element(Box, {
-          icon: h.render(h.element("div")),
-          children: h.element("span")
-        })
+        h.el(MouseTracker).children((pos) => h.span(`${pos.x},${pos.y}`)),
+        h.el(Box)
+          .props({ icon: h.render(h.div) })
+          .children(h.span)
       ])
-      return h.element("div")
+      return h.div
     }
   })
   Demo.view(undefined, {})
   expect(renderToStaticMarkup(output)).toBe("<div><span>10,20</span></div><section><div></div><span></span></section>")
 })
 
-test("h.element renders intrinsic JSX tags with props, styles, data attributes, and void elements", () => {
+test("intrinsic JSX shorthands render with props, styles, data attributes, and void elements", () => {
   const Demo = React.component({
     name: "IntrinsicDemo",
     model: Schema.String,
@@ -144,18 +142,19 @@ test("h.element renders intrinsic JSX tags with props, styles, data attributes, 
     init: () => "world",
     update: {},
     view: (h, name) =>
-      h.element("div", {
-        className: "card",
-        style: { marginTop: "8px" },
-        "aria-label": "Greeting",
-        "data-panel": "hero",
-        children: [
-          h.element("span", { children: `Hello ${name}` }),
-          h.element("input", { name: "email", type: "email", readOnly: true }),
-          h.element("meta", { name: "viewport", content: "width=device-width" }),
-          h.element("hr")
-        ]
-      })
+      h.div
+        .props({
+          className: "card",
+          style: { marginTop: "8px" },
+          "aria-label": "Greeting",
+          "data-panel": "hero"
+        })
+        .children(
+          h.span(`Hello ${name}`),
+          h.input.props({ name: "email", type: "email", readOnly: true }),
+          h.meta.props({ name: "viewport", content: "width=device-width" }),
+          h.hr
+        )
   })
 
   const rendered = renderView(Demo.view("world", {}) as View.Input<never, never>)
@@ -165,11 +164,11 @@ test("h.element renders intrinsic JSX tags with props, styles, data attributes, 
 })
 
 test("h.render returns a single ReactElement directly for Base UI render props and wraps multi-node content in a Fragment", () => {
-  const single = renderView(reactElement("a", { href: "/home" }))
+  const single = renderView((reactEl("a") as any).props({ href: "/home" }))
   expect(single.type).toBe("a")
   expect(single.key).toBeNull()
 
-  const multi = renderView(["Hello ", reactElement("strong", { children: "world" })])
+  const multi = renderView(["Hello ", (reactEl("strong") as any).children("world")])
   expect(multi.type).toBe(Fragment)
 
   let staticMarkup = ""
@@ -184,31 +183,32 @@ test("h.render returns a single ReactElement directly for Base UI render props a
     view: (h) => {
       staticMarkup = renderToStaticMarkup(
         renderView(
-          h.element(Button, {
-            nativeButton: false,
-            className: "link-btn",
-            render: h.render(h.element("a", { href: "/home" })),
-            children: "Home"
-          })
+          h.el(Button)
+            .props({
+              nativeButton: false,
+              className: "link-btn",
+              render: h.render(h.a.props({ href: "/home" }))
+            })
+            .children("Home")
         )
       )
       callbackMarkup = renderToStaticMarkup(
         renderView(
-          h.element(Button, {
-            nativeButton: false,
-            disabled: true,
-            render: h.render((props, state) =>
-              h.element("a", {
-                ...props,
-                href: "/locked",
-                "data-state-disabled": String(state.disabled)
-              })
-            ),
-            children: h.element("span", { children: "Locked" })
-          })
+          h.el(Button)
+            .props({
+              nativeButton: false,
+              disabled: true,
+              render: h.render((props, state) =>
+                h.a.spread(props).props({
+                  href: "/locked",
+                  "data-state-disabled": String(state.disabled)
+                })
+              )
+            })
+            .children(h.span("Locked"))
         )
       )
-      return h.element("div")
+      return h.div
     }
   })
 

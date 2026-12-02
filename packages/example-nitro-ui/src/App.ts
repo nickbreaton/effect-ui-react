@@ -100,35 +100,37 @@ const PostRow = React.component({
   },
   view: (h) => {
     const theme = themeFor(h.props.scheme)
-    return h.element(View, {
-      layout: { flexDirection: "column" },
-      style: { background: theme.bg },
-      onMount: OnTap().pipe(Mount.map(() => PostRowMsg.Tapped())),
-      children: [
-        h.element(View, {
-          layout: { paddingHorizontal: 20, paddingVertical: 14, gap: 4 },
-          children: [
-            h.element(Text, {
-              fontSize: 17,
-              fontWeight: "semibold",
-              color: theme.text,
-              numberOfLines: 1,
-              children: capitalize(h.props.post.title)
-            }),
-            h.element(Text, {
-              fontSize: 15,
-              color: theme.secondary,
-              numberOfLines: 2,
-              children: h.props.post.body.replace(/\n/g, " ")
-            })
-          ]
-        }),
-        h.element(View, {
+    return h.el(View)
+      .props({
+        layout: { flexDirection: "column" },
+        style: { background: theme.bg }
+      })
+      .onMount(OnTap().pipe(Mount.map(() => PostRowMsg.Tapped())))
+      .children(
+        h.el(View)
+          .props({ layout: { paddingHorizontal: 20, paddingVertical: 14, gap: 4 } })
+          .children(
+            h.el(Text)
+              .props({
+                fontSize: 17,
+                fontWeight: "semibold",
+                color: theme.text,
+                numberOfLines: 1
+              })
+              .children(capitalize(h.props.post.title)),
+            h.el(Text)
+              .props({
+                fontSize: 15,
+                color: theme.secondary,
+                numberOfLines: 2
+              })
+              .children(h.props.post.body.replace(/\n/g, " "))
+          ),
+        h.el(View).props({
           layout: { height: 1, marginLeft: 20 },
           style: { background: theme.separator }
         })
-      ]
-    })
+      )
   }
 })
 
@@ -190,10 +192,10 @@ const PostsScreen = React.component({
   },
   view: (h, model) => {
     const theme = themeFor(model.scheme)
-    return h.element(SafeAreaInset, {
-      children: (insets) => {
-        if (model.status !== "ready" || model.dataSource === undefined) {
-          return h.element(View, {
+    return h.el(SafeAreaInset).children((insets) => {
+      if (model.status !== "ready" || model.dataSource === undefined) {
+        return h.el(View)
+          .props({
             layout: {
               flex: 1,
               justifyContent: "center",
@@ -201,18 +203,22 @@ const PostsScreen = React.component({
               paddingTop: insets.top,
               paddingBottom: insets.bottom
             },
-            style: { background: theme.bg },
-            children: h.element(Text, {
-              color: theme.secondary,
-              children: model.status === "loading" ? "Loading posts…" : "Could not load posts."
-            })
+            style: { background: theme.bg }
           })
-        }
+          .children(
+            h.el(Text)
+              .props({ color: theme.secondary })
+              .children(model.status === "loading" ? "Loading posts…" : "Could not load posts.")
+          )
+      }
 
-        return h.element(View, {
+      return h.el(View)
+        .props({
           layout: { flex: 1 },
-          style: { background: theme.bg },
-          children: h.element(List<PostRows>, {
+          style: { background: theme.bg }
+        })
+        .children(
+          h.el(List<PostRows>).props({
             dataSource: model.dataSource as ListDataSource<PostRows>,
             renderers: {
               post: h.render(({ item }) =>
@@ -231,8 +237,7 @@ const PostsScreen = React.component({
             layout: { flex: 1 },
             estimatedItemSize: 96
           })
-        })
-      }
+        )
     })
   }
 })
@@ -283,67 +288,77 @@ const PostScreen = React.component({
   view: (h, model) => {
     const theme = themeFor(model.scheme)
     const { post } = h.props.route.params
-    return h.element(View, {
-      layout: { flex: 1 },
-      style: { background: theme.bg },
-      children: h.element(ScrollView, {
+    return h.el(View)
+      .props({
         layout: { flex: 1 },
-        children: h.element(ScrollViewContent, {
-          layout: { padding: 20 },
-          children: [
-            h.element(Text, {
-              fontSize: 26,
-              fontWeight: "bold",
-              color: theme.text,
-              children: capitalize(post.title)
-            }),
-            h.element(Text, {
-              fontSize: 13,
-              color: theme.secondary,
-              layout: { marginTop: 6 },
-              children: `User ${post.userId} · Post ${post.id}`
-            }),
-            h.element(Text, {
-              fontSize: 17,
-              lineHeight: 24,
-              color: theme.text,
-              layout: { marginTop: 16 },
-              children: capitalize(post.body.replace(/\n/g, " "))
-            }),
-            h.element(Text, {
-              fontSize: 20,
-              fontWeight: "bold",
-              color: theme.text,
-              layout: { marginTop: 32, marginBottom: 8 },
-              children: model.comments ? `Comments (${model.comments.length})` : "Comments"
-            }),
-            model.comments === null
-              ? h.element(Text, { color: theme.secondary, children: "Loading…" })
-              : null,
-            ...(model.comments ?? []).map((comment) =>
-              h.element(View, {
-                key: String(comment.id),
-                layout: { padding: 12, marginTop: 10 },
-                style: { background: theme.card, cornerRadius: 12 },
-                children: [
-                  h.element(Text, {
-                    fontWeight: "semibold",
-                    color: theme.text,
-                    children: comment.email
-                  }),
-                  h.element(Text, {
-                    fontSize: 15,
-                    color: theme.secondary,
-                    layout: { marginTop: 4 },
-                    children: capitalize(comment.body.replace(/\n/g, " "))
-                  })
-                ]
-              })
-            )
-          ]
-        })
+        style: { background: theme.bg }
       })
-    })
+      .children(
+        h.el(ScrollView)
+          .props({ layout: { flex: 1 } })
+          .children(
+            h.el(ScrollViewContent)
+              .props({ layout: { padding: 20 } })
+              .children(
+                h.el(Text)
+                  .props({
+                    fontSize: 26,
+                    fontWeight: "bold",
+                    color: theme.text
+                  })
+                  .children(capitalize(post.title)),
+                h.el(Text)
+                  .props({
+                    fontSize: 13,
+                    color: theme.secondary,
+                    layout: { marginTop: 6 }
+                  })
+                  .children(`User ${post.userId} · Post ${post.id}`),
+                h.el(Text)
+                  .props({
+                    fontSize: 17,
+                    lineHeight: 24,
+                    color: theme.text,
+                    layout: { marginTop: 16 }
+                  })
+                  .children(capitalize(post.body.replace(/\n/g, " "))),
+                h.el(Text)
+                  .props({
+                    fontSize: 20,
+                    fontWeight: "bold",
+                    color: theme.text,
+                    layout: { marginTop: 32, marginBottom: 8 }
+                  })
+                  .children(model.comments ? `Comments (${model.comments.length})` : "Comments"),
+                model.comments === null
+                  ? h.el(Text).props({ color: theme.secondary }).children("Loading…")
+                  : null,
+                ...(model.comments ?? []).map((comment) =>
+                  h.el(View)
+                    .key(String(comment.id))
+                    .props({
+                      layout: { padding: 12, marginTop: 10 },
+                      style: { background: theme.card, cornerRadius: 12 }
+                    })
+                    .children(
+                      h.el(Text)
+                        .props({
+                          fontWeight: "semibold",
+                          color: theme.text
+                        })
+                        .children(comment.email),
+                      h.el(Text)
+                        .props({
+                          fontSize: 15,
+                          color: theme.secondary,
+                          layout: { marginTop: 4 }
+                        })
+                        .children(capitalize(comment.body.replace(/\n/g, " ")))
+                    )
+                )
+              )
+          )
+      )
   }
 })
 
@@ -359,23 +374,22 @@ export const App = React.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    h.element(NavigationContainer, {
-      children: h.element(Stack.Navigator, {
-        initialRouteName: "Posts",
-        children: [
-          h.element(Stack.Screen<"Posts">, {
+    h.el(NavigationContainer).children(
+      h.el(Stack.Navigator)
+        .props({ initialRouteName: "Posts" })
+        .children(
+          h.el(Stack.Screen<"Posts">).props({
             name: "Posts",
             component: h.component(PostsScreen),
             options: { title: "Effect Posts" }
           }),
-          h.element(Stack.Screen<"Post">, {
+          h.el(Stack.Screen<"Post">).props({
             name: "Post",
             component: h.component(PostScreen),
             options: { title: "Post" }
           })
-        ]
-      })
-    })
+        )
+    )
 })
 
 export type { Nav, Routes }

@@ -23,10 +23,9 @@ const MemoryRouterApp = React.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    h.element(MemoryRouter, {
-      initialEntries: [h.props.initialEntry],
-      children: AppRoutes(h, { props: {} })
-    })
+    h.el(MemoryRouter)
+      .props({ initialEntries: [h.props.initialEntry] })
+      .children(AppRoutes(h, { props: {} }))
 })
 
 test("React Router mounts nested Effect UI routes via h.component, navigates via Link, and inherits Effect services", async () => {

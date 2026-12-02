@@ -1,3 +1,5 @@
+import "./intrinsics"
+
 export * as ReactDomCommand from "./ReactDomCommand"
 export * as ReactDomFiles from "./ReactDomFiles"
 export * as ReactDomHead from "./ReactDomHead"

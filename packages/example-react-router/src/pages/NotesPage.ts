@@ -35,29 +35,27 @@ export const NotesPage = React.component({
   },
   view: (h, model) => {
     const notes = AsyncResult.getOrElse(h.queries.notes, () => [])
-    return h.element("section", {
-      "data-page": "notes",
-      className: "space-y-4",
-      children: [
-        h.element("div", {
-          className: "flex items-center justify-between",
-          children: [
-            h.element("h1", { className: "text-base font-semibold", children: "Notes" }),
-            h.element("button", {
-              type: "button",
-              "data-action": "focus-note-input",
-              className: "cursor-pointer border border-neutral-800 px-2 py-0.5 text-xs text-neutral-400 hover:border-neutral-500 hover:text-neutral-200",
-              onClick: h.event(Message.FocusRequested()),
-              children: "[Focus Input]"
-            })
-          ]
-        }),
-        h.element("form", {
+    return h.section.props({ "data-page": "notes", className: "space-y-4" }).children(
+      h.div.props({ className: "flex items-center justify-between" }).children(
+        h.h1.props({ className: "text-base font-semibold" }).children("Notes"),
+        h.button
+          .props({
+            type: "button",
+            "data-action": "focus-note-input",
+            className: "cursor-pointer border border-neutral-800 px-2 py-0.5 text-xs text-neutral-400 hover:border-neutral-500 hover:text-neutral-200",
+            onClick: h.event(Message.FocusRequested())
+          })
+          .children("[Focus Input]")
+      ),
+      h.form
+        .props({
           className: "flex gap-2",
-          onSubmit: h.event(Message.Submitted(), { preventDefault: true }),
-          children: [
-            h.element("input", {
-              ref: NoteInput,
+          onSubmit: h.event(Message.Submitted(), { preventDefault: true })
+        })
+        .children(
+          h.input
+            .ref(NoteInput)
+            .props({
               type: "text",
               "data-input": "note",
               value: model.draft,
@@ -67,24 +65,18 @@ export const NotesPage = React.component({
                 Message.DraftChanged({ value: event.currentTarget.value })
               )
             }),
-            h.element("button", {
+          h.button
+            .props({
               type: "submit",
-              className: "cursor-pointer border border-neutral-700 px-2 py-0.5 hover:border-neutral-400",
-              children: "[Add]"
+              className: "cursor-pointer border border-neutral-700 px-2 py-0.5 hover:border-neutral-400"
             })
-          ]
-        }),
-        h.element("ul", {
-          className: "m-0 list-none space-y-1 p-0",
-          children: notes.map((note) =>
-            h.element("li", {
-              key: String(note.id),
-              "data-note": "true",
-              children: `- ${note.text}`
-            })
-          )
-        })
-      ]
-    })
+            .children("[Add]")
+        ),
+      h.ul.props({ className: "m-0 list-none space-y-1 p-0" }).children(
+        notes.map((note) =>
+          h.li.key(String(note.id)).props({ "data-note": "true" }).children(`- ${note.text}`)
+        )
+      )
+    )
   }
 })

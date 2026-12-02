@@ -25,19 +25,36 @@ function Slider(_props: {
   icon?: ReactNode
   renderThumb?: (v: number) => ReactNode
   children?: ReactNode
-}) { return null }
+}) {
+  return null
+}
 
-function Optional(_props: { label?: string; onClick?: () => void }) { return null }
+function Optional(_props: { label?: string; onClick?: () => void }) {
+  return null
+}
 
-function Required(_props: { title: string; onSave?: () => void; children?: ReactNode }) { return null }
+function Required(_props: { title: string; onSave?: () => void; children?: ReactNode }) {
+  return null
+}
 
 function MouseTracker(_props: {
   children: (pos: { x: number; y: number }) => ReactNode
-}) { return null }
+}) {
+  return null
+}
 
 function Disclosure(_props: {
   children?: ReactNode | ((state: { open: boolean }) => ReactNode)
-}) { return null }
+}) {
+  return null
+}
+
+function StringOnlyText(_props: {
+  readonly color?: number
+  readonly children?: string | string[]
+}) {
+  return null
+}
 
 class FetchRouteLabel extends Command.Service<FetchRouteLabel>()("test/FetchRouteLabel", {
   success: Schema.String
@@ -72,105 +89,114 @@ function RouteSlot(_props: {
 function TypedInput(_props: {
   ref?: Ref<HTMLInputElement>
   value: string
-}) { return null }
+}) {
+  return null
+}
 
 export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement) {
   // Static and callback h.render (returns ReactElement when R = never, and bubbles R when non-never)
-  expectTypeOf(h.render(h.element("strong", { children: "Label" }))).toEqualTypeOf<ReactElement>()
+  expectTypeOf(h.render(h.strong("Label"))).toEqualTypeOf<ReactElement>()
   expectTypeOf(
-    h.render(h.element(Required, { title: "Label", children: "Child" }))
+    h.render(h.el(Required).props({ title: "Label" }).children("Child"))
   ).toEqualTypeOf<ReactElement>()
 
   // Service requirements inside static h.render(view), dynamic h.render(fn), and function-as-child bubble up.
   const serviceChild = new View.ContainerBuilder<Message, "ExampleService">("div")
-  expectTypeOf(
-    h.element(Slider, {
-      value: 50,
-      icon: h.render(h.element("div", { children: [serviceChild] }))
-    })
-  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
-  expectTypeOf(
-    h.element(Slider, {
-      value: 50,
-      renderThumb: h.render((v) => {
-        expectTypeOf(v).toEqualTypeOf<number>()
-        return h.element("div", { children: [serviceChild] })
-      })
-    })
-  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
-  expectTypeOf(
-    h.element(MouseTracker, {
-      children: (pos) => {
-        expectTypeOf(pos).toEqualTypeOf<{ x: number; y: number }>()
-        return h.element("div", { children: [serviceChild] })
-      }
-    })
-  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
+  const sliderBase = h.el(Slider)
+  expectTypeOf<View.Requirements<typeof sliderBase>>().toEqualTypeOf<never>()
 
-  // Children service requirements bubble up through h.element for both intrinsic tags and components.
-  expectTypeOf(
-    h.element(Required, { title: "With service", children: [serviceChild] })
-  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
-  expectTypeOf(
-    h.element("div", { children: [serviceChild] })
-  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
+  const withStaticRenderService = h.el(Slider).props({
+    value: 50,
+    icon: h.render(h.div(serviceChild))
+  })
+  expectTypeOf<View.Requirements<typeof withStaticRenderService>>().toEqualTypeOf<"ExampleService">()
 
-  // Intrinsic JSX tag via h.element("div", ...) typed from React.JSX.IntrinsicElements.
+  const withDynamicRenderService = h.el(Slider).props({
+    value: 50,
+    renderThumb: h.render((v) => {
+      expectTypeOf(v).toEqualTypeOf<number>()
+      return h.div(serviceChild)
+    })
+  })
+  expectTypeOf<View.Requirements<typeof withDynamicRenderService>>().toEqualTypeOf<"ExampleService">()
+
+  const withFnChildService = h.el(MouseTracker).children((pos) => {
+    expectTypeOf(pos).toEqualTypeOf<{ x: number; y: number }>()
+    return h.div(serviceChild)
+  })
+  expectTypeOf<View.Requirements<typeof withFnChildService>>().toEqualTypeOf<"ExampleService">()
+
+  // Children service requirements bubble up for both intrinsic tags and components.
+  const withCompChildService = h.el(Required).props({ title: "With service" }).children(serviceChild)
+  expectTypeOf<View.Requirements<typeof withCompChildService>>().toEqualTypeOf<"ExampleService">()
+
+  const withDivChildService = h.div.children(serviceChild)
+  expectTypeOf<View.Requirements<typeof withDivChildService>>().toEqualTypeOf<"ExampleService">()
+
+  const withDivShorthandService = h.div(serviceChild)
+  expectTypeOf<View.Requirements<typeof withDivShorthandService>>().toEqualTypeOf<"ExampleService">()
+
+  // Intrinsic JSX tag shorthands via Proxy (h.div, h.form, h.input, h.hr) + h.el("custom-tag").
   const inputRef = React.ref<HTMLInputElement>("Draft")
   const divRef = React.ref<HTMLDivElement>("Box")
   const numRef = Renderer.ref<number>("Num")
 
-  h.element("div", {
-    className: "space-y-4",
-    "data-panel": "todos",
-    style: { marginTop: "1rem" },
-    onClick: h.event((event) => {
-      expectTypeOf(event.clientX).toEqualTypeOf<number>()
-      expectTypeOf(event.currentTarget).toEqualTypeOf<EventTarget & HTMLDivElement>()
-      return { _tag: "Pressed" }
-    }),
-    children: [
-      h.element("form", {
-        onSubmit: h.event({ _tag: "Pressed" }, { preventDefault: true }),
-        children: [
-          h.element("input", {
-            ref: inputRef,
-            type: "text",
-            value: "hello",
-            onChange: h.event((event) => {
-              expectTypeOf(event.currentTarget.value).toEqualTypeOf<string>()
-              return { _tag: "Changed", value: event.currentTarget.value }
+  h.div
+    .props({
+      className: "space-y-4",
+      "data-panel": "todos",
+      style: { marginTop: "1rem" },
+      onClick: h.event((event) => {
+        expectTypeOf(event.clientX).toEqualTypeOf<number>()
+        expectTypeOf(event.currentTarget).toEqualTypeOf<EventTarget & HTMLDivElement>()
+        return { _tag: "Pressed" }
+      })
+    })
+    .children(
+      h.form
+        .props({
+          onSubmit: h.event({ _tag: "Pressed" }, { preventDefault: true })
+        })
+        .children(
+          h.input
+            .ref(inputRef)
+            .props({
+              type: "text",
+              value: "hello",
+              onChange: h.event((event) => {
+                expectTypeOf(event.currentTarget.value).toEqualTypeOf<string>()
+                return { _tag: "Changed", value: event.currentTarget.value }
+              })
             })
-          })
-        ]
-      }),
-      h.element("hr")
-    ]
-  })
+        ),
+      h.hr,
+      h.el("custom-tag").props({ foo: 123 }).children("custom")
+    )
 
-  // Custom React components via h.element(Component, ...) with h.event and h.render.
-  h.element(Slider, {
-    key: "volume",
-    value: 50,
-    disabled: false,
-    formatValue: (v) => {
-      expectTypeOf(v).toEqualTypeOf<number>()
-      return `${v}%`
-    },
-    onValueChange: h.event((v) => {
-      expectTypeOf(v).toEqualTypeOf<number>()
-      return { _tag: "Volume", volume: v }
-    }),
-    icon: h.render(h.element("span", { children: "vol" })),
-    renderThumb: h.render((v) => {
-      expectTypeOf(v).toEqualTypeOf<number>()
-      return h.element("strong", { children: `${v}` })
-    }),
-    children: "Master volume"
-  })
+  // Custom React components via h.el(Component) with .props(), .key(), .children(), h.event, and h.render.
+  h.el(Slider)
+    .key("volume")
+    .props({
+      value: 50,
+      disabled: false,
+      formatValue: (v) => {
+        expectTypeOf(v).toEqualTypeOf<number>()
+        return `${v}%`
+      },
+      onValueChange: h.event((v) => {
+        expectTypeOf(v).toEqualTypeOf<number>()
+        return { _tag: "Volume", volume: v }
+      }),
+      icon: h.render(h.span("vol")),
+      renderThumb: h.render((v) => {
+        expectTypeOf(v).toEqualTypeOf<number>()
+        return h.strong(`${v}`)
+      })
+    })
+    .children("Master volume")
 
   // Base UI components infer callback args and state selectors directly.
-  h.element(Checkbox.Root, {
+  h.el(Checkbox.Root).props({
     checked: true,
     className: (state) => {
       expectTypeOf(state.checked).toEqualTypeOf<boolean>()
@@ -182,91 +208,95 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
       return { _tag: "Toggled", checked }
     })
   })
-  h.element(Field.Root, {
-    children: [
-      h.element(Field.Label, { children: "Add todo:" }),
-      h.element(Input, {
-        ref: inputRef,
+
+  h.el(Field.Root).children(
+    h.el(Field.Label).children("Add todo:"),
+    h.el(Input)
+      .ref(inputRef)
+      .props({
         value: "hi",
         onValueChange: h.event((value) => {
           expectTypeOf(value).toEqualTypeOf<string>()
           return { _tag: "Changed", value }
         })
       })
-    ]
-  })
-  h.element(Button, {
-    type: "button",
-    onClick: h.event({ _tag: "Pressed" }),
-    children: "[Clear Completed]"
-  })
-  // Base UI `render` prop accepts both static and callback `h.render(...)` returning ReactElement.
-  h.element(Button, {
-    nativeButton: false,
-    render: h.render(h.element("a", { href: "/home" })),
-    children: "Home"
-  })
-  h.element(Button, {
-    nativeButton: false,
-    render: h.render((props, state) => {
-      expectTypeOf(state.disabled).toEqualTypeOf<boolean>()
-      return h.element("a", { ...props, href: "/home" })
-    }),
-    children: "Home"
-  })
+  )
 
-  h.element(Optional)
-  h.element(Required, { title: "Save", onSave: h.event({ _tag: "Pressed" }) })
-  h.element(TypedInput, { ref: inputRef, value: "hi" })
-  h.element(Input, { ref: (_el) => {}, value: "hi" })
-
-  // Function-as-child works directly without h.render.
-  expectTypeOf(
-    h.element(MouseTracker, {
-      children: (pos) => {
-        expectTypeOf(pos).toEqualTypeOf<{ x: number; y: number }>()
-        return h.element("span", { children: `${pos.x}, ${pos.y}` })
-      }
+  h.el(Button)
+    .props({
+      type: "button",
+      onClick: h.event({ _tag: "Pressed" })
     })
-  ).toEqualTypeOf<View.Element<Message, never>>()
+    .children("[Clear Completed]")
 
-  h.element(Disclosure, { children: h.element("span", { children: "Always shown" }) })
-  h.element(Disclosure, { children: h.element("div") })
-  h.element(Disclosure, {
-    children: ({ open }) => {
-      expectTypeOf(open).toEqualTypeOf<boolean>()
-      return h.element("strong", { children: open ? "Open" : "Closed" })
-    }
+  // Base UI `render` prop accepts both static and callback `h.render(...)` returning ReactElement.
+  h.el(Button)
+    .props({
+      nativeButton: false,
+      render: h.render(h.a.props({ href: "/home" }))
+    })
+    .children("Home")
+
+  h.el(Button)
+    .props({
+      nativeButton: false,
+      render: h.render((props, state) => {
+        expectTypeOf(state.disabled).toEqualTypeOf<boolean>()
+        return h.a.spread(props).props({ href: "/home" })
+      })
+    })
+    .children("Home")
+
+  h.el(Optional)
+  h.el(Required).props({ title: "Save", onSave: h.event({ _tag: "Pressed" }) })
+  h.el(TypedInput).ref(inputRef).props({ value: "hi" })
+  h.el(Input).ref((_el) => {}).props({ value: "hi" })
+  h.el(StringOnlyText).props({ color: 0xffffffff }).children("Hello")
+
+  // Function-as-child works directly via .children(fn) without h.render.
+  const tracker = h.el(MouseTracker).children((pos) => {
+    expectTypeOf(pos).toEqualTypeOf<{ x: number; y: number }>()
+    return h.span(`${pos.x}, ${pos.y}`)
+  })
+  expectTypeOf<View.Requirements<typeof tracker>>().toEqualTypeOf<never>()
+
+  h.el(Disclosure).children(h.span("Always shown"))
+  h.el(Disclosure).children(h.div)
+  h.el(Disclosure).children(({ open }) => {
+    expectTypeOf(open).toEqualTypeOf<boolean>()
+    return h.strong(open ? "Open" : "Closed")
   })
 
-  // @ts-expect-error Base React helper has only h.element, h.event, h.render (no h.div).
-  h.div
-  // @ts-expect-error Unknown JSX intrinsic tag is rejected.
-  h.element("not-a-registered-tag", {})
   // @ts-expect-error Invalid prop on intrinsic element is rejected.
-  h.element("div", { unknownIntrinsicProp: 123 })
+  h.div.props({ unknownIntrinsicProp: 123 })
   // @ts-expect-error Style expects CSSProperties, not a raw CSS string.
-  h.element("div", { style: "color: red" })
+  h.div.props({ style: "color: red" })
+  // @ts-expect-error Void intrinsic element has no children method.
+  h.input.children("nope")
+  // @ts-expect-error Childless component has no children method.
+  h.el(Optional).children("nope")
+  // @ts-expect-error children is not passed inside .props().
+  h.div.props({ children: "nope" })
+  // @ts-expect-error key is not passed inside .props().
+  h.div.props({ key: "nope" })
+  // @ts-expect-error ref is not passed inside .props().
+  h.div.props({ ref: divRef })
   // @ts-expect-error MouseTracker requires a callback child, not static markup.
-  h.element(MouseTracker, { children: h.element("span", { children: "Static" }) })
-  // @ts-expect-error MouseTracker requires children.
-  h.element(MouseTracker, {})
-  // @ts-expect-error Required component props cannot be omitted.
-  h.element(Required)
+  h.el(MouseTracker).children(h.span("Static"))
   // @ts-expect-error Prop values are checked against the component.
-  h.element(Required, { title: 123 })
+  h.el(Required).props({ title: 123 })
   // @ts-expect-error Unknown props are rejected.
-  h.element(Required, { title: "Save", unknownProp: true })
+  h.el(Required).props({ title: "Save", unknownProp: true })
   // @ts-expect-error h.event (returning void) is rejected on non-void selectors.
-  h.element(Slider, { value: 50, formatValue: h.event((v: number) => ({ _tag: "Volume", volume: v })) })
+  h.el(Slider).props({ value: 50, formatValue: h.event((v: number) => ({ _tag: "Volume", volume: v })) })
   // @ts-expect-error Ref element type must match the intrinsic element's ref target.
-  h.element("input", { ref: divRef })
+  h.input.ref(divRef)
   // @ts-expect-error Ref element type must match the component's ref target.
-  h.element(TypedInput, { ref: divRef, value: "hi" })
+  h.el(TypedInput).ref(divRef)
   // @ts-expect-error Non-element refs are rejected for element-targeted components.
-  h.element(Input, { ref: numRef, value: "hi" })
+  h.el(Input).ref(numRef)
   // @ts-expect-error Components without a ref prop reject Effect UI refs.
-  h.element(Required, { title: "Save", ref: divRef })
+  h.el(Required).ref(divRef)
 
   // ReactDomHost mounts React.component directly.
   const Widget = React.component({
@@ -276,7 +306,14 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
   }).make({
     init: () => undefined,
     update: {},
-    view: (rh) => rh.element("div", { className: "ok", children: "hi" })
+    view: (rh) =>
+      rh.div
+        .props({ className: "ok" })
+        .children(
+          "hi",
+          rh.el("span").props({ className: "nested" }).children("ok"),
+          rh.el(Optional).props({ label: "comp" })
+        )
   })
   ReactDomHost.mount(Widget, {}, container)
 
@@ -289,7 +326,7 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
   }).make({
     init: () => ({}),
     update: {},
-    view: (rh) => rh.element("span", { children: rh.props.route })
+    view: (rh) => rh.span(rh.props.route)
   })
 
   const ServiceRoutePage = React.component({
@@ -302,7 +339,7 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
     update: {
       Done: ($) => $.run(FetchRouteLabel.make({}).pipe(Command.asNoop))
     },
-    view: (rh) => rh.element("span", { children: rh.props.route })
+    view: (rh) => rh.span(rh.props.route)
   })
 
   const ExtraPropsPage = React.component({
@@ -313,7 +350,7 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
   }).make({
     init: () => ({}),
     update: {},
-    view: (rh) => rh.element("span", { children: `${rh.props.route}:${rh.props.count}` })
+    view: (rh) => rh.span(`${rh.props.route}:${rh.props.count}`)
   })
 
   const HtmlOnlyPage = Html.component({
@@ -327,40 +364,36 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
     view: (hh) => hh.span(hh.props.route)
   })
 
-  expectTypeOf(
-    h.element(RouteSlot, {
-      route: "/home",
-      Component: h.component(RoutePage)
-    })
-  ).toEqualTypeOf<View.Element<Message, never>>()
+  const routePlain = h.el(RouteSlot).props({
+    route: "/home",
+    Component: h.component(RoutePage)
+  })
+  expectTypeOf<View.Requirements<typeof routePlain>>().toEqualTypeOf<never>()
 
-  expectTypeOf(
-    h.element(RouteSlot, {
-      route: "/home",
-      Component: h.component(ServiceRoutePage)
-    })
-  ).toEqualTypeOf<View.Element<Message, FetchRouteLabel>>()
+  const routeWithService = h.el(RouteSlot).props({
+    route: "/home",
+    Component: h.component(ServiceRoutePage)
+  })
+  expectTypeOf<View.Requirements<typeof routeWithService>>().toEqualTypeOf<FetchRouteLabel>()
 
   const ServiceRouteReact = React.toComponent(ServiceRoutePage)
-  expectTypeOf(
-    h.element(RouteSlot, {
-      route: "/home",
-      Component: ServiceRouteReact
-    })
-  ).toEqualTypeOf<View.Element<Message, FetchRouteLabel>>()
+  const routeWithBridged = h.el(RouteSlot).props({
+    route: "/home",
+    Component: ServiceRouteReact
+  })
+  expectTypeOf<View.Requirements<typeof routeWithBridged>>().toEqualTypeOf<FetchRouteLabel>()
 
-  expectTypeOf(
-    h.element(RouteSlot, {
-      route: "/home",
-      Component: h.component((ch, props) => {
-        expectTypeOf(props).toEqualTypeOf<{ readonly route: string }>()
-        return ServiceRoutePage(ch, { props: { route: props.route } })
-      })
+  const routeWithRenderFn = h.el(RouteSlot).props({
+    route: "/home",
+    Component: h.component((ch, props) => {
+      expectTypeOf(props).toEqualTypeOf<{ readonly route: string }>()
+      return ServiceRoutePage(ch, { props: { route: props.route } })
     })
-  ).toEqualTypeOf<View.Element<Message, FetchRouteLabel>>()
+  })
+  expectTypeOf<View.Requirements<typeof routeWithRenderFn>>().toEqualTypeOf<FetchRouteLabel>()
 
   // @ts-expect-error Effect component requires `count` prop that RouteSlot does not pass.
-  h.element(RouteSlot, { route: "/home", Component: h.component(ExtraPropsPage) })
+  h.el(RouteSlot).props({ route: "/home", Component: h.component(ExtraPropsPage) })
   // @ts-expect-error Non-React vocabulary components cannot be bridged with h.component.
   h.component(HtmlOnlyPage)
 
@@ -387,36 +420,32 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
     })
   )
 
-  expectTypeOf(
-    h.element("canvas", { onMount: DrawCanvas({ points: [1, 2, 3] }) })
-  ).toEqualTypeOf<View.Element<Message, never>>()
+  const canvasMounted = h.canvas.onMount(DrawCanvas({ points: [1, 2, 3] }))
+  expectTypeOf<View.Requirements<typeof canvasMounted>>().toEqualTypeOf<never>()
 
-  expectTypeOf(
-    h.element("div", {
-      onMount: MeasureWidth().pipe(Mount.map((volume) => ({ _tag: "Volume" as const, volume })))
-    })
-  ).toEqualTypeOf<View.Element<Message, never>>()
+  const divMeasured = h.div.onMount(
+    MeasureWidth().pipe(Mount.map((volume) => ({ _tag: "Volume" as const, volume })))
+  )
+  expectTypeOf<View.Requirements<typeof divMeasured>>().toEqualTypeOf<never>()
 
-  expectTypeOf(
-    h.element("div", { onMount: ServiceMount() })
-  ).toEqualTypeOf<View.Element<Message, MountService>>()
+  const divServiceMount = h.div.onMount(ServiceMount())
+  expectTypeOf<View.Requirements<typeof divServiceMount>>().toEqualTypeOf<MountService>()
 
-  expectTypeOf(
-    h.element("div", { onMount: Math.random() > 0.5 ? ServiceMount() : undefined })
-  ).toEqualTypeOf<View.Element<Message, MountService>>()
+  const divOptionalMount = h.div.onMount(Math.random() > 0.5 ? ServiceMount() : undefined)
+  expectTypeOf<View.Requirements<typeof divOptionalMount>>().toEqualTypeOf<MountService>()
 
-  expectTypeOf(
-    h.element(FancyComp, { label: "ok", onMount: FancyHandleMount() })
-  ).toEqualTypeOf<View.Element<Message, MountService>>()
+  const fancyMounted = h.el(FancyComp).props({ label: "ok" }).onMount(FancyHandleMount())
+  expectTypeOf<View.Requirements<typeof fancyMounted>>().toEqualTypeOf<MountService>()
 
-  h.element(NativeOnMountComp, { onMount: () => {} })
+  // Native `onMount` React prop stays cleanly in `.props()`, separate from Effect `.onMount()`.
+  h.el(NativeOnMountComp).props({ onMount: () => {} })
 
   // @ts-expect-error HTMLCanvasElement mount is rejected on a div element.
-  h.element("div", { onMount: DrawCanvas({ points: [] }) })
+  h.div.onMount(DrawCanvas({ points: [] }))
   // @ts-expect-error Unmapped mount result (number) is rejected by onMount.
-  h.element("div", { onMount: MeasureWidth() })
+  h.div.onMount(MeasureWidth())
   // @ts-expect-error HTMLCanvasElement mount is rejected on an input component.
-  h.element(TypedInput, { value: "hi", onMount: DrawCanvas({ points: [] }) })
+  h.el(TypedInput).props({ value: "hi" }).onMount(DrawCanvas({ points: [] }))
   // @ts-expect-error HTMLElement mount is rejected on a custom imperative-handle component.
-  h.element(FancyComp, { label: "bad", onMount: ServiceMount() })
+  h.el(FancyComp).props({ label: "bad" }).onMount(ServiceMount())
 }

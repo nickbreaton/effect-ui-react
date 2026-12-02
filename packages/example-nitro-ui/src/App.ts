@@ -115,9 +115,18 @@ const PostRow = React.component({
 const PostsMsg = UiSchema.TaggedEnum({
   Loaded: { dataSource: Schema.Any },
   Failed: {},
+  PulledRefresh: {},
   OpenedPost: { post: PostSchema },
   ColorSchemeChanged: { scheme: Schema.Literals(["light", "dark"]) }
 })
+
+const loadPostsCommand = () =>
+  LoadPosts.make({}).pipe(
+    Command.match({
+      onSuccess: ({ dataSource }) => PostsMsg.Loaded({ dataSource }),
+      onFailure: () => PostsMsg.Failed()
+    })
+  )
 
 const PostsScreen = React.component({
   name: "PostsScreen",
@@ -136,14 +145,7 @@ const PostsScreen = React.component({
       status: "loading",
       dataSource: undefined,
       scheme: "light"
-    }).run(
-      LoadPosts.make({}).pipe(
-        Command.match({
-          onSuccess: ({ dataSource }) => PostsMsg.Loaded({ dataSource }),
-          onFailure: () => PostsMsg.Failed()
-        })
-      )
-    ),
+    }).run(loadPostsCommand()),
   subscriptions: () => [
     colorSchemeSub((scheme) => PostsMsg.ColorSchemeChanged({ scheme }))
   ],
@@ -153,7 +155,9 @@ const PostsScreen = React.component({
         status: () => "ready" as const,
         dataSource: () => dataSource
       }),
-    Failed: ($) => $.evolve({ status: () => "error" as const }),
+    Failed: ($) =>
+      $.model.status === "ready" ? $ : $.evolve({ status: () => "error" as const }),
+    PulledRefresh: ($) => $.run(loadPostsCommand()),
     OpenedPost: ($, { post }) =>
       $.run(PushPost.make({ navigation: $.props.navigation, post }).pipe(Command.asNoop)),
     ColorSchemeChanged: ($, { scheme }) => $.evolve({ scheme: () => scheme })
@@ -189,6 +193,12 @@ const PostsScreen = React.component({
         List(h, {
           props: {
             dataSource: model.dataSource as ListDataSource<PostRows>,
+            refreshControl: {
+              refreshing: h.isRunning(LoadPosts),
+              onRefresh: PostsMsg.PulledRefresh(),
+              progressViewOffset: insets.top,
+              tintColor: theme.secondary
+            },
             contentPadding: {
               top: insets.top,
               bottom: insets.bottom

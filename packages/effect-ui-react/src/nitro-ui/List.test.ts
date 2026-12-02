@@ -20,6 +20,15 @@ class MockListDataSource<Types> {
   }
 }
 
+interface CapturedRefreshControl {
+  readonly refreshing: boolean
+  readonly onRefresh: () => void
+  readonly progressViewOffset?: number | undefined
+  readonly tintColor?: unknown
+}
+
+const capturedRefreshControls: Array<CapturedRefreshControl | undefined> = []
+
 vi.mock("nitro-ui-renderer", () => {
   const MockNitroView = ({ children }: { readonly children?: ReactNode }) =>
     createElement("div", { "data-nitro-view": "true" }, children)
@@ -27,17 +36,21 @@ vi.mock("nitro-ui-renderer", () => {
   const MockNitroList = <Types,>({
     dataSource,
     renderers,
-    contentPadding
+    contentPadding,
+    refreshControl
   }: {
     readonly dataSource: MockListDataSource<Types>
     readonly renderers: Record<string, (info: { item: unknown; index: number }) => ReactNode>
     readonly contentPadding?: Record<string, number>
-  }) =>
-    createElement(
+    readonly refreshControl?: CapturedRefreshControl
+  }) => {
+    capturedRefreshControls.push(refreshControl)
+    return createElement(
       "div",
       {
         "data-nitro-list": "true",
-        "data-padding": contentPadding ? JSON.stringify(contentPadding) : undefined
+        "data-padding": contentPadding ? JSON.stringify(contentPadding) : undefined,
+        "data-refreshing": refreshControl ? String(refreshControl.refreshing) : undefined
       },
       dataSource.items.map((item, index) =>
         createElement(
@@ -47,6 +60,7 @@ vi.mock("nitro-ui-renderer", () => {
         )
       )
     )
+  }
 
   return {
     View: MockNitroView,
@@ -217,6 +231,113 @@ test("nitro-ui List bridges Effect UI child components, elements, static rendere
       root.unmount()
     })
     await Effect.runPromise(Scope.close(scope, Exit.void))
+    container.remove()
+  }
+})
+
+test("nitro-ui List bridges refreshControl.onRefresh into Effect UI messages with stable callback identity", async () => {
+  capturedRefreshControls.length = 0
+
+  type Rows = { readonly row: { readonly id: string } }
+  const dataSource = createListDataSource<Rows>()
+  dataSource.replaceData([{ key: "1", type: "row", data: { id: "1" } }])
+
+  const Msg = UiSchema.TaggedEnum({
+    Refreshed: {},
+    FinishedRefresh: {}
+  })
+
+  const Screen = React.component({
+    name: "RefreshableListScreen",
+    model: Schema.Struct({
+      refreshing: Schema.Boolean,
+      refreshes: Schema.Number
+    }),
+    message: Msg
+  }).make({
+    init: () => ({ refreshing: false, refreshes: 0 }),
+    update: {
+      Refreshed: ($) =>
+        $.evolve({
+          refreshing: () => true,
+          refreshes: (n) => n + 1
+        }),
+      FinishedRefresh: ($) => $.evolve({ refreshing: () => false })
+    },
+    view: (h, model) =>
+      View(h).children(
+        h.div.props({ "data-refreshes": "true" }).children(String(model.refreshes)),
+        h.button
+          .props({ "data-finish": "true", onClick: h.event(Msg.FinishedRefresh()) })
+          .children("finish"),
+        List(h, {
+          props: {
+            dataSource,
+            refreshControl: {
+              refreshing: model.refreshing,
+              onRefresh: Msg.Refreshed(),
+              progressViewOffset: 12,
+              tintColor: 0x007affff
+            }
+          },
+          renderers: {
+            row: ({ item }) => View(h).children(item.data.id)
+          }
+        })
+      )
+  })
+
+  const host = ReactHost.make()
+  const scope = Effect.runSync(Scope.make())
+  const container = document.createElement("div")
+  document.body.appendChild(container)
+  const root = createRoot(container)
+
+  try {
+    await act(async () => {
+      root.render(createElement(host.Root))
+    })
+
+    await act(async () => {
+      await Effect.runPromise(
+        Renderer.mount(Screen, {}, host.container).pipe(
+          Effect.provide(host.layer),
+          Effect.provideService(Scope.Scope, scope)
+        )
+      )
+      await flush()
+    })
+
+    const initial = capturedRefreshControls.at(-1)
+    expect(initial?.refreshing).toBe(false)
+    expect(initial?.progressViewOffset).toBe(12)
+    expect(initial?.tintColor).toBe(0x007affff)
+    expect(container.querySelector("[data-refreshes='true']")?.textContent).toBe("0")
+
+    // Trigger native pull-to-refresh callback
+    await act(async () => {
+      initial!.onRefresh()
+      await flush()
+    })
+
+    const duringRefresh = capturedRefreshControls.at(-1)
+    expect(duringRefresh?.refreshing).toBe(true)
+    expect(duringRefresh?.onRefresh).toBe(initial!.onRefresh)
+    expect(container.querySelector("[data-refreshes='true']")?.textContent).toBe("1")
+
+    // Finish refresh and confirm indicator turns off while callback stays stable
+    await act(async () => {
+      ;(container.querySelector("[data-finish='true']") as HTMLButtonElement).click()
+      await flush()
+    })
+    const afterRefresh = capturedRefreshControls.at(-1)
+    expect(afterRefresh?.refreshing).toBe(false)
+    expect(afterRefresh?.onRefresh).toBe(initial!.onRefresh)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      root.unmount()
+    })
     container.remove()
   }
 })

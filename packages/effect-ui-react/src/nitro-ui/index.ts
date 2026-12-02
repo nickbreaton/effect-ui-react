@@ -9,6 +9,7 @@ export {
   type ListItem,
   type ListOptions,
   type ListProps,
+  type ListRefreshControl,
   type ListRendererEntry,
   type ListRendererInfo,
   type ListRenderers

@@ -11,7 +11,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 # Monorepo layout and rendering conventions
 
 - Workspace packages live under `packages/`:
-  - `packages/effect-ui-react`: core library (`effect-ui-react` and `effect-ui-react/dom`)
+  - `packages/effect-ui-react`: core library (`effect-ui-react`, `effect-ui-react/dom`, and `effect-ui-react/nitro-ui`)
   - `packages/example-comparison`: side-by-side DOM (`@effect/ui-kit`) vs React (`@base-ui/react`) todo app
   - `packages/example-react-router`: React Router v7 example using `h.component` on `<Route Component={...} />`
   - `packages/example-nitro-ui`: NitroUI iOS app (`EffectPosts`) driven by renderer-agnostic `effect-ui-react` (zero `react-dom`, zero React components)
@@ -27,6 +27,19 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   under `packages/effect-ui-react/src/dom/` (exported as `effect-ui-react/dom`).
   React app code should import from `effect-ui-react` and `effect-ui-react/dom`,
   not directly from `@effect/ui/html`.
+- Put all NitroUI convenience components and helpers under
+  `packages/effect-ui-react/src/nitro-ui/` (exported as `effect-ui-react/nitro-ui`).
+
+# Higher-level component conventions
+
+When building higher-level components to be directly consumed, follow the `@effect/ui` guidance of (see `node_modules/@effect/ui/AGENTS.md` for details):
+
+| Pattern | When to use |
+| --- | --- |
+| Stateless view function (root is the hole) | Stateless wrapper around a single element where the caller adds children/modifiers to the root |
+| Stateless view function (nested hole) | Stateless wrapper with a fixed outer frame and an inner hole |
+| Component with `slots` | Child owns its frame and state, parent owns static content placed inside named areas |
+| Headless component (`parts` + `view`) | Child owns behavior/coordination across multiple elements, parent draws all the markup |
 
 # React host and synchronization conventions
 

@@ -1,4 +1,4 @@
-import type { Component, View } from "@effect/ui"
+import type { Component, View } from "effect/ui"
 import { Predicate } from "effect"
 import {
   createContext,

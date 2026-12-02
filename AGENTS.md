@@ -12,7 +12,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 
 - Workspace packages live under `packages/`:
   - `packages/effect-ui-react`: core library (`effect-ui-react`, `effect-ui-react/dom`, and `effect-ui-react/nitro-ui`)
-  - `packages/example-comparison`: side-by-side DOM (`@effect/ui-kit`) vs React (`@base-ui/react`) todo app
+  - `packages/example-comparison`: side-by-side DOM (`effect/ui/kit`) vs React (`@base-ui/react`) todo app
   - `packages/example-react-router`: React Router v7 example using `h.component` on `<Route Component={...} />`
   - `packages/example-nitro-ui`: NitroUI iOS app (`EffectPosts`) driven by renderer-agnostic `effect-ui-react` (zero `react-dom`, zero React components)
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
@@ -21,18 +21,18 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   `h.component`; never use JSX or React `createElement` in application code.
 - Inside the library and its test fixtures, use React `createElement` when needed.
 - Keep the base package (`packages/effect-ui-react/src/`, exported as `effect-ui-react`)
-  100% renderer-agnostic: depend only on `effect`, `@effect/ui`, and `react`, with
-  zero imports from `react-dom`, `@effect/ui/html`, or browser globals.
+  100% renderer-agnostic: depend only on `effect` (`effect/ui`) and `react`, with
+  zero imports from `react-dom`, `effect/ui/html`, or browser globals.
 - Put all React DOM / browser host code, DOM commands, and browser services
   under `packages/effect-ui-react/src/dom/` (exported as `effect-ui-react/dom`).
   React app code should import from `effect-ui-react` and `effect-ui-react/dom`,
-  not directly from `@effect/ui/html`.
+  not directly from `effect/ui/html`.
 - Put all NitroUI convenience components and helpers under
   `packages/effect-ui-react/src/nitro-ui/` (exported as `effect-ui-react/nitro-ui`).
 
 # Higher-level component conventions
 
-When building higher-level components to be directly consumed, follow the `@effect/ui` guidance of (see `node_modules/@effect/ui/AGENTS.md` for details):
+When building higher-level components to be directly consumed, follow the `effect/ui` guidance of (see `node_modules/effect/AGENTS.md` for details):
 
 | Pattern | When to use |
 | --- | --- |

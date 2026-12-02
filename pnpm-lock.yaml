@@ -31,9 +31,6 @@ importers:
 
   packages/effect-ui-react:
     dependencies:
-      '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.0)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -77,12 +74,6 @@ importers:
       '@effect/platform-browser':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)
-      '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.0)
-      '@effect/ui-kit':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.0))(effect@4.2.0)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -126,9 +117,6 @@ importers:
 
   packages/example-nitro-ui:
     dependencies:
-      '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.0)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -163,9 +151,6 @@ importers:
 
   packages/example-react-router:
     dependencies:
-      '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.0)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -319,19 +304,6 @@ packages:
     resolution: {integrity: sha512-9rU28t5eEv7tJR+NMIZc6NlrCTtflaKtK2Jnfffkz7LU10Z0ZSI204q3O4R8lyLjRl3OmIyz7g+xXSoM1TcglQ==}
     peerDependencies:
       effect: ^4.2.0
-
-  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82':
-    resolution: {tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82}
-    version: 0.0.0
-    peerDependencies:
-      '@effect/ui': ^0.0.0
-      effect: ^4.1.6
-
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82':
-    resolution: {tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82}
-    version: 0.0.0
-    peerDependencies:
-      effect: ^4.1.4
 
   '@emnapi/core@1.11.2':
     resolution: {integrity: sha512-TC8MkTuZUtcTSiFeuC0ksCh9QIJ5+F21MvZ4Wn4ORfYaFJ/0dsiudv5tVkejgwZlwQ39jL9WWDe2lz8x0WglOA==}
@@ -2822,15 +2794,6 @@ snapshots:
       keyv: 5.6.0
 
   '@effect/platform-browser@4.2.0(effect@4.2.0)':
-    dependencies:
-      effect: 4.2.0
-
-  '@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c82(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.0))(effect@4.2.0)':
-    dependencies:
-      '@effect/ui': https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.0)
-      effect: 4.2.0
-
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c82(effect@4.2.0)':
     dependencies:
       effect: 4.2.0
 

@@ -1,1 +1,1 @@
-export * from "@effect/ui/html/BrowserRouter"
+export * from "effect/ui/html/BrowserRouter"

@@ -1,4 +1,4 @@
-import { Html } from "@effect/ui/html"
+import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { initialTodoModel, TodoMessage, TodoModel } from "../../todo"
 import { AddTodo, ClearCompletedTodos, ToggleTodo, WatchTodos } from "../../todo-store"

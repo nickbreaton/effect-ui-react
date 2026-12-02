@@ -1,4 +1,4 @@
-import { Command, Query } from "@effect/ui"
+import { Command, Query } from "effect/ui"
 import { Context, Effect, Layer, PubSub, Schema, Stream } from "effect"
 
 export const NoteItem = Schema.Struct({

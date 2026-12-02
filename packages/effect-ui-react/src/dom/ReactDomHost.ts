@@ -1,5 +1,5 @@
-import { type Component, Renderer, type View } from "@effect/ui"
-import { BrowserHost, Html } from "@effect/ui/html"
+import { type Component, Renderer, type View } from "effect/ui"
+import { BrowserHost, Html } from "effect/ui/html"
 import { Context, Effect, Layer, Predicate, type Scope } from "effect"
 import type * as AsyncResult from "effect/reactivity/AsyncResult"
 import { createElement } from "react"

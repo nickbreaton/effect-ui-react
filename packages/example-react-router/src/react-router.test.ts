@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Renderer } from "@effect/ui"
+import { Renderer } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { act, createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"

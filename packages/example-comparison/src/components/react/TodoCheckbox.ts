@@ -1,5 +1,5 @@
 import { Checkbox } from "@base-ui/react/checkbox"
-import { UiSchema } from "@effect/ui"
+import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { React } from "effect-ui-react"
 

@@ -1,1 +1,1 @@
-export * from "@effect/ui/html/HtmlKeyboard"
+export * from "effect/ui/html/HtmlKeyboard"

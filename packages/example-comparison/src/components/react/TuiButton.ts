@@ -1,5 +1,5 @@
 import { Button } from "@base-ui/react/button"
-import { UiSchema } from "@effect/ui"
+import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { React } from "effect-ui-react"
 

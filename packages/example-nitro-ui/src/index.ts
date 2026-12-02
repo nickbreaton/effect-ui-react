@@ -1,4 +1,4 @@
-import { Renderer } from "@effect/ui"
+import { Renderer } from "effect/ui"
 import { Context, Effect, Layer, Scope } from "effect"
 import { ReactHost } from "effect-ui-react"
 import { registerApp } from "nitro-ui-renderer"

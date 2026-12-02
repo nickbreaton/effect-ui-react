@@ -1,4 +1,4 @@
-import { Renderer, type View } from "@effect/ui"
+import { Renderer, type View } from "effect/ui"
 import { Context, Effect, Exit, Layer, Option, Predicate, Schema, Scope, Stream } from "effect"
 import {
   createElement,
@@ -185,8 +185,8 @@ const DynamicNodeShell = React.component({
 })
 
 /**
- * Creates a renderer-agnostic React host for `@effect/ui`.
- * Depends only on `effect`, `@effect/ui`, and `react` (no `react-dom` or DOM globals).
+ * Creates a renderer-agnostic React host for `effect/ui`.
+ * Depends only on `effect`, `effect/ui`, and `react` (no `react-dom` or DOM globals).
  */
 export function make(options?: Options): Instance {
   let nextId = 0
@@ -602,7 +602,6 @@ export function make(options?: Options): Instance {
         markDirty(target)
       }
     },
-    createContainer: () => node("$container"),
     commit: () => {
       if (dirtyBoundaries.size === 0 && dirtyBridges.size === 0) return
       const batch = Array.from(dirtyBoundaries)

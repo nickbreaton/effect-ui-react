@@ -1,5 +1,5 @@
-import { Command, Renderer } from "@effect/ui"
-import { BrowserHost, type Html } from "@effect/ui/html"
+import { Command, Renderer } from "effect/ui"
+import { BrowserHost, type Html } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
 import * as ReactRefs from "../ReactRefs"
 

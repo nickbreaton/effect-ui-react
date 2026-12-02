@@ -1,1 +1,1 @@
-export * from "@effect/ui/html/HtmlFiles"
+export * from "effect/ui/html/HtmlFiles"

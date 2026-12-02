@@ -1,4 +1,4 @@
-import { Component, Mount } from "@effect/ui"
+import { Component, Mount } from "effect/ui"
 import { Effect, Queue, Schema, Stream } from "effect"
 import {
   GestureRecognizerState,

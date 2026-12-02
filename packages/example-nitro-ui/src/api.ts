@@ -1,4 +1,4 @@
-import { Command, Subscription } from "@effect/ui"
+import { Command, Subscription } from "effect/ui"
 import { Context, Effect, Layer, Queue, Schema, Stream } from "effect"
 import {
   Appearance,

@@ -1,4 +1,4 @@
-import { Command, Query } from "@effect/ui"
+import { Command, Query } from "effect/ui"
 import { Context, Effect, Layer, Option, PubSub, Schema, Stream } from "effect"
 import { KeyValueStore } from "effect/persistence"
 import { seedTodoItems, TodoItem } from "./todo"

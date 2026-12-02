@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { Renderer } from "@effect/ui"
-import { BrowserHost } from "@effect/ui/html"
+import { Renderer } from "effect/ui"
+import { BrowserHost } from "effect/ui/html"
 import { Effect, Exit, Layer, Scope } from "effect"
 import { KeyValueStore } from "effect/persistence"
 import { act } from "react"
@@ -139,7 +139,7 @@ test("React renderer panel (Base UI) supports full todo workflow", async () => {
   expect(renderer.container.children).toHaveLength(0)
 })
 
-test("DOM renderer panel (@effect/ui-kit) supports identical todo workflow", async () => {
+test("DOM renderer panel (effect/ui/kit) supports identical todo workflow", async () => {
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)

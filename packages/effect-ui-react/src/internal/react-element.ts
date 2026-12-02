@@ -1,4 +1,4 @@
-import { type Component, Mount, type Renderer, View } from "@effect/ui"
+import { type Component, Mount, type Renderer, View } from "effect/ui"
 import { Predicate } from "effect"
 import {
   isValidElement,

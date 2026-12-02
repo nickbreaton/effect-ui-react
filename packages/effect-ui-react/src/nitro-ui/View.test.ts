@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Command, Mount, Renderer, UiSchema } from "@effect/ui"
+import { Command, Mount, Renderer, UiSchema } from "effect/ui"
 import { Effect, Exit, Option, Queue, Schema, Scope, Stream } from "effect"
 import { act, createElement, useImperativeHandle, type ReactNode, type Ref } from "react"
 import { createRoot } from "react-dom/client"

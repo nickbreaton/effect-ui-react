@@ -1,4 +1,4 @@
-import { Command, UiSchema } from "@effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { React } from "effect-ui-react"
 import { Gesture, List, View, type ListDataSource } from "effect-ui-react/nitro-ui"

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Button } from "@base-ui/react/button"
-import { Component, Mount, Renderer, View } from "@effect/ui"
+import { Component, Mount, Renderer, View } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { act, createElement, Fragment, useState, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"

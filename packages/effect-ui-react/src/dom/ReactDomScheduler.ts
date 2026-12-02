@@ -1,1 +1,1 @@
-export * from "@effect/ui/html/HtmlScheduler"
+export * from "effect/ui/html/HtmlScheduler"

@@ -1,4 +1,4 @@
-import type { View as UiView } from "@effect/ui"
+import type { View as UiView } from "effect/ui"
 import type { ComponentType } from "react"
 import {
   createListDataSource,

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Button } from "@base-ui/react/button"
 import { Input } from "@base-ui/react/input"
-import { Command, Component, Mount, Renderer, Subscription, UiSchema } from "@effect/ui"
+import { Command, Component, Mount, Renderer, Subscription, UiSchema } from "effect/ui"
 import { Context, Effect, Exit, Layer, Option, Queue, Schema, Scope, Stream } from "effect"
 import {
   StrictMode,
@@ -406,8 +406,8 @@ test("detached keepAlive boundaries do not notify while hidden and render fresh 
     })
     expect(element.textContent).toBe("initial")
 
-    // Move into an offscreen keepAlive container.
-    const offscreen = host.createContainer!()
+    // Move into an offscreen detached container.
+    const offscreen = host.createElement("$container", {})
     host.insertBefore(offscreen, keptBoundary, undefined)
     await act(async () => {
       host.commit?.()

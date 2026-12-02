@@ -1,6 +1,6 @@
-import { UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
-import { Checkbox } from "@effect/ui-kit"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { Checkbox } from "effect/ui/kit"
 import { Schema } from "effect"
 
 const Message = UiSchema.TaggedEnum({

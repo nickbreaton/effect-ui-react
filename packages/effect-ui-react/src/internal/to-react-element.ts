@@ -1,4 +1,4 @@
-import type { Renderer, View } from "@effect/ui"
+import type { Renderer, View } from "effect/ui"
 import { Predicate } from "effect"
 import {
   createElement,

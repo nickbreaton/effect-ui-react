@@ -1,1 +1,1 @@
-export * from "@effect/ui/html/HtmlSubscription"
+export * from "effect/ui/html/HtmlSubscription"

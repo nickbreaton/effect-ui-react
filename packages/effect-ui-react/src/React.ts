@@ -1,4 +1,4 @@
-import { Component, Renderer, View } from "@effect/ui"
+import { Component, Renderer, View } from "effect/ui"
 import { Context, type Effect, type Option } from "effect"
 import type { IntrinsicElements, VoidIntrinsicElements } from "./Intrinsics"
 import {
@@ -59,14 +59,14 @@ export interface HostService {
 }
 
 /**
- * The renderer-agnostic React host marker service. Registered in `@effect/ui/Command`
+ * The renderer-agnostic React host marker service. Registered in `effect/ui/Command`
  * `FrameworkServices` so commands using it add no requirements to components.
  */
 export class Host extends Context.Service<Host, HostService>()(
   "effect-ui-react/React/Host"
 ) {}
 
-declare module "@effect/ui/Command" {
+declare module "effect/ui/Command" {
   interface FrameworkServices {
     readonly ReactHost: Host
   }

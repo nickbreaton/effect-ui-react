@@ -1,6 +1,6 @@
 import { Field } from "@base-ui/react/field"
 import { Input } from "@base-ui/react/input"
-import { UiSchema } from "@effect/ui"
+import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { React } from "effect-ui-react"
 

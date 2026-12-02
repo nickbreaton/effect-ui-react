@@ -1,4 +1,4 @@
-import { Renderer } from "@effect/ui"
+import { Renderer } from "effect/ui"
 import { Effect, Option } from "effect"
 import * as React from "./React"
 

@@ -1,6 +1,6 @@
 import { scan } from "react-scan"
 import { BrowserKeyValueStore } from "@effect/platform-browser"
-import { BrowserHost } from "@effect/ui/html"
+import { BrowserHost } from "effect/ui/html"
 import { Effect, Exit, Layer, Scope } from "effect"
 import { ReactDomHost } from "effect-ui-react/dom"
 import { DomTodoApp } from "./components/effect-ui/TodoApp"
@@ -17,7 +17,7 @@ const ReactPanel = ReactDomHost.mount(
   document.getElementById("react-root")!
 )
 
-// Right panel: Effect UI core DOM renderer + @effect/ui-kit primitives.
+// Right panel: Effect UI core DOM renderer + effect/ui/kit primitives.
 const DomPanel = BrowserHost.mount(
   DomTodoApp,
   {},

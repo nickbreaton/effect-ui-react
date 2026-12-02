@@ -1,4 +1,4 @@
-import { type Renderer, View } from "@effect/ui"
+import { type Renderer, View } from "effect/ui"
 import { createElement, Fragment, type Key, type ReactElement, type ReactNode } from "react"
 import { DynamicNodeBridge, isComponentMarker } from "./react-component-bridge"
 import { toReactElement } from "./to-react-element"

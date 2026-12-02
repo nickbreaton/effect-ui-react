@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
+import { Button } from "@base-ui/react/button"
 import { Input } from "@base-ui/react/input"
-import { Command, Renderer, Subscription, UiSchema } from "@effect/ui"
+import { Command, Component, Mount, Renderer, Subscription, UiSchema } from "@effect/ui"
 import { BrowserHost } from "@effect/ui/html"
-import { Context, Effect, Exit, Layer, Option, Schema, Scope, Stream } from "effect"
+import { Context, Effect, Exit, Layer, Option, Queue, Schema, Scope, Stream } from "effect"
 import { KeyValueStore } from "effect/persistence"
 import {
   StrictMode,
@@ -1888,5 +1889,878 @@ test("ReactRefs.withRef resolves a ref issued from root init once React commits"
       await Effect.runPromise(Scope.close(scope, Exit.void))
     })
     element.remove()
+  }
+})
+
+test("onMount runs Mount.make with real DOM node, streams arg changes, maps messages, and cleans up Scope on unmount/switch", async () => {
+  const events: Array<string> = []
+
+  class MountTag extends Context.Service<MountTag, { readonly prefix: string }>()(
+    "test/MountTag"
+  ) {}
+
+  const TrackBox = Mount.make(
+    "TrackBox",
+    { args: { label: Schema.String } },
+    (node: HTMLDivElement, initial, changes) =>
+      Effect.gen(function* () {
+        const { prefix } = yield* MountTag
+        events.push(`start:${prefix}:${node.tagName}:${initial.label}`)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            events.push(`cleanup:${initial.label}`)
+          })
+        )
+        yield* Stream.runForEach(changes, ({ label }) =>
+          Effect.sync(() => {
+            node.dataset.mountedLabel = `${prefix}:${label}`
+            events.push(`change:${label}`)
+          })
+        )
+        return Component.noop
+      })
+  )
+
+  const ReadTagOnce = Mount.make("ReadTagOnce", {}, (node: HTMLDivElement) =>
+    Effect.sync(() => `seen:${node.tagName}:${node.dataset.box ?? ""}`)
+  )
+
+  const Msg = UiSchema.TaggedEnum({
+    SetLabel: { label: Schema.String },
+    SetMode: { mode: Schema.Literals(["track", "once", "none", "hidden"]) },
+    Reported: { value: Schema.String }
+  })
+
+  const App = React.component({
+    name: "MountLifecycleApp",
+    model: Schema.Struct({
+      label: Schema.String,
+      mode: Schema.Literals(["track", "once", "none", "hidden"]),
+      reported: Schema.String
+    }),
+    message: Msg
+  }).make({
+    init: () => ({ label: "v1", mode: "track", reported: "" }),
+    update: {
+      SetLabel: ($, { label }) => $.evolve({ label: () => label }),
+      SetMode: ($, { mode }) => $.evolve({ mode: () => mode }),
+      Reported: ($, { value }) => $.evolve({ reported: () => value })
+    },
+    view: (h, model) =>
+      h.element("div", {
+        children: [
+          h.element("span", { "data-reported": "true", children: model.reported }),
+          model.mode === "hidden"
+            ? null
+            : h.element("div", {
+                "data-box": "primary",
+                onMount:
+                  model.mode === "track"
+                    ? TrackBox({ label: model.label })
+                    : model.mode === "once"
+                      ? ReadTagOnce().pipe(Mount.map((value) => Msg.Reported({ value })))
+                      : undefined,
+                children: model.label
+              })
+        ]
+      })
+  })
+
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  try {
+    let root!: Renderer.Root<any, any, any>
+    await act(async () => {
+      root = await Effect.runPromise(
+        ReactDomHost.mountEffect(App, {}, element).pipe(
+          Effect.provideService(MountTag, { prefix: "ok" }),
+          Scope.provide(scope)
+        )
+      )
+      await flush()
+    })
+
+    const box = element.querySelector<HTMLDivElement>('[data-box="primary"]')!
+    expect(box.dataset.mountedLabel).toBe("ok:v1")
+    expect(events).toEqual(["start:ok:DIV:v1", "change:v1"])
+
+    // Updating args publishes through `changes` without restarting the mount.
+    await act(async () => {
+      root.send(Msg.SetLabel({ label: "v2" }))
+      await flush()
+    })
+    expect(box.dataset.mountedLabel).toBe("ok:v2")
+    expect(events).toEqual(["start:ok:DIV:v1", "change:v1", "change:v2"])
+
+    // Switching to another mount stops the previous mount (running finalizer) and sends mapped result.
+    await act(async () => {
+      root.send(Msg.SetMode({ mode: "once" }))
+      await flush()
+    })
+    expect(events).toEqual(["start:ok:DIV:v1", "change:v1", "change:v2", "cleanup:v1"])
+    expect(element.querySelector('[data-reported="true"]')?.textContent).toBe("seen:DIV:primary")
+
+    // Re-attaching TrackBox after `none` starts a fresh mount, then unmounting cleans it up.
+    await act(async () => {
+      root.send(Msg.SetMode({ mode: "none" }))
+      await flush()
+      root.send(Msg.SetMode({ mode: "track" }))
+      await flush()
+    })
+    expect(events).toEqual([
+      "start:ok:DIV:v1",
+      "change:v1",
+      "change:v2",
+      "cleanup:v1",
+      "start:ok:DIV:v2",
+      "change:v2"
+    ])
+
+    await act(async () => {
+      root.send(Msg.SetMode({ mode: "hidden" }))
+      await flush()
+    })
+    expect(events).toEqual([
+      "start:ok:DIV:v1",
+      "change:v1",
+      "change:v2",
+      "cleanup:v1",
+      "start:ok:DIV:v2",
+      "change:v2",
+      "cleanup:v2"
+    ])
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+test("onMount supports Mount.makeStream with repeated messages and cleanup under StrictMode", async () => {
+  const listeners = new Set<(value: string) => void>()
+  let cleanups = 0
+
+  const ListenWidget = Mount.makeStream(
+    "ListenWidget",
+    { args: { channel: Schema.String } },
+    (node: HTMLDivElement, { channel }) =>
+      Stream.callback<string>((queue) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const onEvent = (value: string) => {
+              Queue.offerUnsafe(queue, `${channel}:${node.tagName}:${value}`)
+            }
+            listeners.add(onEvent)
+            return onEvent
+          }),
+          (onEvent) =>
+            Effect.sync(() => {
+              listeners.delete(onEvent)
+              cleanups++
+            })
+        )
+      )
+  )
+
+  const Msg = UiSchema.TaggedEnum({
+    Received: { entry: Schema.String },
+    Toggle: {}
+  })
+
+  const App = React.component({
+    name: "StreamMountApp",
+    model: Schema.Struct({ open: Schema.Boolean, items: Schema.Array(Schema.String) }),
+    message: Msg
+  }).make({
+    init: () => ({ open: true, items: [] }),
+    update: {
+      Received: ($, { entry }) => $.evolve({ items: (items) => [...items, entry] }),
+      Toggle: ($) => $.evolve({ open: (open) => !open })
+    },
+    view: (h, model) =>
+      h.element("div", {
+        children: [
+          h.element("span", { "data-items": "true", children: model.items.join(",") }),
+          model.open
+            ? h.element("div", {
+                "data-widget": "true",
+                onMount: ListenWidget({ channel: "ch1" }).pipe(
+                  Mount.map((entry) => Msg.Received({ entry }))
+                )
+              })
+            : null
+        ]
+      })
+  })
+
+  const renderer = ReactDomHost.make()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  const reactRoot = createRoot(element)
+
+  try {
+    let root!: Renderer.Root<any, any, any>
+    await act(async () => {
+      root = await Effect.runPromise(
+        Renderer.mount(App, {}, renderer.container).pipe(
+          Effect.provide(renderer.layer),
+          Scope.provide(scope)
+        )
+      )
+      reactRoot.render(createElement(StrictMode, null, createElement(renderer.Root)))
+      await flush()
+    })
+
+    expect(listeners.size).toBe(1)
+
+    await act(async () => {
+      for (const fn of listeners) fn("alpha")
+      for (const fn of listeners) fn("beta")
+      await flush()
+    })
+    expect(element.querySelector('[data-items="true"]')?.textContent).toBe(
+      "ch1:DIV:alpha,ch1:DIV:beta"
+    )
+
+    await act(async () => {
+      root.send(Msg.Toggle())
+      await flush()
+    })
+    expect(listeners.size).toBe(0)
+    expect(cleanups).toBe(1)
+  } finally {
+    await act(async () => {
+      reactRoot.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+test("onMount works with useImperativeHandle, composed refs, bridged h.component, and never runs during SSR", async () => {
+  interface Handle {
+    readonly ping: () => string
+  }
+
+  function HandleBox({ ref }: { readonly ref?: Ref<Handle> }) {
+    useImperativeHandle(ref, () => ({ ping: () => "pong-handle" }), [])
+    return createElement("div", { "data-handle-box": "true" }, "handle")
+  }
+
+  const MountHandle = Mount.make("MountHandle", {}, (handle: Handle) =>
+    Effect.sync(() => handle.ping())
+  )
+
+  const seenReactRefs: Array<string> = []
+  const MountWithRef = Mount.make("MountWithRef", {}, (el: HTMLInputElement) =>
+    Effect.sync(() => `mount:${el.tagName}`)
+  )
+  const InputRef = React.ref<HTMLInputElement>("MountInputRef")
+  const ReadRefTag = Command.make("ReadRefTag", { args: { ref: Renderer.Ref } }, ({ ref }) =>
+    ReactRefs.withRef(ref, (el) => `ref:${(el as HTMLInputElement).tagName}`)
+  )
+
+  const Msg = UiSchema.TaggedEnum({
+    GotHandle: { value: Schema.String },
+    GotInputMount: { value: Schema.String },
+    GotRef: { value: Schema.String }
+  })
+
+  let ssrMountCalls = 0
+  const SsrGuardMount = Mount.make("SsrGuardMount", {}, () =>
+    Effect.sync(() => {
+      ssrMountCalls++
+      return Component.noop
+    })
+  )
+
+  const ChildPage = React.component({
+    name: "MountedChildPage",
+    model: Schema.Struct({ handle: Schema.String, input: Schema.String, refTag: Schema.String }),
+    message: Msg
+  }).make({
+    init: ($) =>
+      $.set({ handle: "", input: "", refTag: "" }).run(
+        ReadRefTag.make({ ref: InputRef }).pipe(
+          Command.map((opt) => Msg.GotRef({ value: Option.getOrElse(opt, () => "none") }))
+        )
+      ),
+    update: {
+      GotHandle: ($, { value }) => $.evolve({ handle: () => value }),
+      GotInputMount: ($, { value }) => $.evolve({ input: () => value }),
+      GotRef: ($, { value }) => $.evolve({ refTag: () => value })
+    },
+    view: (h, model) =>
+      h.element("section", {
+        onMount: SsrGuardMount(),
+        children: [
+          h.element(HandleBox, {
+            ref: (instance) => {
+              seenReactRefs.push(instance === null ? "null" : instance.ping())
+            },
+            onMount: MountHandle().pipe(Mount.map((value) => Msg.GotHandle({ value })))
+          }),
+          h.element("input", {
+            ref: InputRef,
+            onMount: MountWithRef().pipe(Mount.map((value) => Msg.GotInputMount({ value })))
+          }),
+          h.element("span", {
+            "data-summary": "true",
+            children: `${model.handle}|${model.input}|${model.refTag}`
+          })
+        ]
+      })
+  })
+
+  function Slot({ Component: Page }: { readonly Component: ComponentType<{}> }) {
+    return createElement(Page)
+  }
+
+  const Shell = React.component({
+    name: "MountShell",
+    model: Schema.Struct({}),
+    message: Schema.Never
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.element(Slot, { Component: h.component(ChildPage) })
+  })
+
+  // 1. SSR renders markup without ever executing `onMount` bodies.
+  const ssrRenderer = ReactHost.make()
+  const ssrScope = Effect.runSync(Scope.make())
+  try {
+    await Effect.runPromise(
+      Renderer.mount(Shell, {}, ssrRenderer.container).pipe(
+        Effect.provide(ssrRenderer.layer),
+        Scope.provide(ssrScope)
+      )
+    )
+    const html = renderToStaticMarkup(createElement(ssrRenderer.Root))
+    expect(html).toContain('data-handle-box="true"')
+    expect(ssrMountCalls).toBe(0)
+  } finally {
+    await Effect.runPromise(Scope.close(ssrScope, Exit.void))
+  }
+
+  // 2. Live DOM mount runs `onMount` on both HandleBox (with user callback ref) and input (with React.ref).
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  try {
+    await act(async () => {
+      await Effect.runPromise(
+        ReactDomHost.mountEffect(Shell, {}, element).pipe(Scope.provide(scope))
+      )
+      await flush()
+    })
+
+    expect(ssrMountCalls).toBe(1)
+    expect(seenReactRefs).toContain("pong-handle")
+    expect(element.querySelector('[data-summary="true"]')?.textContent).toBe(
+      "pong-handle|mount:INPUT|ref:INPUT"
+    )
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+  expect(seenReactRefs[seenReactRefs.length - 1]).toBe("null")
+})
+
+test("static h.render(view) lifts into $prop with full Effect UI events, refs, onMount, child components, and Base UI cloneElement", async () => {
+  const LinkRef = React.ref<HTMLAnchorElement>("RenderLinkRef")
+  const mountLog: Array<string> = []
+
+  const TrackLink = Mount.make(
+    "TrackLink",
+    { args: { href: Schema.String } },
+    (node: HTMLAnchorElement, initial, changes) =>
+      Effect.gen(function* () {
+        mountLog.push(`mount:${node.tagName}:${initial.href}`)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            mountLog.push(`unmount:${initial.href}`)
+          })
+        )
+        yield* Stream.runForEach(changes, ({ href }) =>
+          Effect.sync(() => {
+            mountLog.push(`href:${href}`)
+          })
+        )
+        return Component.noop
+      })
+  )
+
+  const HeaderEvents = UiSchema.TaggedEnum({
+    HeaderClicked: { count: Schema.Number }
+  })
+  const HeaderMsg = UiSchema.TaggedEnum({ Increment: {} })
+
+  const HeaderChild = React.component({
+    name: "RenderPropHeaderChild",
+    props: Schema.Struct({ title: Schema.String }),
+    model: Schema.Struct({ count: Schema.Number }),
+    message: HeaderMsg,
+    events: HeaderEvents
+  }).make({
+    init: () => ({ count: 0 }),
+    update: {
+      Increment: ($) =>
+        $.evolve({ count: (c) => c + 1 }).emit(
+          HeaderEvents.HeaderClicked({ count: $.model.count + 1 })
+        )
+    },
+    view: (h, model) =>
+      h.element("button", {
+        type: "button",
+        "data-header-btn": "true",
+        onClick: h.event(HeaderMsg.Increment()),
+        children: `${h.props.title}:${model.count}`
+      })
+  })
+
+  function Card({ header, children }: { readonly header?: ReactNode; readonly children?: ReactNode }) {
+    return createElement(
+      "article",
+      { "data-card": "true" },
+      createElement("header", null, header),
+      createElement("div", null, children)
+    )
+  }
+
+  const Msg = UiSchema.TaggedEnum({
+    LinkClicked: {},
+    SetHref: { href: Schema.String },
+    HeaderReported: { count: Schema.Number },
+    FocusLink: {}
+  })
+
+  const App = React.component({
+    name: "StaticRenderPropApp",
+    model: Schema.Struct({
+      href: Schema.String,
+      clicks: Schema.Number,
+      headerCount: Schema.Number
+    }),
+    message: Msg
+  }).make({
+    init: ($) =>
+      $.set({ href: "/v1", clicks: 0, headerCount: 0 }).run(
+        ReactDomCommand.Focus.make({ ref: LinkRef }).pipe(Command.asNoop)
+      ),
+    update: {
+      LinkClicked: ($) => $.evolve({ clicks: (c) => c + 1 }),
+      SetHref: ($, { href }) => $.evolve({ href: () => href }),
+      HeaderReported: ($, { count }) => $.evolve({ headerCount: () => count }),
+      FocusLink: ($) => $.run(ReactDomCommand.Focus.make({ ref: LinkRef }).pipe(Command.asNoop))
+    },
+    view: (h, model) =>
+      h.element(Card, {
+        header: h.render(
+          HeaderChild(h, {
+            props: { title: `H(${model.href})` },
+            onEmit: {
+              HeaderClicked: ({ count }) => Msg.HeaderReported({ count })
+            }
+          })
+        ),
+        children: [
+          h.element(Button, {
+            nativeButton: false,
+            className: "base-ui-link",
+            render: h.render(
+              h.element("a", {
+                href: model.href,
+                ref: LinkRef,
+                "data-link": "true",
+                onMount: TrackLink({ href: model.href }),
+                onClick: h.event(Msg.LinkClicked(), { preventDefault: true })
+              })
+            ),
+            children: `Go (${model.clicks})`
+          }),
+          h.element("span", {
+            "data-state": "true",
+            children: `clicks=${model.clicks},header=${model.headerCount}`
+          })
+        ]
+      })
+  })
+
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  try {
+    let root!: Renderer.Root<any, any, any>
+    await act(async () => {
+      root = await Effect.runPromise(
+        ReactDomHost.mountEffect(App, {}, element).pipe(Scope.provide(scope))
+      )
+      await flush()
+    })
+
+    const link = element.querySelector<HTMLAnchorElement>('[data-link="true"]')!
+    expect(link).not.toBeNull()
+    expect(link.className).toContain("base-ui-link")
+    expect(link.getAttribute("href")).toBe("/v1")
+    expect(document.activeElement).toBe(link)
+    expect(mountLog).toEqual(["mount:A:/v1", "href:/v1"])
+
+    // Clicking the Base UI rendered <a> dispatches h.event with preventDefault: true.
+    let clickEvent!: MouseEvent
+    await act(async () => {
+      clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true })
+      link.dispatchEvent(clickEvent)
+      await flush()
+    })
+    expect(clickEvent.defaultPrevented).toBe(true)
+    expect(element.querySelector('[data-state="true"]')?.textContent).toBe("clicks=1,header=0")
+
+    // Child Effect component inside header: h.render(...) maintains own state and emits to parent.
+    const headerBtn = element.querySelector<HTMLButtonElement>('[data-header-btn="true"]')!
+    expect(headerBtn.textContent).toBe("H(/v1):0")
+    await act(async () => {
+      headerBtn.click()
+      await flush()
+    })
+    expect(headerBtn.textContent).toBe("H(/v1):1")
+    expect(element.querySelector('[data-state="true"]')?.textContent).toBe("clicks=1,header=1")
+
+    // Updating parent state updates $prop children in place (preserving child model & mount).
+    await act(async () => {
+      root.send(Msg.SetHref({ href: "/v2" }))
+      await flush()
+    })
+    expect(link.getAttribute("href")).toBe("/v2")
+    expect(headerBtn.textContent).toBe("H(/v2):1")
+    expect(mountLog).toEqual(["mount:A:/v1", "href:/v1", "href:/v2"])
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+
+  expect(mountLog).toEqual(["mount:A:/v1", "href:/v1", "href:/v2", "unmount:/v1"])
+})
+
+test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneElement + nested Effect children, onMount, StrictMode, and SSR", async () => {
+  const OuterLinkRef = React.ref<HTMLAnchorElement>("OuterBaseUiLink")
+  const itemMountLog: Array<string> = []
+  let ssrMountCalls = 0
+
+  const TrackItem = Mount.make(
+    "TrackItem",
+    { args: { id: Schema.String, label: Schema.String } },
+    (node: HTMLLIElement, initial, changes) =>
+      Effect.gen(function* () {
+        ssrMountCalls++
+        itemMountLog.push(`start:${node.tagName}:${initial.id}:${initial.label}`)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            itemMountLog.push(`stop:${initial.id}`)
+          })
+        )
+        yield* Stream.runForEach(changes, ({ id, label }) =>
+          Effect.sync(() => {
+            itemMountLog.push(`update:${id}:${label}`)
+          })
+        )
+        return Component.noop
+      })
+  )
+
+  const BadgeEvents = UiSchema.TaggedEnum({
+    Pinged: { tag: Schema.String }
+  })
+  const BadgeMsg = UiSchema.TaggedEnum({ Tap: {} })
+
+  const StatusBadge = React.component({
+    name: "DynamicStatusBadge",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.Struct({ taps: Schema.Number }),
+    message: BadgeMsg,
+    events: BadgeEvents
+  }).make({
+    init: () => ({ taps: 0 }),
+    update: {
+      Tap: ($) =>
+        $.evolve({ taps: (t) => t + 1 }).emit(
+          BadgeEvents.Pinged({ tag: `${$.props.label}#${$.model.taps + 1}` })
+        )
+    },
+    view: (h, model) =>
+      h.element("span", {
+        "data-badge": "true",
+        onClick: h.event((e) => {
+          e.stopPropagation()
+          return BadgeMsg.Tap()
+        }),
+        children: `${h.props.label}(${model.taps})`
+      })
+  })
+
+  function ListRenderer({
+    items,
+    renderItem
+  }: {
+    readonly items: ReadonlyArray<{ readonly id: string; readonly label: string }>
+    readonly renderItem: (item: { readonly id: string; readonly label: string }) => ReactNode
+  }) {
+    return createElement("ul", { "data-list": "true" }, items.map((item) => renderItem(item)))
+  }
+
+  function MouseBox({
+    pos,
+    children
+  }: {
+    readonly pos: { readonly x: number; readonly y: number }
+    readonly children: (pos: { readonly x: number; readonly y: number }) => ReactNode
+  }) {
+    return createElement("div", { "data-mouse-box": "true" }, children(pos))
+  }
+
+  const Msg = UiSchema.TaggedEnum({
+    LinkClicked: {},
+    BadgePinged: { tag: Schema.String },
+    MouseClicked: { x: Schema.Number },
+    UpdateState: { disabled: Schema.Boolean, suffix: Schema.String, x: Schema.Number },
+    ClearItems: {}
+  })
+
+  const App = React.component({
+    name: "DynamicRenderPropApp",
+    model: Schema.Struct({
+      disabled: Schema.Boolean,
+      suffix: Schema.String,
+      x: Schema.Number,
+      showItems: Schema.Boolean,
+      log: Schema.Array(Schema.String)
+    }),
+    message: Msg
+  }).make({
+    init: ($) =>
+      $.set({ disabled: false, suffix: "a", x: 10, showItems: true, log: [] }).run(
+        ReactDomCommand.Focus.make({ ref: OuterLinkRef }).pipe(Command.asNoop)
+      ),
+    update: {
+      LinkClicked: ($) => $.evolve({ log: (l) => [...l, "link"] }),
+      BadgePinged: ($, { tag }) => $.evolve({ log: (l) => [...l, `badge:${tag}`] }),
+      MouseClicked: ($, { x }) => $.evolve({ log: (l) => [...l, `mouse:${x}`] }),
+      UpdateState: ($, { disabled, suffix, x }) =>
+        $.evolve({ disabled: () => disabled, suffix: () => suffix, x: () => x }),
+      ClearItems: ($) => $.evolve({ showItems: () => false })
+    },
+    view: (h, model) =>
+      h.element("div", {
+        children: [
+          // Base UI render callback with outer ref, h.event, AND nested Effect child component!
+          h.element(Button, {
+            nativeButton: false,
+            disabled: model.disabled,
+            ref: OuterLinkRef,
+            className: "dynamic-base-btn",
+            render: h.render((props, state) =>
+              h.element("a", {
+                ...props,
+                href: "/dynamic",
+                "data-dyn-link": "true",
+                "data-disabled": String(state.disabled),
+                onClick: h.event(
+                  (e) => {
+                    props.onClick?.(e as any)
+                    return Msg.LinkClicked()
+                  },
+                  { preventDefault: true }
+                ),
+                children: [
+                  StatusBadge(h, {
+                    props: { label: state.disabled ? "off" : "on" },
+                    onEmit: {
+                      Pinged: ({ tag }) => Msg.BadgePinged({ tag })
+                    }
+                  })
+                ]
+              })
+            )
+          }),
+          // Function-as-child with h.event forwarding.
+          h.element(MouseBox, {
+            pos: { x: model.x, y: 99 },
+            children: (pos) =>
+              h.element("button", {
+                type: "button",
+                "data-mouse-btn": "true",
+                onClick: h.event(Msg.MouseClicked({ x: pos.x })),
+                children: `pos:${pos.x}`
+              })
+          }),
+          // Multi-call renderItem with keyed onMount elements.
+          h.element(ListRenderer, {
+            items: model.showItems
+              ? [
+                  { id: "i1", label: `one-${model.suffix}` },
+                  { id: "i2", label: `two-${model.suffix}` }
+                ]
+              : [],
+            renderItem: h.render((item) =>
+              h.element("li", {
+                key: item.id,
+                "data-item": item.id,
+                onMount: TrackItem({ id: item.id, label: item.label }),
+                children: item.label
+              })
+            )
+          }),
+          h.element("output", { "data-log": "true", children: model.log.join("|") })
+        ]
+      })
+  })
+
+  // 1. SSR renders Base UI render callback, nested Effect child, function-as-child, and list items without running onMount.
+  const ssrRenderer = ReactHost.make()
+  const ssrScope = Effect.runSync(Scope.make())
+  try {
+    await Effect.runPromise(
+      Renderer.mount(App, {}, ssrRenderer.container).pipe(
+        Effect.provide(ssrRenderer.layer),
+        Scope.provide(ssrScope)
+      )
+    )
+    const html = renderToStaticMarkup(createElement(ssrRenderer.Root))
+    expect(html).toContain('data-dyn-link="true"')
+    expect(html).toContain("dynamic-base-btn")
+    expect(html).toContain('data-badge="true">on(0)</span>')
+    expect(html).toContain("pos:10")
+    expect(html).toContain("one-a")
+    expect(html).toContain("two-a")
+    expect(ssrMountCalls).toBe(0)
+  } finally {
+    await Effect.runPromise(Scope.close(ssrScope, Exit.void))
+  }
+
+  // 2. Live DOM mount under StrictMode: verify events, Base UI cloneElement, child preservation, onMount changes, and zero React errors.
+  const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+  const renderer = ReactDomHost.make()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  const reactRoot = createRoot(element)
+
+  try {
+    let root!: Renderer.Root<any, any, any>
+    await act(async () => {
+      root = await Effect.runPromise(
+        Renderer.mount(App, {}, renderer.container).pipe(
+          Effect.provide(renderer.layer),
+          Scope.provide(scope)
+        )
+      )
+      reactRoot.render(createElement(StrictMode, null, createElement(renderer.Root)))
+      await flush()
+    })
+
+    const link = element.querySelector<HTMLAnchorElement>('[data-dyn-link="true"]')!
+    expect(link).not.toBeNull()
+    expect(link.className).toContain("dynamic-base-btn")
+    expect(document.activeElement).toBe(link)
+
+    // Clicking the Base UI dynamic <a> dispatches h.event with preventDefault: true.
+    let linkClick!: MouseEvent
+    await act(async () => {
+      linkClick = new MouseEvent("click", { bubbles: true, cancelable: true })
+      link.dispatchEvent(linkClick)
+      await flush()
+    })
+    expect(linkClick.defaultPrevented).toBe(true)
+
+    // Clicking the nested Effect child StatusBadge updates its own model AND emits to parent.
+    const badge = element.querySelector<HTMLSpanElement>('[data-badge="true"]')!
+    expect(badge.textContent).toBe("on(0)")
+    await act(async () => {
+      badge.click()
+      await flush()
+    })
+    expect(badge.textContent).toBe("on(1)")
+
+    // Clicking the function-as-child button dispatches with live `pos.x`.
+    await act(async () => {
+      element.querySelector<HTMLButtonElement>('[data-mouse-btn="true"]')!.click()
+      await flush()
+    })
+    expect(element.querySelector('[data-log="true"]')?.textContent).toBe("link|badge:on#1|mouse:10")
+
+    // Updating state updates StatusBadge props in place (preserving taps=1) and streams onMount arg changes.
+    await act(async () => {
+      root.send(Msg.UpdateState({ disabled: true, suffix: "b", x: 42 }))
+      await flush()
+    })
+    expect(link.getAttribute("data-disabled")).toBe("true")
+    expect(element.querySelector('[data-badge="true"]')?.textContent).toBe("off(1)")
+    await act(async () => {
+      element.querySelector<HTMLButtonElement>('[data-mouse-btn="true"]')!.click()
+      await flush()
+    })
+    expect(element.querySelector('[data-log="true"]')?.textContent).toBe(
+      "link|badge:on#1|mouse:10|mouse:42"
+    )
+    expect(itemMountLog).toContain("update:i1:one-b")
+    expect(itemMountLog).toContain("update:i2:two-b")
+
+    // Clearing list items closes each item's onMount Scope cleanly.
+    await act(async () => {
+      root.send(Msg.ClearItems())
+      await flush()
+    })
+    expect(itemMountLog).toContain("stop:i1")
+    expect(itemMountLog).toContain("stop:i2")
+    expect(errorSpy).not.toHaveBeenCalled()
+  } finally {
+    errorSpy.mockRestore()
+    await act(async () => {
+      reactRoot.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
+test("dynamic render callbacks reject Effect UI refs with an actionable error", () => {
+  const BadRef = React.ref<HTMLDivElement>("BadDynamicRef")
+  const Box = ({ children }: { readonly children: () => ReactNode }) => createElement("div", null, children())
+  const App = React.component({
+    name: "BadDynamicRefApp",
+    model: Schema.Void,
+    message: Schema.Never
+  }).make({
+    init: () => undefined,
+    update: {},
+    view: (h) =>
+      h.element(Box, {
+        children: () => h.element("div", { ref: BadRef })
+      })
+  })
+
+  const renderer = ReactHost.make()
+  const scope = Effect.runSync(Scope.make())
+  try {
+    Effect.runSync(
+      Renderer.mount(App, {}, renderer.container).pipe(
+        Effect.provide(renderer.layer),
+        Scope.provide(scope)
+      )
+    )
+    expect(() => renderToStaticMarkup(createElement(renderer.Root))).toThrow(
+      "Effect UI refs are not supported inside dynamic render callbacks"
+    )
+  } finally {
+    Effect.runSync(Scope.close(scope, Exit.void))
   }
 })

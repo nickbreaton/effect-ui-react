@@ -82,7 +82,7 @@ test("h.render supports static views and render-prop callbacks without modifying
       }) {
         return createElement("div", null, icon, renderThumb?.(42), children)
       }
-      output = h.render(
+      output = renderView(
         h.element(Slider, {
           key: "slider",
           icon: h.render(h.element("span", { children: "vol" })),
@@ -90,12 +90,14 @@ test("h.render supports static views and render-prop callbacks without modifying
           children: h.element("span", { children: "Master" })
         })
       )
-      expect(() => h.render(h.element("button", { onClick: h.event(() => undefined) }))).toThrow("event handlers")
+      expect(() =>
+        renderView(h.element("button", { onClick: h.event(() => undefined) }))
+      ).toThrow("event handlers")
       function HostSlot(_props: { Component: ComponentType<{}> }) {
         return null
       }
       expect(() =>
-        h.render(h.element(HostSlot, { Component: h.component((ch) => ch.element("div")) }))
+        renderView(h.element(HostSlot, { Component: h.component((ch) => ch.element("div")) }))
       ).toThrow("without an owning ReactHost")
       return h.element("div")
     }
@@ -117,7 +119,7 @@ test("function-as-child children callbacks work directly and intrinsic elements 
       function Box({ icon, children }: { icon?: ReactNode; children?: ReactNode }) {
         return createElement("section", null, icon, children)
       }
-      output = h.render([
+      output = renderView([
         h.element(MouseTracker, {
           children: (pos) => h.element("span", { children: `${pos.x},${pos.y}` })
         }),
@@ -181,7 +183,7 @@ test("h.render returns a single ReactElement directly for Base UI render props a
     update: {},
     view: (h) => {
       staticMarkup = renderToStaticMarkup(
-        h.render(
+        renderView(
           h.element(Button, {
             nativeButton: false,
             className: "link-btn",
@@ -191,7 +193,7 @@ test("h.render returns a single ReactElement directly for Base UI render props a
         )
       )
       callbackMarkup = renderToStaticMarkup(
-        h.render(
+        renderView(
           h.element(Button, {
             nativeButton: false,
             disabled: true,

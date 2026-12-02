@@ -1,12 +1,14 @@
 import { Renderer, type View } from "@effect/ui"
-import { Context, Effect, Exit, Layer, Option, Predicate, Schema, Scope } from "effect"
+import { Context, Effect, Exit, Layer, Option, Predicate, Schema, Scope, Stream } from "effect"
 import {
   createElement,
   Fragment,
+  isValidElement,
   useEffect,
   useLayoutEffect,
   useSyncExternalStore,
   type ComponentType,
+  type ReactElement,
   type ReactNode
 } from "react"
 import * as React from "./React"
@@ -20,6 +22,7 @@ import {
   type HostBridgeContext,
   type SubtreeHandle
 } from "./internal/react-component-bridge"
+import { renderView } from "./internal/render-view"
 import { type EventHandlerCache, toReactElement } from "./internal/to-react-element"
 
 const useIsomorphicLayoutEffect =
@@ -29,6 +32,31 @@ const HostNodeBrand = Symbol.for("effect-ui-react/host-node")
 
 function isHostNode(value: unknown): value is HostNode {
   return Predicate.isObject(value) && HostNodeBrand in value
+}
+
+interface MountArgsChannel {
+  readonly make: (args: unknown) => unknown
+  readonly close: (handle: unknown) => void
+  readonly changes: (handle: unknown) => Stream.Stream<unknown>
+}
+
+interface InternalIssuedMount {
+  readonly args: unknown
+  readonly "~args": MountArgsChannel
+  readonly run: (
+    node: unknown,
+    args: unknown,
+    changes: Stream.Stream<unknown>,
+    send: (result: unknown) => Effect.Effect<void>
+  ) => Effect.Effect<void>
+}
+
+interface InternalHostMount {
+  readonly path: string
+  readonly node: HostNode
+  readonly mount: InternalIssuedMount
+  readonly scope: Scope.Scope
+  args: unknown
 }
 
 interface BoundaryState {
@@ -68,6 +96,8 @@ export interface HostNode {
   boundary?: BoundaryState
   /** @internal */
   refCallback?: (instance: unknown) => void
+  /** @internal */
+  renderDispatch?: (msg: unknown) => void
 }
 
 /**
@@ -134,6 +164,26 @@ const RenderShell = React.component({
     ) ?? null) as View.Content<never, never>
 })
 
+const renderDispatchIdentity = (msg: unknown) => msg
+
+const DynamicNodeShell = React.component({
+  name: "DynamicNodeBridge",
+  props: Schema.Struct({
+    node: Schema.Any,
+    dispatch: Schema.Any
+  }),
+  model: Schema.Void,
+  message: Schema.Any
+}).make({
+  init: () => undefined,
+  update: ($, msg) => {
+    const dispatch = $.props.dispatch as ((msg: unknown) => void) | undefined
+    dispatch?.(msg)
+    return $.model
+  },
+  view: (h) => h.props.node as View.Content<any, never>
+})
+
 /**
  * Creates a renderer-agnostic React host for `@effect/ui`.
  * Depends only on `effect`, `@effect/ui`, and `react` (no `react-dom` or DOM globals).
@@ -168,8 +218,22 @@ export function make(options?: Options): Instance {
 
   function getRefCallback(target: HostNode): (instance: unknown) => void {
     if (target.refCallback === undefined) {
+      let userCleanup: (() => void) | undefined
       target.refCallback = (instance: unknown) => {
         target.refTarget = instance == null ? undefined : instance
+        const userRef = target.props.ref
+        if (instance == null && userCleanup !== undefined) {
+          const cleanup = userCleanup
+          userCleanup = undefined
+          cleanup()
+          return
+        }
+        if (typeof userRef === "function") {
+          const cleanup = userRef(instance)
+          userCleanup = typeof cleanup === "function" ? cleanup : undefined
+        } else if (Predicate.isObject(userRef) && "current" in userRef) {
+          ;(userRef as { current: unknown }).current = instance
+        }
       }
     }
     return target.refCallback
@@ -305,11 +369,40 @@ export function make(options?: Options): Instance {
     detach(child)
   }
 
+  function getRenderDispatch(target: HostNode): (msg: unknown) => void {
+    if (target.renderDispatch === undefined) {
+      target.renderDispatch = (msg: unknown) => {
+        target.events?.dispatch("$renderDispatch", renderDispatchIdentity, msg)
+      }
+    }
+    return target.renderDispatch
+  }
+
+  function renderPropNode(propNode: HostNode): ReactElement {
+    let result: ReactElement
+    if (propNode.children.length === 1) {
+      const only = propNode.children[0]
+      if (only.tag !== "$text" && only.tag !== "$prop") {
+        const rendered = toReact(only)
+        result = isValidElement(rendered) ? rendered : createElement(Fragment, null, rendered)
+      } else {
+        result = createElement(Fragment, null, toReact(only))
+      }
+    } else {
+      result = createElement(Fragment, null, ...propNode.children.map(toReact))
+    }
+    propNode.cached = result
+    propNode.dirty = false
+    return result
+  }
+
   function toReact(target: HostNode): ReactNode {
     if (!target.dirty) return target.cached
     let next: ReactNode
     if (target.tag === "$text") {
       next = target.text
+    } else if (target.tag === "$prop") {
+      next = null
     } else if (target.boundary !== undefined) {
       const name = typeof target.props.$name === "string" ? target.props.$name : "EffectComponent"
       next = createElement(getBoundaryComponent(name), {
@@ -324,10 +417,24 @@ export function make(options?: Options): Instance {
       if (target.componentCache === undefined && hasComponentMarkers(target.props)) {
         target.componentCache = new Map()
       }
+      let propOverrides: Record<string, ReactNode> | undefined
+      const normalChildren: Array<ReactNode> = []
+      for (const child of target.children) {
+        if (child.tag === "$prop") {
+          const propName = child.props.$propName
+          if (typeof propName === "string") {
+            propOverrides ??= {}
+            propOverrides[propName] = renderPropNode(child)
+          }
+          continue
+        }
+        normalChildren.push(toReact(child))
+      }
       const attachRef = target.props.$hasRef === true
+      const dispatchMessage = getRenderDispatch(target)
       next = toReactElement(
         target,
-        target.children.map(toReact),
+        normalChildren,
         target.id,
         target.events,
         () => target.events,
@@ -336,7 +443,13 @@ export function make(options?: Options): Instance {
         target.componentCache,
         (entry) => {
           dirtyBridges.add(entry)
-        }
+        },
+        propOverrides,
+        (view) =>
+          renderView(view, {
+            getBinding: () => target.events,
+            dispatchMessage
+          })
       )
     }
     target.cached = next
@@ -344,10 +457,74 @@ export function make(options?: Options): Instance {
     return next
   }
 
+  const afterCommit: Effect.Effect<void> = Effect.suspend(() => {
+    if (pendingBoundaries.size === 0) return Effect.void
+    return Effect.callback<void>((resume) => {
+      const onSettled = () => resume(Effect.void)
+      afterCommitWaiters.add(onSettled)
+      return Effect.sync(() => {
+        afterCommitWaiters.delete(onSettled)
+      })
+    })
+  })
+
+  function owningBoundaryOf(target: HostNode): BoundaryState | undefined {
+    let current: HostNode | undefined = target
+    while (current !== undefined) {
+      if (current.boundary !== undefined) return current.boundary
+      current = current.parent
+    }
+    return undefined
+  }
+
+  const resolveRef = Effect.fnUntraced(function* <Node>(
+    target: Node
+  ): Effect.fn.Return<Option.Option<Node>> {
+    yield* afterCommit
+    if (!isHostNode(target)) return Option.some(target)
+    if (target.refTarget !== undefined) return Option.some(target.refTarget as Node)
+    if (!isConnected(target)) return Option.none()
+    const boundary = owningBoundaryOf(target)
+    if (boundary !== undefined && !boundary.committed) {
+      yield* Effect.callback<void>((resume) => {
+        const onCommit = () => resume(Effect.void)
+        boundary.firstCommitWaiters.add(onCommit)
+        return Effect.sync(() => {
+          boundary.firstCommitWaiters.delete(onCommit)
+        })
+      })
+    }
+    return target.refTarget !== undefined
+      ? Option.some(target.refTarget as Node)
+      : Option.none()
+  })
+
+  const runMount = Effect.fnUntraced(function* (
+    hostMount: Renderer.HostMount<HostNode>,
+    send: (result: unknown) => Effect.Effect<void>
+  ): Effect.fn.Return<void> {
+    const running = hostMount as unknown as InternalHostMount
+    const resolved = yield* resolveRef(running.node)
+    if (Option.isNone(resolved)) return
+    const initialMount = running.mount
+    const changes = Stream.unwrap(
+      Effect.gen(function* () {
+        const kept = running.mount["~args"]
+        let made = running.args
+        if (made === undefined) {
+          const fresh = (made = running.args = kept.make(running.mount.args))
+          yield* Scope.addFinalizer(running.scope, Effect.sync(() => kept.close(fresh)))
+        }
+        return kept.changes(made)
+      })
+    )
+    return yield* initialMount.run(resolved.value, initialMount.args, changes, send)
+  })
+
   const host: Renderer.Host<HostNode> = {
     elements: [React.name],
     controlled: options?.controlled ?? DEFAULT_CONTROLLED,
-    runsMounts: false,
+    runsMounts: runMount,
     ...(options?.head !== undefined ? { head: options.head } : {}),
     createElement: node,
     createText: (text) => ({ ...node("$text"), text }),
@@ -455,26 +632,6 @@ export function make(options?: Options): Instance {
     }
   }
 
-  const afterCommit: Effect.Effect<void> = Effect.suspend(() => {
-    if (pendingBoundaries.size === 0) return Effect.void
-    return Effect.callback<void>((resume) => {
-      const onSettled = () => resume(Effect.void)
-      afterCommitWaiters.add(onSettled)
-      return Effect.sync(() => {
-        afterCommitWaiters.delete(onSettled)
-      })
-    })
-  })
-
-  function owningBoundaryOf(target: HostNode): BoundaryState | undefined {
-    let current: HostNode | undefined = target
-    while (current !== undefined) {
-      if (current.boundary !== undefined) return current.boundary
-      current = current.parent
-    }
-    return undefined
-  }
-
   const reactHost: React.HostService = {
     afterCommit,
     resolve: <Node>(target: Node) => {
@@ -484,26 +641,7 @@ export function make(options?: Options): Instance {
       }
       return Option.some(target)
     },
-    resolveRef: <Node>(target: Node) =>
-      Effect.gen(function* () {
-        yield* afterCommit
-        if (!isHostNode(target)) return Option.some(target)
-        if (target.refTarget !== undefined) return Option.some(target.refTarget as Node)
-        if (!isConnected(target)) return Option.none()
-        const boundary = owningBoundaryOf(target)
-        if (boundary !== undefined && !boundary.committed) {
-          yield* Effect.callback<void>((resume) => {
-            const onCommit = () => resume(Effect.void)
-            boundary.firstCommitWaiters.add(onCommit)
-            return Effect.sync(() => {
-              boundary.firstCommitWaiters.delete(onCommit)
-            })
-          })
-        }
-        return target.refTarget !== undefined
-          ? Option.some(target.refTarget as Node)
-          : Option.none()
-      })
+    resolveRef
   }
 
   const rawLayer = Layer.mergeAll(
@@ -611,9 +749,13 @@ export function make(options?: Options): Instance {
     mountComponent,
     mountRender: (render, initialProps) =>
       mountComponent(RenderShell, { render, reactProps: initialProps }),
+    mountDynamicNode: (dynamicNode, dispatch) =>
+      mountComponent(DynamicNodeShell, { node: dynamicNode, dispatch }),
     renderServerComponent,
     renderServerRender: (render, initialProps) =>
-      renderServerComponent(RenderShell, { render, reactProps: initialProps })
+      renderServerComponent(RenderShell, { render, reactProps: initialProps }),
+    renderServerDynamicNode: (dynamicNode, dispatch) =>
+      renderServerComponent(DynamicNodeShell, { node: dynamicNode, dispatch })
   }
 
   const rootBoundary = container.boundary!

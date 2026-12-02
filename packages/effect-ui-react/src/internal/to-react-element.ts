@@ -1,4 +1,4 @@
-import type { Renderer } from "@effect/ui"
+import type { Renderer, View } from "@effect/ui"
 import { Predicate } from "effect"
 import { createElement, type ElementType, type Key, type ReactElement, type ReactNode } from "react"
 import {
@@ -6,7 +6,9 @@ import {
   createBridgedEffectComponent,
   createRenderBridgeEntry,
   isComponentMarker,
+  isRenderMarker,
   RENDER_FN_TARGET,
+  RenderSymbol,
   type ComponentBridgeCache,
   type ComponentBridgeCacheEntry
 } from "./react-component-bridge"
@@ -56,7 +58,9 @@ export function toReactElement(
   handlerCache?: EventHandlerCache,
   refCallback?: (instance: unknown) => void,
   componentCache?: ComponentBridgeCache,
-  onDirtyBridge?: (entry: ComponentBridgeCacheEntry) => void
+  onDirtyBridge?: (entry: ComponentBridgeCacheEntry) => void,
+  propOverrides?: Readonly<Record<string, ReactNode>>,
+  renderDynamic?: (view: View.Input<any, any>) => ReactElement
 ): ReactElement {
   const isReactComponent = node.tag === "$react"
   const props: Record<string, unknown> = { ...node.attrs }
@@ -64,6 +68,17 @@ export function toReactElement(
 
   for (const [name, value] of Object.entries(node.props)) {
     if (name.startsWith("$")) continue
+    if (isRenderMarker(value)) {
+      if (renderDynamic === undefined) {
+        throw new Error("renderView cannot resolve h.render(...) markers without a render helper")
+      }
+      const spec = value[RenderSymbol]
+      props[name] =
+        spec.kind === "fn"
+          ? (...args: ReadonlyArray<unknown>) => renderDynamic(spec.fn(...args))
+          : renderDynamic(spec.view)
+      continue
+    }
     if (isComponentMarker(value)) {
       if (componentCache === undefined) {
         throw new Error(
@@ -109,6 +124,12 @@ export function toReactElement(
     }
   }
 
+  if (propOverrides !== undefined) {
+    for (const [name, value] of Object.entries(propOverrides)) {
+      props[name] = value
+    }
+  }
+
   if (key !== undefined) {
     props.key = key
   }
@@ -121,6 +142,7 @@ export function toReactElement(
   const handlerNames = Object.keys(binding?.handlers ?? {})
 
   for (const name of handlerNames) {
+    if (name.startsWith("$")) continue
     let wrapper = handlerCache?.get(name)
     if (wrapper === undefined) {
       wrapper = makeEventWrapper(name, readBinding)

@@ -3,9 +3,9 @@ import { Button } from "@base-ui/react/button"
 import { Checkbox } from "@base-ui/react/checkbox"
 import { Field } from "@base-ui/react/field"
 import { Input } from "@base-ui/react/input"
-import { Command, Renderer, View } from "@effect/ui"
+import { Command, Component, Mount, Renderer, View } from "@effect/ui"
 import { Html } from "@effect/ui/html"
-import { Schema } from "effect"
+import { Context, Effect, Schema } from "effect"
 import type { ComponentType, ReactElement, ReactNode, Ref } from "react"
 import { expectTypeOf } from "vitest"
 import * as React from "./React"
@@ -43,6 +43,25 @@ class FetchRouteLabel extends Command.Service<FetchRouteLabel>()("test/FetchRout
   success: Schema.String
 }) {}
 
+class MountService extends Context.Service<MountService, { readonly tag: string }>()(
+  "test/MountService"
+) {}
+
+interface FancyHandle {
+  readonly focusFancy: () => void
+}
+
+function FancyComp(_props: {
+  readonly label: string
+  readonly ref?: Ref<FancyHandle> | undefined
+}) {
+  return null
+}
+
+function NativeOnMountComp(_props: { readonly onMount?: () => void }) {
+  return null
+}
+
 function RouteSlot(_props: {
   readonly route: string
   readonly Component: ComponentType<{ readonly route: string }>
@@ -56,17 +75,39 @@ function TypedInput(_props: {
 }) { return null }
 
 export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement) {
-  // Static and callback h.render (returns ReactElement, assignable to ReactNode and Base UI render props)
+  // Static and callback h.render (returns ReactElement when R = never, and bubbles R when non-never)
   expectTypeOf(h.render(h.element("strong", { children: "Label" }))).toEqualTypeOf<ReactElement>()
   expectTypeOf(
     h.render(h.element(Required, { title: "Label", children: "Child" }))
   ).toEqualTypeOf<ReactElement>()
 
-  // @ts-expect-error h.render cannot satisfy Effect service requirements.
-  h.render(h.element("div", { children: new View.ContainerBuilder<Message, "ExampleService">("div") }))
+  // Service requirements inside static h.render(view), dynamic h.render(fn), and function-as-child bubble up.
+  const serviceChild = new View.ContainerBuilder<Message, "ExampleService">("div")
+  expectTypeOf(
+    h.element(Slider, {
+      value: 50,
+      icon: h.render(h.element("div", { children: [serviceChild] }))
+    })
+  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
+  expectTypeOf(
+    h.element(Slider, {
+      value: 50,
+      renderThumb: h.render((v) => {
+        expectTypeOf(v).toEqualTypeOf<number>()
+        return h.element("div", { children: [serviceChild] })
+      })
+    })
+  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
+  expectTypeOf(
+    h.element(MouseTracker, {
+      children: (pos) => {
+        expectTypeOf(pos).toEqualTypeOf<{ x: number; y: number }>()
+        return h.element("div", { children: [serviceChild] })
+      }
+    })
+  ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
 
   // Children service requirements bubble up through h.element for both intrinsic tags and components.
-  const serviceChild = new View.ContainerBuilder<Message, "ExampleService">("div")
   expectTypeOf(
     h.element(Required, { title: "With service", children: [serviceChild] })
   ).toEqualTypeOf<View.Element<Message, "ExampleService">>()
@@ -322,4 +363,60 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
   h.element(RouteSlot, { route: "/home", Component: h.component(ExtraPropsPage) })
   // @ts-expect-error Non-React vocabulary components cannot be bridged with h.component.
   h.component(HtmlOnlyPage)
+
+  // onMount typing, node checking, and Effect service requirement bubbling.
+  const DrawCanvas = Mount.make(
+    "DrawCanvas",
+    { args: { points: Schema.Array(Schema.Number) } },
+    (_canvas: HTMLCanvasElement) => Effect.succeed(Component.noop)
+  )
+  const MeasureWidth = Mount.make("MeasureWidth", {}, (el: HTMLElement) =>
+    Effect.sync(() => el.offsetWidth)
+  )
+  const ServiceMount = Mount.make("ServiceMount", {}, (_el: HTMLElement) =>
+    Effect.gen(function* () {
+      yield* MountService
+      return Component.noop
+    })
+  )
+  const FancyHandleMount = Mount.make("FancyHandleMount", {}, (handle: FancyHandle) =>
+    Effect.gen(function* () {
+      yield* MountService
+      handle.focusFancy()
+      return Component.noop
+    })
+  )
+
+  expectTypeOf(
+    h.element("canvas", { onMount: DrawCanvas({ points: [1, 2, 3] }) })
+  ).toEqualTypeOf<View.Element<Message, never>>()
+
+  expectTypeOf(
+    h.element("div", {
+      onMount: MeasureWidth().pipe(Mount.map((volume) => ({ _tag: "Volume" as const, volume })))
+    })
+  ).toEqualTypeOf<View.Element<Message, never>>()
+
+  expectTypeOf(
+    h.element("div", { onMount: ServiceMount() })
+  ).toEqualTypeOf<View.Element<Message, MountService>>()
+
+  expectTypeOf(
+    h.element("div", { onMount: Math.random() > 0.5 ? ServiceMount() : undefined })
+  ).toEqualTypeOf<View.Element<Message, MountService>>()
+
+  expectTypeOf(
+    h.element(FancyComp, { label: "ok", onMount: FancyHandleMount() })
+  ).toEqualTypeOf<View.Element<Message, MountService>>()
+
+  h.element(NativeOnMountComp, { onMount: () => {} })
+
+  // @ts-expect-error HTMLCanvasElement mount is rejected on a div element.
+  h.element("div", { onMount: DrawCanvas({ points: [] }) })
+  // @ts-expect-error Unmapped mount result (number) is rejected by onMount.
+  h.element("div", { onMount: MeasureWidth() })
+  // @ts-expect-error HTMLCanvasElement mount is rejected on an input component.
+  h.element(TypedInput, { value: "hi", onMount: DrawCanvas({ points: [] }) })
+  // @ts-expect-error HTMLElement mount is rejected on a custom imperative-handle component.
+  h.element(FancyComp, { label: "bad", onMount: ServiceMount() })
 }

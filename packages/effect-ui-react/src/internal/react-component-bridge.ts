@@ -13,6 +13,22 @@ import {
 export const ComponentSymbol = Symbol.for("effect-ui-react/component")
 export const RENDER_FN_TARGET = Symbol.for("effect-ui-react/render-fn")
 export const ComponentRequirementsSymbol = Symbol.for("effect-ui-react/component-requirements")
+export const RenderSymbol = Symbol.for("effect-ui-react/render")
+
+export type RenderSpec =
+  | { readonly kind: "view"; readonly view: View.Input<any, any> }
+  | {
+      readonly kind: "fn"
+      readonly fn: (...args: ReadonlyArray<unknown>) => View.Input<any, any>
+    }
+
+export interface RenderMarker {
+  readonly [RenderSymbol]: RenderSpec
+}
+
+export function isRenderMarker(value: unknown): value is RenderMarker {
+  return Predicate.isObject(value) && RenderSymbol in value
+}
 
 /**
  * A real React `FunctionComponent<P>` produced by `React.toComponent(...)`,
@@ -81,6 +97,10 @@ export interface HostBridgeContext {
     render: (h: any, props: any) => View.Input<any, any>,
     initialProps: unknown
   ) => SubtreeHandle
+  readonly mountDynamicNode: (
+    node: View.Node<any, any>,
+    dispatch: (msg: unknown) => void
+  ) => SubtreeHandle
   readonly renderServerComponent: (
     component: EffectComponentAny,
     initialProps: unknown
@@ -88,6 +108,10 @@ export interface HostBridgeContext {
   readonly renderServerRender: (
     render: (h: any, props: any) => View.Input<any, any>,
     initialProps: unknown
+  ) => ReactNode
+  readonly renderServerDynamicNode: (
+    node: View.Node<any, any>,
+    dispatch: (msg: unknown) => void
   ) => ReactNode
 }
 
@@ -111,6 +135,7 @@ interface BridgeInstanceBox {
   bridge: HostBridgeContext
   handle: SubtreeHandle | undefined
   latestProps: unknown
+  updatingProps: boolean
   hasServerSnapshot: boolean
   serverSnapshotProps: unknown
   serverSnapshot: ReactNode
@@ -132,6 +157,7 @@ function createBridgeInstanceBox(
     bridge,
     handle: undefined,
     latestProps: initialProps,
+    updatingProps: false,
     hasServerSnapshot: false,
     serverSnapshotProps: undefined,
     serverSnapshot: null,
@@ -143,6 +169,7 @@ function createBridgeInstanceBox(
         const handle = mount(box.bridge, box.latestProps)
         box.handle = handle
         box.unsubscribeBoundary = handle.boundary.subscribe(() => {
+          if (box.updatingProps) return
           for (const current of listeners) current()
         })
       }
@@ -198,7 +225,12 @@ export function createBridgedEffectComponent(
     box.bridge = bridge
     if (!shallowEqual(box.latestProps, reactProps)) {
       box.latestProps = reactProps
-      box.handle?.setProps(reactProps)
+      box.updatingProps = true
+      try {
+        box.handle?.setProps(reactProps)
+      } finally {
+        box.updatingProps = false
+      }
     }
 
     return useSyncExternalStore(box.subscribe, box.getSnapshot, box.getServerSnapshot)
@@ -279,7 +311,12 @@ export function createRenderBridgeEntry(
     }
     if (prev.render !== latestFn || !shallowEqual(prev.reactProps, reactProps)) {
       box.latestProps = nextProps
-      box.handle?.setProps(nextProps)
+      box.updatingProps = true
+      try {
+        box.handle?.setProps(nextProps)
+      } finally {
+        box.updatingProps = false
+      }
     }
 
     return useSyncExternalStore(box.subscribe, box.getSnapshot, box.getServerSnapshot)
@@ -289,3 +326,50 @@ export function createRenderBridgeEntry(
   ;(entry as { Wrapper: ComponentType<any> }).Wrapper = RenderBridged
   return entry
 }
+
+export interface DynamicNodeBridgeProps {
+  readonly node: View.Node<any, any>
+  readonly dispatch: (msg: unknown) => void
+}
+
+/**
+ * Stable React component used for per-node runtime mounting inside dynamic
+ * `h.render((...args) => ...)` and function-as-child callbacks (Effect child
+ * components, `onMount`, or nested `h.component` props).
+ */
+export function DynamicNodeBridge(props: DynamicNodeBridgeProps): ReactNode {
+  const bridge = useContext(ReactHostContext)
+  if (bridge === undefined) {
+    throw new Error(
+      "effect-ui-react: dynamic render callbacks with Effect UI child components or onMount require an owning ReactHost / ReactDomHost."
+    )
+  }
+  const [box] = useState(() =>
+    createBridgeInstanceBox(
+      bridge,
+      props,
+      (currentBridge, next) => {
+        const input = next as DynamicNodeBridgeProps
+        return currentBridge.mountDynamicNode(input.node, input.dispatch)
+      },
+      (currentBridge, next) => {
+        const input = next as DynamicNodeBridgeProps
+        return currentBridge.renderServerDynamicNode(input.node, input.dispatch)
+      }
+    )
+  )
+  box.bridge = bridge
+  const prev = box.latestProps as DynamicNodeBridgeProps
+  if (prev.node !== props.node || prev.dispatch !== props.dispatch) {
+    box.latestProps = props
+    box.updatingProps = true
+    try {
+      box.handle?.setProps(props)
+    } finally {
+      box.updatingProps = false
+    }
+  }
+
+  return useSyncExternalStore(box.subscribe, box.getSnapshot, box.getServerSnapshot)
+}
+DynamicNodeBridge.displayName = "DynamicNodeBridge"

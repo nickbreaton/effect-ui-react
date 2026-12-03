@@ -1,13 +1,13 @@
-import { Component, View } from "effect/ui"
-import { Schema } from "effect"
-import { createElement, useContext, useMemo, type ReactNode } from "react"
-import { wrapHelper } from "./wrap-helper"
-import { reactEl, eventHandler, renderProp, componentProp } from "./react-element"
+import { View, UiAtom } from "effect/ui"
+import { Atom, type AtomRegistry } from "effect/reactivity"
 import {
-  ReactHostContext,
+  makeSource,
   type BoundaryStore,
+  type DynamicNodeSource,
   type EffectComponentAny,
   type HostBridgeContext,
+  type RenderSource,
+  type Source,
   type SubtreeHandle
 } from "./react-component-bridge"
 
@@ -16,162 +16,186 @@ export interface PlacementHandle extends SubtreeHandle {
 }
 
 interface Entry {
-  readonly id: number
+  readonly id: string
   readonly component: EffectComponentAny
   readonly props: unknown
   readonly handle: PlacementHandle
 }
 
-type Request = { readonly id: number; readonly entry?: Entry }
+type Owners = ReadonlyMap<string, ReadonlyArray<Entry>>
 
-function PlacementProvider(props: {
-  readonly onRegister: (request: Request) => void
-  readonly children?: ReactNode
-}) {
-  const parent = useContext(ReactHostContext)
-  const bridge = useMemo((): HostBridgeContext | undefined => {
-    if (parent === undefined) return undefined
-    let nextId = 0
-    const mount = (component: EffectComponentAny, initialProps: unknown): PlacementHandle => {
-      const id = nextId++
-      let store: BoundaryStore | undefined
-      let unsubscribe: (() => void) | undefined
-      let closed = false
-      const listeners = new Set<() => void>()
-      const publish = () => {
-        for (const listener of listeners) listener()
-      }
-      const handle: PlacementHandle = {
-        attach: (next) => {
-          unsubscribe?.()
-          store = next
-          unsubscribe = store?.subscribe(publish)
-        },
-        boundary: {
-          subscribe: (listener) => {
-            listeners.add(listener)
-            return () => { listeners.delete(listener) }
-          },
-          getSnapshot: () => store?.getSnapshot() ?? null
-        },
-        setProps: (next) => {
-          if (!closed) props.onRegister({ id, entry: { id, component, props: next, handle } })
-        },
-        close: () => {
-          if (closed) return
-          closed = true
-          unsubscribe?.()
-          store = undefined
-          props.onRegister({ id })
-        }
-      }
-      handle.setProps(initialProps)
-      return handle
-    }
-    return {
-      mountComponent: mount,
-      mountRender: (render, reactProps) => mount(RenderPlacement as unknown as EffectComponentAny, { render, reactProps }),
-      mountDynamicNode: (node, dispatch) => mount(NodePlacement as EffectComponentAny, { node, dispatch }),
-      // Preserve the server snapshot path: server rendering never subscribes to
-      // placements, and its temporary roots must close before returning markup.
-      renderServerComponent: parent.renderServerComponent,
-      renderServerRender: parent.renderServerRender,
-      renderServerDynamicNode: parent.renderServerDynamicNode
-    }
-  }, [parent, props.onRegister])
-  return createElement(ReactHostContext.Provider, { value: bridge }, props.children)
+const EMPTY: ReadonlyArray<Entry> = []
+const NO_OWNERS: Owners = new Map()
+
+// React-created children waiting to be declared by their Effect owner, grouped
+// by the owner's component name, then by the owner instance's `h.id`. Values
+// live in the host's AtomRegistry, so each registry (and each test) starts
+// empty, and a member is dropped once its last reader unmounts.
+const placementsAtom = Atom.family((_name: string) => Atom.make<Owners>(NO_OWNERS))
+
+const Placements = UiAtom.family(placementsAtom, { name: "ReactPlacements" })
+
+function setEntries(
+  registry: AtomRegistry.AtomRegistry,
+  name: string,
+  owner: string,
+  update: (entries: ReadonlyArray<Entry>) => ReadonlyArray<Entry>
+) {
+  const atom = placementsAtom(name)
+  const owners = new Map(registry.get(atom))
+  const next = update(owners.get(owner) ?? EMPTY)
+  if (next.length === 0) owners.delete(owner)
+  else owners.set(owner, next)
+  registry.set(atom, owners)
 }
 
-const RenderPlacement = Component.define({
-  name: "ReactRenderPlacement",
-  props: Schema.Struct({ render: Schema.Any, reactProps: Schema.Any }),
-  model: Schema.Null,
-  message: Schema.Any
-}).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) => {
-    const helper = wrapHelper(Object.assign(Object.create(h), {
-      el: reactEl,
-      event: eventHandler,
-      render: renderProp,
-      component: componentProp
-    }))
-    return placeChildren(h.props.render(helper, h.props.reactProps))
-  }
-})
+/** The hidden `reads` entry every `React.component` declares. */
+export const placementsReadKey = "~reactPlacements"
 
-const NodePlacement = Component.define({
-  name: "ReactNodePlacement",
-  props: Schema.Struct({ node: Schema.Any, dispatch: Schema.Any }),
-  model: Schema.Null,
-  message: Schema.Any
-}).make({
-  init: () => null,
-  update: ($, message) => {
-    $.props.dispatch(message)
-    return $.model
-  },
-  view: (h) => placeChildren(h.props.node)
-})
+export function placementsRead(name: string) {
+  // Optional, so Scenes and direct `view` calls see no placements instead of
+  // requiring a value for this internal key.
+  return { owner: Placements, optional: true, select: () => name }
+}
 
-const Registry = Component.define({
-  name: "ReactChildPlacements",
-  model: Schema.Array(Schema.Any),
-  message: Schema.Any,
-  slots: ["content"]
-}).make({
-  init: () => [],
-  update: ($, request: Request) => {
-    const entries = $.model as Array<Entry>
-    if (request.entry === undefined) return entries.filter((entry) => entry.id !== request.id)
-    const index = entries.findIndex((entry) => entry.id === request.id)
-    if (index === -1) return [...entries, request.entry]
-    return entries.map((entry, at) => at === index ? request.entry : entry)
-  },
-  view: (h, entries) => new View.ContainerBuilder<any, any, Record<string, unknown>>("$react")
-    .prop("$component", PlacementProvider)
-    .on("onRegister", ([request]: ReadonlyArray<Request>) => request)
-    .children(
-      h.slots.content,
-      ...entries.map((entry: Entry) => new View.ContainerBuilder<any, any, Record<string, unknown>>("$placement")
-        .key(String(entry.id))
-        .prop("$placementHandle", entry.handle)
-        .children((entry.component as any)(h, { key: String(entry.id), props: entry.props })))
-    )
-})
+const ownerIdName = "~react-placements"
+
+let nextEntryId = 0
 
 /**
- * Keep React-created children in their originating Effect tree. Slots retain
- * the original markup's event owner; registered children inherit the registry's
- * environment. Headless views and slots need their own registration boundary.
+ * The bridge a component's `$boundary` provides to React descendants. Mounts
+ * become entries the owner's view declares as ordinary Effect children, so
+ * they keep the owner's environment, shared owners and collected reports.
  */
-export function placeChildren(content: View.Input<any, any>): View.Content<any, any> {
-  const visit = (node: View.Node<any, any>): View.Node<any, any> => {
-    if (node._tag === "Child") return {
-      ...node,
-      view: node.view === undefined ? undefined : (parts: unknown) => placeChildren(node.view!(parts)),
-      slots: node.slots === undefined ? undefined : Object.fromEntries(
-        Object.entries(node.slots).map(([key, value]) => [key, placeChildren(value)])
-      )
+export function makePlacementBridge(
+  name: string,
+  owner: string,
+  parent: HostBridgeContext,
+  registry: AtomRegistry.AtomRegistry,
+  shell: EffectComponentAny
+): HostBridgeContext {
+  // The owner re-renders only when a placement is added or removed. Props
+  // React passes later go through the placement's own source to the shell:
+  // re-rendering the owner for them would hand React libraries fresh inline
+  // props, which would update the placement again, forever.
+  const mount = (shellProps: Omit<PlacementShellProps, "props">, initialProps: unknown): PlacementHandle => {
+    const id = String(nextEntryId++)
+    const props = makeSource(initialProps)
+    let store: BoundaryStore | undefined
+    let unsubscribe: (() => void) | undefined
+    let closed = false
+    const listeners = new Set<() => void>()
+    const publish = () => {
+      for (const listener of listeners) listener()
     }
-    if (node._tag !== "Element") return node
-    return { ...node, children: node.children.map(visit) }
+    const handle: PlacementHandle = {
+      attach: (next) => {
+        unsubscribe?.()
+        store = next
+        unsubscribe = store?.subscribe(publish)
+      },
+      boundary: {
+        subscribe: (listener) => {
+          listeners.add(listener)
+          return () => {
+            listeners.delete(listener)
+          }
+        },
+        getSnapshot: () => store?.getSnapshot() ?? null
+      },
+      setProps: (next) => {
+        if (!closed) props.set(next)
+      },
+      close: () => {
+        if (closed) return
+        closed = true
+        unsubscribe?.()
+        unsubscribe = undefined
+        store = undefined
+        setEntries(registry, name, owner, (entries) => entries.filter((entry) => entry.id !== id))
+      }
+    }
+    const entry: Entry = { id, component: shell, props: { ...shellProps, props }, handle }
+    setEntries(registry, name, owner, (entries) => [...entries, entry])
+    return handle
   }
-  const nodes = View.children([content]).map(visit)
   return {
-    _tag: "Child",
-    component: Registry,
-    key: "",
-    props: {},
-    onEmit: () => undefined,
-    fallback: undefined,
-    onFailure: undefined,
-    view: undefined,
-    slots: { content: nodes }
+    mountComponent: (target, initialProps) => mount({ target }, initialProps),
+    mountRender: (render, reactProps) => {
+      // Render bridges update with `{ render, reactProps }`; only the React
+      // props change here, the callback arrives through its own source.
+      const handle = mount({ render }, reactProps)
+      return {
+        ...handle,
+        setProps: (next) => handle.setProps((next as { readonly reactProps: unknown }).reactProps)
+      }
+    },
+    mountDynamicNode: (node) => mount({ node }, undefined),
+    // Server rendering never subscribes, so placements never register there.
+    renderServerComponent: parent.renderServerComponent,
+    renderServerRender: parent.renderServerRender,
+    renderServerDynamicNode: parent.renderServerDynamicNode
   }
 }
 
-export function isPlacementRegistry(node: View.Child<any, any>): boolean {
-  return node.component === Registry
+/** What the `ReactPlacement` shell renders: one of a component, render callback or dynamic node. */
+export interface PlacementShellProps {
+  readonly target?: EffectComponentAny | undefined
+  readonly render?: RenderSource | undefined
+  readonly node?: DynamicNodeSource | undefined
+  readonly props: Source<unknown>
+}
+
+function placedChildren(h: View.Helper<any, any>, entries: ReadonlyArray<Entry>) {
+  return entries.map((entry) =>
+    new View.ContainerBuilder<any, any, Record<string, unknown>>("$placement")
+      .key(entry.id)
+      .prop("$placementHandle", entry.handle)
+      .children((entry.component as any)(h, { key: entry.id, props: entry.props }))
+  )
+}
+
+/**
+ * Wraps a `React.component` view in its `$boundary`, appending the children
+ * React descendants placed through this instance's bridge.
+ *
+ * Content this view hands to a child (a headless `view` or `slots`) renders
+ * inside that child, so it gets a `$placementScope` with its own owner id:
+ * React mounts inside it are declared there and owned by the child instance,
+ * keeping the child's shared state and Layers in scope.
+ */
+export function boundaryView(
+  name: string,
+  h: View.Helper<any, any> & { readonly reads?: Record<string, unknown> },
+  content: View.Input<any, any>
+): View.Content<any, any> {
+  const owners = h.reads?.[placementsReadKey] as Owners | undefined
+
+  const container = (tag: "$boundary" | "$placementScope", owner: string, inner: View.Input<any, any>) =>
+    new View.ContainerBuilder<any, any, Record<string, unknown>>(tag)
+      .prop("$name", name)
+      .prop("$placementOwner", owner)
+      .children(...visitAll(inner, owner), ...placedChildren(h, owners?.get(owner) ?? EMPTY))
+
+  // Scope ids follow the view's shape (`parent.index` and `parent.index:slot`),
+  // so a child calling its `view` again on its own gets the same ids.
+  const visitAll = (inner: View.Input<any, any>, parent: string) => {
+    let index = 0
+    const visit = (node: View.Node<any, any>): View.Node<any, any> => {
+      if (node._tag === "Element") return { ...node, children: node.children.map(visit) }
+      if (node._tag !== "Child" || (node.view === undefined && node.slots === undefined)) return node
+      const at = `${parent}.${index++}`
+      const view = node.view
+      return {
+        ...node,
+        view: view === undefined ? undefined : (parts: unknown) => container("$placementScope", at, view(parts)),
+        slots: node.slots === undefined ? undefined : Object.fromEntries(
+          Object.entries(node.slots).map(([slot, value]) => [slot, container("$placementScope", `${at}:${slot}`, value)])
+        )
+      }
+    }
+    return View.children([inner]).map(visit)
+  }
+
+  return container("$boundary", h.id(ownerIdName), content)
 }

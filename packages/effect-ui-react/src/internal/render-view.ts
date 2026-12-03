@@ -1,6 +1,5 @@
 import { type Renderer, View } from "effect/ui"
 import { createElement, Fragment, type Key, type ReactElement, type ReactNode } from "react"
-import { isPlacementRegistry } from "./child-placement"
 import { DynamicNodeBridge, isComponentMarker } from "./react-component-bridge"
 import { toReactElement } from "./to-react-element"
 
@@ -141,7 +140,6 @@ export function renderView<Msg>(
   function render(node: View.Node<Msg, unknown>, index: number): ReactNode {
     if (node._tag === "Text") return node.text
     if (node._tag === "Child") {
-      if (isPlacementRegistry(node)) return renderNodes(View.children([node.slots?.content]))
       if (runtime === undefined) {
         throw new Error(
           "renderView supports only text and elements, not Effect UI child components or slot outlets"

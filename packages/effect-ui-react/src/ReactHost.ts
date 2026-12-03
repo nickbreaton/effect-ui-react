@@ -1,7 +1,8 @@
-import { Renderer, type View } from "effect/ui"
+import { Renderer, Subscription, type View } from "effect/ui"
 import type { Component } from "effect/ui"
 import type * as AsyncResult from "effect/reactivity/AsyncResult"
-import { Context, Effect, Exit, Layer, Option, Predicate, Schema, Scope, Stream } from "effect"
+import * as AtomRegistry from "effect/reactivity/AtomRegistry"
+import { Context, Effect, Exit, Layer, Option, Predicate, Queue, Schema, Scope, Stream } from "effect"
 import {
   createElement,
   Fragment,
@@ -22,9 +23,12 @@ import {
   type ComponentBridgeCacheEntry,
   type EffectComponentAny,
   type HostBridgeContext,
+  type DynamicNodeSource,
+  type RenderSource,
+  type Source,
   type SubtreeHandle
 } from "./internal/react-component-bridge"
-import type { PlacementHandle } from "./internal/child-placement"
+import { makePlacementBridge, type PlacementHandle, type PlacementShellProps } from "./internal/child-placement"
 import { renderView } from "./internal/render-view"
 import { type EventHandlerCache, toReactElement } from "./internal/to-react-element"
 
@@ -60,6 +64,11 @@ interface InternalHostMount {
   readonly mount: InternalIssuedMount
   readonly scope: Scope.Scope
   args: unknown
+}
+
+interface BoundaryProps {
+  readonly boundary: BoundaryState
+  readonly bridge?: HostBridgeContext | undefined
 }
 
 interface BoundaryState {
@@ -101,6 +110,8 @@ export interface HostNode {
   refCallback?: (instance: unknown) => void
   /** @internal */
   renderDispatch?: (msg: unknown) => void
+  /** @internal */
+  placementBridge?: HostBridgeContext
 }
 
 export interface RootProps {
@@ -200,20 +211,41 @@ function hasComponentMarkers(props: Readonly<Record<string, unknown>>): boolean 
 
 const DEFAULT_CONTROLLED: ReadonlySet<string> = new Set(["value", "checked", "selected"])
 
+const SourceChanged = Symbol.for("effect-ui-react/source-changed")
+
+interface SourceChanged {
+  readonly [SourceChanged]: number
+}
+
+const isSourceChanged = (msg: unknown): msg is SourceChanged =>
+  Predicate.isObject(msg) && SourceChanged in msg
+
+// Re-renders a shell when React hands its source a new value.
+const followSource = (source: Source<unknown>, name = "source") =>
+  Subscription.make(name, Stream.callback<SourceChanged>(Effect.fnUntraced(function* (queue) {
+    yield* Effect.acquireRelease(
+      Effect.sync(() => source.subscribe(() => {
+        Queue.offerUnsafe(queue, { [SourceChanged]: source.version() })
+      })),
+      (unsubscribe) => Effect.sync(unsubscribe)
+    )
+  })))
+
 const RenderShell = React.component({
   name: "ReactComponentBridge",
   props: Schema.Struct({
     render: Schema.Any,
     reactProps: Schema.Any
   }),
-  model: Schema.Struct({}),
-  message: Schema.Never
+  model: Schema.Number,
+  message: Schema.Any
 }).make({
-  init: () => ({}),
-  update: {},
+  init: ($) => ($.props.render as RenderSource).version(),
+  subscriptions: ($) => [followSource($.props.render as RenderSource)],
+  update: ($, msg) => isSourceChanged(msg) ? msg[SourceChanged] : $.model,
   view: (h) =>
-    ((h.props.render as (h: React.H<never>, props: unknown) => View.Input<never, unknown>)(
-      h,
+    (((h.props.render as RenderSource).current() as (h: React.H<never>, props: unknown) => View.Input<never, unknown>)(
+      h as unknown as React.H<never>,
       h.props.reactProps
     ) ?? null) as View.Content<never, never>
 })
@@ -222,20 +254,59 @@ const renderDispatchIdentity = (msg: unknown) => msg
 
 const DynamicNodeShell = React.component({
   name: "DynamicNodeBridge",
-  props: Schema.Struct({
-    node: Schema.Any,
-    dispatch: Schema.Any
-  }),
-  model: Schema.Void,
+  props: Schema.Struct({ source: Schema.Any }),
+  model: Schema.Number,
   message: Schema.Any
 }).make({
-  init: () => undefined,
+  init: ($) => ($.props.source as DynamicNodeSource).version(),
+  subscriptions: ($) => [followSource($.props.source as DynamicNodeSource)],
   update: ($, msg) => {
-    const dispatch = $.props.dispatch as ((msg: unknown) => void) | undefined
-    dispatch?.(msg)
+    if (isSourceChanged(msg)) return msg[SourceChanged]
+    ;($.props.source as DynamicNodeSource).current().dispatch(msg)
     return $.model
   },
-  view: (h) => h.props.node as View.Content<any, never>
+  view: (h) => (h.props.source as DynamicNodeSource).current().node as View.Content<any, never>
+})
+
+// Renders one React-created child inside its Effect owner. Its props, render
+// callback or node arrive through sources, so React updates re-render only
+// this shell, never the owner.
+const PlacementShell = React.component({
+  name: "ReactPlacement",
+  props: Schema.Struct({
+    target: Schema.Any,
+    render: Schema.Any,
+    node: Schema.Any,
+    props: Schema.Any
+  }),
+  model: Schema.Number,
+  message: Schema.Any
+}).make({
+  init: () => 0,
+  subscriptions: ($) => {
+    const { render, node, props } = $.props as PlacementShellProps
+    return [
+      followSource(props, "props"),
+      ...(render === undefined ? [] : [followSource(render, "render")]),
+      ...(node === undefined ? [] : [followSource(node, "node")])
+    ]
+  },
+  update: ($, msg) => {
+    if (isSourceChanged(msg)) return $.model + 1
+    ;($.props as PlacementShellProps).node?.current().dispatch(msg)
+    return $.model
+  },
+  view: (h) => {
+    const { target, render, node, props } = h.props as PlacementShellProps
+    if (node !== undefined) return node.current().node as View.Content<any, never>
+    if (render !== undefined) {
+      return ((render.current() as (h: React.H<never>, props: unknown) => View.Input<never, unknown>)(
+        h as unknown as React.H<never>,
+        props.current()
+      ) ?? null) as View.Content<never, never>
+    }
+    return (target as any)(h, { props: props.current() })
+  }
 })
 
 /**
@@ -248,8 +319,11 @@ export function make(options?: Options): Instance {
   const dirtyBridges = new Set<ComponentBridgeCacheEntry>()
   const pendingBoundaries = new Set<BoundaryState>()
   const afterCommitWaiters = new Set<() => void>()
-  const boundaryComponents = new Map<string, ComponentType<{ readonly boundary: BoundaryState }>>()
+  const boundaryComponents = new Map<string, ComponentType<BoundaryProps>>()
   let attachedContext: Context.Context<any> | undefined
+  // Placements are written to the registry React.component readers resolve:
+  // the app's own when one is provided above the host, otherwise this one.
+  let hostRegistry: AtomRegistry.AtomRegistry = AtomRegistry.make()
 
   function flushFirstCommitWaiters(boundary: BoundaryState) {
     if (boundary.firstCommitWaiters.size === 0) return
@@ -314,11 +388,15 @@ export function make(options?: Options): Instance {
     return snapshot
   }
 
-  function getBoundaryComponent(name: string): ComponentType<{ readonly boundary: BoundaryState }> {
+  function getBoundaryComponent(name: string): ComponentType<BoundaryProps> {
     let Boundary = boundaryComponents.get(name)
     if (Boundary === undefined) {
-      const Component = ({ boundary }: { readonly boundary: BoundaryState }) =>
-        useBoundarySnapshot(boundary)
+      const Component = ({ boundary, bridge }: BoundaryProps) => {
+        const snapshot = useBoundarySnapshot(boundary)
+        return bridge === undefined
+          ? snapshot
+          : createElement(ReactHostContext.Provider, { value: bridge }, snapshot)
+      }
       Object.defineProperty(Component, "name", { value: name })
       Component.displayName = name
       Boundary = Component
@@ -458,13 +536,23 @@ export function make(options?: Options): Instance {
     let next: ReactNode
     if (target.tag === "$text") {
       next = target.text
+    } else if (target.tag === "$placementScope") {
+      // Content a component handed to a headless child or slot: React mounts
+      // inside register with the scope, which that child instance renders.
+      const name = typeof target.props.$name === "string" ? target.props.$name : "EffectComponent"
+      next = createElement(
+        ReactHostContext.Provider,
+        { key: target.id, value: placementBridgeOf(target, name) },
+        ...target.children.map(toReact)
+      )
     } else if (target.tag === "$prop" || target.tag === "$placement") {
       next = null
     } else if (target.boundary !== undefined) {
       const name = typeof target.props.$name === "string" ? target.props.$name : "EffectComponent"
       next = createElement(getBoundaryComponent(name), {
         key: target.id,
-        boundary: target.boundary
+        boundary: target.boundary,
+        bridge: placementBridgeOf(target, name)
       })
     } else {
       const hasHandlers = target.events !== undefined && Object.keys(target.events.handlers).length > 0
@@ -512,6 +600,15 @@ export function make(options?: Options): Instance {
     target.cached = next
     target.dirty = false
     return next
+  }
+
+  function placementBridgeOf(target: HostNode, name: string): HostBridgeContext | undefined {
+    const owner = target.props.$placementOwner
+    if (typeof owner !== "string") return undefined
+    target.placementBridge ??= makePlacementBridge(
+      name, owner, bridgeContext, hostRegistry, PlacementShell as unknown as EffectComponentAny
+    )
+    return target.placementBridge
   }
 
   const afterCommit: Effect.Effect<void> = Effect.suspend(() => {
@@ -608,6 +705,9 @@ export function make(options?: Options): Instance {
           subscribe: boundary.store.subscribe,
           getSnapshot: () => output
         })
+      }
+      if (name === "$placementOwner" && value !== target.props[name]) {
+        target.placementBridge = undefined
       }
       if (value === undefined) {
         if (!(name in target.props)) return
@@ -715,7 +815,14 @@ export function make(options?: Options): Instance {
 
   const layer: Layer.Layer<Renderer.Renderer | React.Host> = Layer.effectContext(
     Effect.gen(function* () {
-      const built = yield* Layer.build(rawLayer)
+      const rendering = yield* Layer.build(rawLayer)
+      // Every React.component reads its placements through an Atom, so make
+      // sure some AtomRegistry exists without replacing an app-provided one.
+      const existing = yield* Effect.serviceOption(AtomRegistry.AtomRegistry)
+      if (Option.isSome(existing)) hostRegistry = existing.value
+      const built = Option.isSome(existing)
+        ? rendering
+        : Context.add(rendering, AtomRegistry.AtomRegistry, hostRegistry)
       attachedContext =
         attachedContext === undefined ? built : Context.merge(attachedContext, built)
       return built
@@ -817,13 +924,11 @@ export function make(options?: Options): Instance {
     mountComponent,
     mountRender: (render, initialProps) =>
       mountComponent(RenderShell, { render, reactProps: initialProps }),
-    mountDynamicNode: (dynamicNode, dispatch) =>
-      mountComponent(DynamicNodeShell, { node: dynamicNode, dispatch }),
+    mountDynamicNode: (source) => mountComponent(DynamicNodeShell, { source }),
     renderServerComponent,
     renderServerRender: (render, initialProps) =>
       renderServerComponent(RenderShell, { render, reactProps: initialProps }),
-    renderServerDynamicNode: (dynamicNode, dispatch) =>
-      renderServerComponent(DynamicNodeShell, { node: dynamicNode, dispatch })
+    renderServerDynamicNode: (source) => renderServerComponent(DynamicNodeShell, { source })
   }
 
   const rootBoundary = container.boundary!

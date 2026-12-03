@@ -22,7 +22,7 @@ import {
 } from "./internal/react-element"
 import { renderView } from "./internal/render-view"
 import { wrapHelper } from "./internal/wrap-helper"
-import { placeChildren } from "./internal/child-placement"
+import { boundaryView, placementsRead, placementsReadKey } from "./internal/child-placement"
 
 export { ReactElementBuilder, renderView }
 export type {
@@ -146,7 +146,13 @@ const defineBase = Component.withElements<Elements>(vocabulary)
 export const component: Component.Define<Elements> = ((
   options: Parameters<Component.Define<Elements>>[0]
 ) => {
-  const def = defineBase(options)
+  // Every component reads the placements React descendants registered for it,
+  // so it can declare them as its own children without a wrapper component.
+  const withPlacements = {
+    ...options,
+    reads: { ...options.reads, [placementsReadKey]: placementsRead(options.name) }
+  } as unknown as typeof options
+  const def = defineBase(withPlacements)
   const makeBase = def.make as (rest: Record<string, unknown>) => unknown
   ;(def as { make: unknown }).make = (rest: Record<string, unknown>) => {
     if (typeof rest.view !== "function") {
@@ -157,9 +163,7 @@ export const component: Component.Define<Elements> = ((
     return makeBase({
       ...rest,
       view: (h: unknown, model: unknown) =>
-        new View.ContainerBuilder<any, any, Record<string, unknown>>("$boundary")
-          .prop("$name", def.name)
-          .children(placeChildren(userView(wrapHelper(h as object), model)))
+        boundaryView(def.name, h as View.Helper<any, any>, userView(wrapHelper(h as object), model))
     })
   }
   return def

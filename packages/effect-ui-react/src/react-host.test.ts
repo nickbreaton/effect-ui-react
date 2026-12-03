@@ -124,7 +124,7 @@ test("untouched React subtrees bail out and keep stable handler references acros
     const appBoundary = renderer.container.children[0]!
     expect(appBoundary.tag).toBe("$boundary")
     expect(appBoundary.props.$name).toBe("BailoutApp")
-    const staticNode = appBoundary.children[0]!.children[0]!.children[1]!
+    const staticNode = appBoundary.children[0]!.children[1]!
     const cachedBefore = staticNode.cached
 
     // Click CounterView twice: only CounterView re-renders; StaticPanel bails out completely.
@@ -251,7 +251,7 @@ test("per-component React boundaries isolate updates, preserve names, and pass R
     })
 
     const parentBoundary = renderer.container.children[0]!
-    const themeProviderNode = parentBoundary.children[0]!.children[0]!
+    const themeProviderNode = parentBoundary.children[0]!
     const childABoundary = themeProviderNode.children[2]!
     const childBBoundary = themeProviderNode.children[3]!
 

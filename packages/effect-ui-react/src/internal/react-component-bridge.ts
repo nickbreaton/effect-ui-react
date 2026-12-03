@@ -89,31 +89,67 @@ export interface SubtreeHandle {
   readonly close: () => void
 }
 
+/**
+ * A stable handle on a value React recomputes whenever the owning Effect view
+ * renders: an `h.component((h, props) => ...)` callback or a dynamic node.
+ * Placed shells read `current()` and re-render on `subscribe`, so a new value
+ * never goes back through the owner (which would re-render it in a loop).
+ */
+export interface Source<A> {
+  readonly current: () => A
+  readonly version: () => number
+  readonly subscribe: (listener: () => void) => () => void
+}
+
+export type RenderSource = Source<(h: any, props: any) => View.Input<any, any>>
+
+export interface DynamicNodeValue {
+  readonly node: View.Node<any, any>
+  readonly dispatch: (msg: unknown) => void
+}
+
+export type DynamicNodeSource = Source<DynamicNodeValue>
+
+export function makeSource<A>(initial: A): Source<A> & { readonly set: (value: A) => void } {
+  let value = initial
+  let version = 0
+  const listeners = new Set<() => void>()
+  return {
+    current: () => value,
+    version: () => version,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    set: (next) => {
+      value = next
+      version++
+      for (const listener of listeners) listener()
+    }
+  }
+}
+
 export interface HostBridgeContext {
   readonly mountComponent: (
     component: EffectComponentAny,
     initialProps: unknown
   ) => SubtreeHandle
   readonly mountRender: (
-    render: (h: any, props: any) => View.Input<any, any>,
+    render: RenderSource,
     initialProps: unknown
   ) => SubtreeHandle
-  readonly mountDynamicNode: (
-    node: View.Node<any, any>,
-    dispatch: (msg: unknown) => void
-  ) => SubtreeHandle
+  readonly mountDynamicNode: (source: DynamicNodeSource) => SubtreeHandle
   readonly renderServerComponent: (
     component: EffectComponentAny,
     initialProps: unknown
   ) => ReactNode
   readonly renderServerRender: (
-    render: (h: any, props: any) => View.Input<any, any>,
+    render: RenderSource,
     initialProps: unknown
   ) => ReactNode
-  readonly renderServerDynamicNode: (
-    node: View.Node<any, any>,
-    dispatch: (msg: unknown) => void
-  ) => ReactNode
+  readonly renderServerDynamicNode: (source: DynamicNodeSource) => ReactNode
 }
 
 export const ReactHostContext = createContext<HostBridgeContext | undefined>(undefined)
@@ -277,13 +313,16 @@ export function createRenderBridgeEntry(
     listeners
   }
 
-  const subscribeVersion = (listener: () => void) => {
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
+  const source: RenderSource = {
+    current: () => entry.latestFn!,
+    version: () => entry.version,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
     }
   }
-  const getVersion = () => entry.version
 
   const RenderBridged = (reactProps: Record<string, unknown>) => {
     const bridge = useContext(ReactHostContext)
@@ -292,38 +331,24 @@ export function createRenderBridgeEntry(
         "effect-ui-react: h.component(...) must be rendered inside a ReactHost / ReactDomHost tree."
       )
     }
-    useSyncExternalStore(subscribeVersion, getVersion, getVersion)
-    const latestFn = entry.latestFn!
-    const nextProps = { render: latestFn, reactProps }
+    const nextProps = { render: source, reactProps }
     const [box] = useState(() =>
       createBridgeInstanceBox(
         bridge,
         nextProps,
         (currentBridge, props) => {
-          const input = props as {
-            readonly render: (h: any, props: any) => View.Input<any, any>
-            readonly reactProps: unknown
-          }
+          const input = props as { readonly render: RenderSource; readonly reactProps: unknown }
           return currentBridge.mountRender(input.render, input.reactProps)
         },
         (currentBridge, props) => {
-          const input = props as {
-            readonly render: (h: any, props: any) => View.Input<any, any>
-            readonly reactProps: unknown
-          }
+          const input = props as { readonly render: RenderSource; readonly reactProps: unknown }
           return currentBridge.renderServerRender(input.render, input.reactProps)
         }
       )
     )
     box.bridge = bridge
-    const prev = box.latestProps as {
-      readonly render: unknown
-      readonly reactProps: unknown
-    }
-    if (
-      prev.render !== latestFn ||
-      !shallowEqual(prev.reactProps, reactProps)
-    ) {
+    const prev = box.latestProps as { readonly reactProps: unknown }
+    if (!shallowEqual(prev.reactProps, reactProps)) {
       box.latestProps = nextProps
       box.updatingProps = true
       try {
@@ -358,33 +383,19 @@ export function DynamicNodeBridge(props: DynamicNodeBridgeProps): ReactNode {
       "effect-ui-react: dynamic render callbacks with Effect UI child components or onMount require an owning ReactHost / ReactDomHost."
     )
   }
+  const [source] = useState(() => makeSource<DynamicNodeValue>({ node: props.node, dispatch: props.dispatch }))
   const [box] = useState(() =>
     createBridgeInstanceBox(
       bridge,
-      props,
-      (currentBridge, next) => {
-        const input = next as DynamicNodeBridgeProps
-        return currentBridge.mountDynamicNode(input.node, input.dispatch)
-      },
-      (currentBridge, next) => {
-        const input = next as DynamicNodeBridgeProps
-        return currentBridge.renderServerDynamicNode(input.node, input.dispatch)
-      }
+      source,
+      (currentBridge) => currentBridge.mountDynamicNode(source),
+      (currentBridge) => currentBridge.renderServerDynamicNode(source)
     )
   )
   box.bridge = bridge
-  const prev = box.latestProps as DynamicNodeBridgeProps
-  if (
-    prev.node !== props.node ||
-    prev.dispatch !== props.dispatch
-  ) {
-    box.latestProps = props
-    box.updatingProps = true
-    try {
-      box.handle?.setProps(props)
-    } finally {
-      box.updatingProps = false
-    }
+  const prev = source.current()
+  if (prev.node !== props.node || prev.dispatch !== props.dispatch) {
+    source.set({ node: props.node, dispatch: props.dispatch })
   }
 
   return useSyncExternalStore(box.subscribe, box.getSnapshot, box.getServerSnapshot)

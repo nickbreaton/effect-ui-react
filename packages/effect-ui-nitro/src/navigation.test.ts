@@ -4,7 +4,9 @@ import { Context, Effect, Exit, Layer, Schema, Scope } from "effect"
 import { act, Children, createElement, isValidElement, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test, vi } from "vitest"
-import { React, ReactHost } from "../index"
+import { React, ReactHost } from "effect-ui-react"
+// Loads the DOM intrinsics (`h.div`, `h.button`, ...) these fixtures render in happy-dom.
+import type {} from "effect-ui-react/dom"
 
 vi.mock("nitro-ui-navigation", () => {
   const MockNavigationContainer = ({ children }: { readonly children?: ReactNode }) =>

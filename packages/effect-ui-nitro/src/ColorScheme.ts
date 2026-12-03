@@ -2,8 +2,7 @@ import { Component, type View } from "effect/ui"
 import { Schema } from "effect"
 import { useColorScheme } from "nitro-ui-renderer"
 import type { ReactNode } from "react"
-import * as React from "../React"
-import type { ChildRequirements } from "../internal/react-element"
+import { React } from "effect-ui-react"
 
 export const ColorSchemeSchema = Schema.Literals(["light", "dark"])
 export type ColorSchemeName = typeof ColorSchemeSchema.Type
@@ -52,8 +51,8 @@ export function ColorSchemeProvider<Msg, const Out extends View.Content<Msg, unk
     readonly props?: { readonly scheme?: ColorSchemeName | undefined } | undefined
     readonly view: () => Out
   }
-): React.ReactBuilder<ColorSchemeBridgeProps, Msg, Exclude<ChildRequirements<Out>, ColorSchemeRequirement>, "$react"> {
+): React.ReactBuilder<ColorSchemeBridgeProps, Msg, Exclude<React.ChildRequirements<Out>, ColorSchemeRequirement>, "$react"> {
   return h.el(ColorSchemeBridge).props(options.props ?? {}).children((scheme: ColorSchemeName) =>
     ColorSchemeOwner(h, { props: { scheme }, view: options.view })
-  ) as unknown as React.ReactBuilder<ColorSchemeBridgeProps, Msg, Exclude<ChildRequirements<Out>, ColorSchemeRequirement>, "$react">
+  ) as unknown as React.ReactBuilder<ColorSchemeBridgeProps, Msg, Exclude<React.ChildRequirements<Out>, ColorSchemeRequirement>, "$react">
 }

@@ -4,7 +4,7 @@ import {
   type ViewRef
 } from "nitro-ui-renderer"
 import type { RefAttributes } from "react"
-import type * as React from "../React"
+import type { React } from "effect-ui-react"
 import * as Gesture from "./Gesture"
 
 type BaseViewProps = Omit<NitroViewProps, "gestureRecognizers">

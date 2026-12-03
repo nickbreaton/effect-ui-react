@@ -9,7 +9,7 @@ import type { TextInputChange, TextInputEdit } from "nitro-ui-renderer"
 
 /**
  * A DOM stand-in for `nitro-ui-renderer`, shared by the NitroUI test files.
- * Each test file installs it before importing `effect-ui-react/nitro-ui`:
+ * Each test file installs it before importing the module under test:
  *
  *   vi.mock("nitro-ui-renderer", async () => (await import("./testing/NitroRendererMock")).makeNitroRendererMock())
  *

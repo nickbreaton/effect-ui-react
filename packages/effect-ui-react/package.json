@@ -6,8 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./dom": "./src/dom/index.ts",
-    "./intrinsics": "./src/Intrinsics.ts",
-    "./nitro-ui": "./src/nitro-ui/index.ts"
+    "./intrinsics": "./src/Intrinsics.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",
@@ -18,26 +17,12 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
-  "peerDependencies": {
-    "nitro-ui-navigation": "0.3.0",
-    "nitro-ui-renderer": "0.3.0"
-  },
-  "peerDependenciesMeta": {
-    "nitro-ui-navigation": {
-      "optional": true
-    },
-    "nitro-ui-renderer": {
-      "optional": true
-    }
-  },
   "devDependencies": {
     "@base-ui/react": "^1.9.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "happy-dom": "^21.0.4",
-    "nitro-ui-navigation": "0.3.0",
-    "nitro-ui-renderer": "0.3.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

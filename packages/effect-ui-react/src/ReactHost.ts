@@ -120,7 +120,7 @@ export interface RootProps {
 
 /**
  * Extensibility hooks for renderer-specific adapters (such as `effect-ui-react/dom`
- * or `effect-ui-react/nitro-ui`).
+ * or `effect-ui-nitro`).
  */
 export interface Options {
   /** Called synchronously right before an event handler dispatches into Effect UI. */

@@ -1,6 +1,6 @@
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { NitroHost } from "effect-ui-react/nitro-ui"
+import { NitroHost } from "effect-ui-nitro"
 import { registerApp } from "nitro-ui-renderer"
 import { App } from "./App"
 import { LoadComments } from "./services/LoadComments"

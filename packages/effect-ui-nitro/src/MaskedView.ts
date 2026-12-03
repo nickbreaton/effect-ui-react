@@ -5,9 +5,7 @@ import {
   type ViewDefinitionMap
 } from "nitro-ui-renderer"
 import type { ComponentType, RefAttributes } from "react"
-import type * as React from "../React"
-import { isRenderMarker } from "../internal/react-component-bridge"
-import type { ChildRequirements } from "../internal/react-element"
+import { React } from "effect-ui-react"
 import * as Gesture from "./Gesture"
 
 export type MaskedViewRef = ViewDefinitionMap["MaskedView"]["view"]
@@ -52,14 +50,14 @@ export function MaskedView<
     readonly render: React.RenderHelper<Msg>
   },
   options: MaskedViewOptions<NoInfer<Msg>, Mask>
-): MaskedViewElement<Msg, ChildRequirements<Mask>> {
+): MaskedViewElement<Msg, React.ChildRequirements<Mask>> {
   const { maskElement, gestureRecognizers, ...restProps } = options.props
   let builder: any = h
     .el(NitroMaskedView as unknown as ComponentType<Record<string, unknown>>)
     .props({
       ...restProps,
-      maskElement: isRenderMarker(maskElement) ? maskElement : h.render(maskElement)
+      maskElement: React.isRenderMarker(maskElement) ? maskElement : h.render(maskElement)
     })
   builder = Gesture.applyGestureRecognizers(builder, gestureRecognizers)
-  return builder as MaskedViewElement<Msg, ChildRequirements<Mask>>
+  return builder as MaskedViewElement<Msg, React.ChildRequirements<Mask>>
 }

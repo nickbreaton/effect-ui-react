@@ -4,7 +4,7 @@ import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
-import { React } from "../index"
+import { React } from "effect-ui-react"
 import { mockColorSchemeListeners, resetNitroRendererMock } from "./testing/NitroRendererMock"
 
 vi.mock("nitro-ui-renderer", async () => (await import("./testing/NitroRendererMock")).makeNitroRendererMock())

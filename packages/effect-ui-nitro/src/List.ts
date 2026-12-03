@@ -7,9 +7,7 @@ import {
   type ListProps as NitroListProps,
   type RefreshControl as NitroRefreshControl
 } from "nitro-ui-renderer"
-import type * as React from "../React"
-import { isRenderMarker } from "../internal/react-component-bridge"
-import type { ChildRequirements } from "../internal/react-element"
+import { React } from "effect-ui-react"
 
 export type ListRendererInfo<Types, Type extends keyof Types & string> = {
   readonly item: ListItem<Types, Type>
@@ -26,8 +24,8 @@ export type ListRenderers<Types, Msg> = {
 }
 
 type ListRendererRequirements<T> = T extends (...args: ReadonlyArray<any>) => infer Out
-  ? ChildRequirements<Out>
-  : ChildRequirements<T>
+  ? React.ChildRequirements<Out>
+  : React.ChildRequirements<T>
 
 type ListRenderersRequirements<Renderers> = {
   [K in keyof Renderers]: ListRendererRequirements<Renderers[K]>
@@ -109,7 +107,7 @@ export function List<
 ): ListElement<Types, Msg, ListRenderersRequirements<Renderers>> {
   const bridgedRenderers: Record<string, unknown> = {}
   for (const [type, entry] of Object.entries(options.renderers)) {
-    if (isRenderMarker(entry)) {
+    if (React.isRenderMarker(entry)) {
       bridgedRenderers[type] = entry
     } else if (typeof entry === "function") {
       bridgedRenderers[type] = h.render(

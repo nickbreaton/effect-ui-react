@@ -4,7 +4,7 @@ import {
   type ViewDefinitionMap
 } from "nitro-ui-renderer"
 import type { RefAttributes } from "react"
-import type * as React from "../React"
+import type { React } from "effect-ui-react"
 import * as Gesture from "./Gesture"
 
 export type ScrollViewRef = ViewDefinitionMap["ScrollView"]["view"]

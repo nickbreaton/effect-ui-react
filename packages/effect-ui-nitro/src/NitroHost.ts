@@ -1,10 +1,11 @@
 import type { Component, View } from "effect/ui"
 import { Schema, type Layer } from "effect"
-import * as React from "../React"
-import * as ReactHost from "../ReactHost"
+import { React, ReactHost } from "effect-ui-react"
 import { ColorSchemeProvider, type ColorSchemeRequirement } from "./ColorScheme"
 
-export { make, type Instance, type Options } from "../ReactHost"
+export const make = ReactHost.make
+export type Instance = ReactHost.Instance
+export type Options = ReactHost.Options
 
 /** Platform requirements installed by NitroHost.mount, in addition to the React host. */
 export type Provided = React.Host | ColorSchemeRequirement

@@ -5,12 +5,7 @@ import {
   type StackNavigationOptions as NitroStackNavigationOptions
 } from "nitro-ui-navigation"
 import type { ComponentProps, ComponentType, ReactNode } from "react"
-import type * as React from "../React"
-import {
-  isEffectComponent,
-  type BridgedComponent,
-  type ComponentPropMarker
-} from "../internal/react-component-bridge"
+import { React } from "effect-ui-react"
 
 export type ParamListBase = Record<string, object | undefined>
 export type InitialState = ComponentProps<typeof NitroNavigationContainer>["initialState"]
@@ -84,16 +79,16 @@ export type EffectScreenComponent<R = any> = Component.Members<
 
 export type StackScreenComponent<R = never> =
   | EffectScreenComponent<R>
-  | ComponentPropMarker<any, R>
-  | BridgedComponent<any, R>
+  | React.ComponentPropMarker<any, R>
+  | React.BridgedComponent<any, R>
   | ComponentType<any>
 
 type ScreenComponentRequirements<C> =
   C extends Component.Members<any, any, any, any, any, infer R, any, any>
     ? R
-    : C extends ComponentPropMarker<any, infer R>
+    : C extends React.ComponentPropMarker<any, infer R>
       ? R
-      : C extends BridgedComponent<any, infer R>
+      : C extends React.BridgedComponent<any, infer R>
         ? R
         : never
 
@@ -176,7 +171,7 @@ export function createStackNavigator<
       options: StackScreenOptionsArg<ParamList, RouteName, Comp>
     ): StackScreenElement<Msg, ScreenComponentRequirements<Comp>> {
       const { component, ...rest } = options.props
-      const bridgedComponent = isEffectComponent(component)
+      const bridgedComponent = React.isEffectComponent(component)
         ? h.component(component as any)
         : component
       return h

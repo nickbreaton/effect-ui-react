@@ -23,10 +23,21 @@ import {
 import { renderView } from "./internal/render-view"
 import { wrapHelper } from "./internal/wrap-helper"
 import { boundaryView, placementsRead, placementsReadKey } from "./internal/child-placement"
+import {
+  isEffectComponent,
+  isRenderMarker,
+  type BridgedComponent,
+  type ComponentPropMarker
+} from "./internal/react-component-bridge"
 
 export { ReactElementBuilder, renderView }
+// For renderer adapters (such as `effect-ui-nitro`) that wrap component and
+// render-prop markers.
+export { isEffectComponent, isRenderMarker }
 export type {
+  BridgedComponent,
   ChildRequirements,
+  ComponentPropMarker,
   ComponentHelper,
   DataAttributes,
   ElHelper,

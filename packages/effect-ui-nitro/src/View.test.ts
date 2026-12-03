@@ -4,7 +4,9 @@ import { Effect, Exit, Option, Queue, Schema, Scope, Stream } from "effect"
 import { act, createElement, useImperativeHandle, type ReactNode, type Ref } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test, vi } from "vitest"
-import { React, ReactHost, ReactRefs } from "../index"
+import { React, ReactHost, ReactRefs } from "effect-ui-react"
+// Loads the DOM intrinsics (`h.div`, `h.button`, ...) these fixtures render in happy-dom.
+import type {} from "effect-ui-react/dom"
 
 interface MockViewHandle {
   readonly kind: "mock-view"

@@ -145,7 +145,7 @@ export interface PanOptions {
   readonly states?: ReadonlyArray<GestureRecognizerState> | undefined
 }
 
-const RecognizerSymbol = Symbol.for("effect-ui-react/nitro-ui/GestureRecognizer")
+const RecognizerSymbol = Symbol.for("effect-ui-nitro/GestureRecognizer")
 
 export interface Recognizer<Msg> {
   readonly [RecognizerSymbol]: true

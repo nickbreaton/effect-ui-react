@@ -1,8 +1,7 @@
 import type { View } from "effect/ui"
 import { useSafeAreaInsets, type EdgeInsets } from "nitro-ui-renderer"
 import type { ReactNode } from "react"
-import type * as React from "../React"
-import type { ChildRequirements } from "../internal/react-element"
+import type { React } from "effect-ui-react"
 
 interface SafeAreaInsetBridgeProps {
   readonly children: (insets: EdgeInsets) => ReactNode
@@ -26,9 +25,9 @@ export type SafeAreaInsetElement<Msg, R = never> = React.ReactBuilder<
 export function SafeAreaInset<Msg, const Out extends View.Input<Msg, unknown>>(
   h: { readonly el: React.ElHelper<Msg> },
   render: (insets: EdgeInsets) => Out
-): SafeAreaInsetElement<Msg, ChildRequirements<Out>> {
+): SafeAreaInsetElement<Msg, React.ChildRequirements<Out>> {
   return h.el(SafeAreaInsetBridge).children(render) as unknown as SafeAreaInsetElement<
     Msg,
-    ChildRequirements<Out>
+    React.ChildRequirements<Out>
   >
 }

@@ -4,7 +4,7 @@ import {
   type TextInputProps as NitroTextInputProps
 } from "nitro-ui-renderer"
 import type { ComponentType } from "react"
-import type * as React from "../React"
+import type { React } from "effect-ui-react"
 import * as Gesture from "./Gesture"
 
 type BaseTextInputProps = Omit<

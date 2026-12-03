@@ -13,6 +13,7 @@
   "dependencies": {
     "app-sharesheet": "workspace:*",
     "effect": "4.2.0",
+    "effect-ui-nitro": "workspace:*",
     "effect-ui-react": "workspace:*",
     "nitro-ui-cli": "0.3.0",
     "nitro-ui-core": "0.3.0",

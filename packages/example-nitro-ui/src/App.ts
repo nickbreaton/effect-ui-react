@@ -14,7 +14,7 @@ import {
   Text,
   View,
   type ColorSchemeName
-} from "effect-ui-react/nitro-ui"
+} from "effect-ui-nitro"
 import type { StackNavigationProp } from "nitro-ui-navigation"
 import { GestureRecognizerState, type ListDataSource } from "nitro-ui-renderer"
 import { LoadComments } from "./services/LoadComments"

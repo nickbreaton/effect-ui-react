@@ -1,10 +1,11 @@
 // Compile-time checks run by `pnpm build`; this file is not imported by the app.
 import { Context, Effect, Layer, Schema } from "effect"
 import { expectTypeOf } from "vitest"
-import * as React from "../React"
-import * as ReactHost from "../ReactHost"
+import { React, ReactHost } from "effect-ui-react"
 import * as NitroHost from "./NitroHost"
 import { ColorScheme, ColorSchemeProvider, type ColorSchemeRequirement } from "./ColorScheme"
+// Loads the DOM intrinsics (`h.div`, `h.button`, ...) these fixtures render in happy-dom.
+import type {} from "effect-ui-react/dom"
 
 // Hosts supply renderer services, never application shared-state owners.
 export function checkColorSchemeRequirements() {

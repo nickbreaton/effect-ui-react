@@ -4,7 +4,7 @@ import { Effect, Exit, Option, Schema, Scope } from "effect"
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
-import { React, ReactHost, ReactRefs } from "../index"
+import { React, ReactHost, ReactRefs } from "effect-ui-react"
 import type { TextInputChange, TextInputEdit, TextInputRef } from "nitro-ui-renderer"
 import { handles, resetNitroRendererMock, textInputRenders } from "./testing/NitroRendererMock"
 

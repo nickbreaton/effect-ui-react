@@ -1,6 +1,7 @@
-import { Layer } from "effect"
+import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { registerApp } from "effect-ui-react/nitro-ui"
+import { NitroHost } from "effect-ui-react/nitro-ui"
+import { registerApp } from "nitro-ui-renderer"
 import { App } from "./App"
 import { LoadComments } from "./services/LoadComments"
 import { LoadPostImage } from "./services/LoadPostImage"
@@ -25,4 +26,11 @@ const AppLayer = Layer.mergeAll(
   PushPost.layer
 ).pipe(Layer.provide(BaseServicesLayer))
 
-registerApp(App, { layer: AppLayer })
+const host = NitroHost.make()
+registerApp(host.Root)
+
+NitroHost.mount(App, {}, host).pipe(
+  Layer.provide(AppLayer),
+  Layer.launch,
+  Effect.runFork
+)

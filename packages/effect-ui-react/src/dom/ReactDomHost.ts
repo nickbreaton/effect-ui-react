@@ -1,7 +1,6 @@
 import { type Component, Renderer, type View } from "effect/ui"
 import { BrowserHost, Html } from "effect/ui/html"
 import { Context, Effect, Layer, Predicate, type Scope } from "effect"
-import type * as AsyncResult from "effect/reactivity/AsyncResult"
 import { createElement } from "react"
 import { createRoot } from "react-dom/client"
 import type * as React from "../React"
@@ -95,29 +94,14 @@ function createCaretPreserver(doc: Document | undefined) {
  * Passes when a root shows React elements (or is host-neutral), and otherwise
  * names the host its vocabulary needs.
  */
-export type ReactRoot<V> = [Renderer.HostOf<V>] extends [React.Host]
-  ? unknown
-  : {
-      readonly "ReactDomHost.mount shows React elements. This root's vocabulary needs": Renderer.HostOf<V>
-    }
+export type ReactRoot<V> = ReactHost.ReactRoot<V>
 
 export interface Options extends ReactHost.Options {
   /** Target document for caret preservation and browser services; defaults to `globalThis.document`. */
   readonly document?: Document | undefined
 }
 
-export interface MountOptions<V extends View.Elements, RF = never, Events = unknown> {
-  readonly key?: string | undefined
-  readonly fallback?:
-    | ((
-        failure: AsyncResult.Failure<never, unknown>,
-        h: View.WithTags<never, {}, V>
-      ) => View.Content<never, RF>)
-    | undefined
-  readonly query?: Renderer.QueryOptions | undefined
-  readonly head?: boolean | undefined
-  readonly onEmit?: ((event: Events) => void) | undefined
-}
+export type MountOptions<V extends View.Elements, RF = never, Events = unknown> = ReactHost.MountOptions<V, RF, Events>
 
 export interface Instance extends ReactHost.Instance {
   /** Mounts the React subscription root into `element` and returns its unmount cleanup function. */
@@ -206,14 +190,8 @@ export function mountEffect<
   Exclude<R | RF | RP, React.Host> | Scope.Scope
 > {
   return Effect.gen(function* () {
-    const outerContext = yield* Effect.context<never>()
     const renderer = make({ document: element.ownerDocument ?? undefined })
-    const hostContext = yield* Layer.build(renderer.layer)
-    const fullContext = Context.merge(outerContext, hostContext)
-    renderer.setContext(fullContext)
-    const root = yield* Renderer.mount(component, props, renderer.container, options).pipe(
-      Effect.provide(fullContext)
-    )
+    const root = yield* ReactHost.mountEffect(component, props, renderer, options)
     const unmount = renderer.renderInto(element)
     yield* Effect.addFinalizer(() => Effect.sync(unmount))
     return root

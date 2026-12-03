@@ -23,7 +23,7 @@ function ReactSlotHost(props: {
   )
 }
 
-test("user-defined shares owner relays reads and $.send across h.component and h.render boundaries", async () => {
+test("user-defined shares owner preserves reads and $.send across h.component and h.render boundaries", async () => {
   const UserMsg = UiSchema.TaggedEnum({
     Renamed: { name: Schema.String }
   })
@@ -100,7 +100,7 @@ test("user-defined shares owner relays reads and $.send across h.component and h
   })
 
   const App = React.component({
-    name: "SharedRelayApp",
+    name: "BridgeOwnershipApp",
     model: Schema.Null,
     message: Schema.Never
   }).make({

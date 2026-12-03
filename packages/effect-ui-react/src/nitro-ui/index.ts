@@ -1,3 +1,4 @@
+export * as NitroHost from "./NitroHost"
 export {
   ColorScheme,
   ColorSchemeProvider,
@@ -49,15 +50,6 @@ export {
   type StackScreenOptionsArg,
   type StackScreenProps
 } from "./navigation"
-export * as NitroHost from "./NitroHost"
-export {
-  registerApp,
-  type Instance as NitroHostInstance,
-  type NitroProvided,
-  type NitroRoot,
-  type Options as NitroHostOptions,
-  type RegisterAppOptions
-} from "./NitroHost"
 export { SafeAreaInset, type SafeAreaInsetElement } from "./SafeAreaInset"
 export {
   ScrollView,

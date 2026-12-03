@@ -1,11 +1,6 @@
 import { Component, Renderer, View } from "effect/ui"
-import { Context, Predicate, Schema, type Effect, type Option } from "effect"
+import { Context, type Effect, type Option } from "effect"
 import type { IntrinsicElements, VoidIntrinsicElements } from "./Intrinsics"
-import {
-  createBridgedEffectComponent,
-  SharedRelayProvider,
-  type BridgedComponent
-} from "./internal/react-component-bridge"
 import {
   componentProp,
   eventHandler,
@@ -27,10 +22,10 @@ import {
 } from "./internal/react-element"
 import { renderView } from "./internal/render-view"
 import { wrapHelper } from "./internal/wrap-helper"
+import { placeChildren } from "./internal/child-placement"
 
 export { ReactElementBuilder, renderView }
 export type {
-  BridgedComponent,
   ChildRequirements,
   ComponentHelper,
   DataAttributes,
@@ -78,26 +73,6 @@ declare module "effect/ui/Command" {
  */
 export const ref = <Node = unknown>(name: string): Renderer.Ref<Node> =>
   Renderer.ref<Node>(name)
-
-/**
- * Wraps a `React.component` as a React `ComponentType` that mounts inside the
- * enclosing `ReactHost` / `ReactDomHost` context. Define once at module scope
- * when passing a component outside a direct prop (e.g. route config arrays).
- */
-export function toComponent<
-  Name extends string,
-  Props,
-  Model,
-  Msg,
-  Events,
-  R,
-  V extends View.Elements
->(
-  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> &
-    ([Renderer.HostOf<V>] extends [Host] ? unknown : never)
-): BridgedComponent<Props, R> {
-  return createBridgedEffectComponent(component) as BridgedComponent<Props, R>
-}
 
 type ReservedHelperKeys =
   | "props"
@@ -160,60 +135,13 @@ export const vocabulary: View.Vocabulary<Elements> = {
 
 const defineBase = Component.withElements<Elements>(vocabulary)
 
-function wrapSharedOwner(owner: any): any {
-  const ownerKey = owner.definition.sharedKey ?? owner.definition
-  const OwnerBridge = (component as any)({
-    name: `${owner.definition.name}Bridge`,
-    model: Schema.Null,
-    message: Schema.Any,
-    slots: ["children"],
-    reads: { value: owner }
-  }).make({
-    init: () => null,
-    update: ($: any, msg: unknown) => $.send(owner, msg),
-    view: (h: any) =>
-      h
-        .el(SharedRelayProvider)
-        .props({
-          sharedKey: ownerKey,
-          value: h.reads.value,
-          onSend: h.event((msg: unknown) => msg)
-        })
-        .children(h.slots.children)
-  })
-
-  const wrapped = (h: any, callOptions: any) => {
-    if (typeof callOptions?.view !== "function") {
-      return owner(h, callOptions)
-    }
-    const userView = callOptions.view
-    return owner(h, {
-      ...callOptions,
-      view: (parts: unknown) =>
-        OwnerBridge(h, {
-          slots: { children: userView(parts) }
-        })
-    })
-  }
-
-  Object.setPrototypeOf(wrapped, Object.getPrototypeOf(owner))
-  for (const key of Reflect.ownKeys(owner)) {
-    if (key === "length" || key === "name" || key === "prototype") continue
-    const descriptor = Object.getOwnPropertyDescriptor(owner, key)
-    if (descriptor !== undefined) {
-      Object.defineProperty(wrapped, key, descriptor)
-    }
-  }
-  return wrapped
-}
-
 /**
  * Defines a component using the renderer-agnostic React vocabulary
  * (`h.el`, intrinsic JSX tag shorthands like `h.div`, `h.event`, `h.render`,
  * `h.component`), wrapping `h` with the intrinsic tag `Proxy`, each view in a
- * `$boundary` host node for per-component React subscriptions, and headless
- * `shares` owners with a `SharedRelayProvider` so shared state crosses React
- * bridge boundaries (`h.component`, `React.toComponent`, dynamic renderers).
+ * `$boundary` host node for per-component React subscriptions. React-created
+ * placements remain children of their originating Effect UI tree, preserving
+ * shared owners, collected reports and locally provided services.
  */
 export const component: Component.Define<Elements> = ((
   options: Parameters<Component.Define<Elements>>[0]
@@ -223,9 +151,6 @@ export const component: Component.Define<Elements> = ((
   ;(def as { make: unknown }).make = (rest: Record<string, unknown>) => {
     if (typeof rest.view !== "function") {
       const made = makeBase(rest)
-      if (Predicate.isObject(options) && "shares" in options && options.shares !== undefined) {
-        return wrapSharedOwner(made)
-      }
       return made
     }
     const userView = rest.view as (h: unknown, model: unknown) => View.Input<unknown, unknown>
@@ -234,7 +159,7 @@ export const component: Component.Define<Elements> = ((
       view: (h: unknown, model: unknown) =>
         new View.ContainerBuilder<any, any, Record<string, unknown>>("$boundary")
           .prop("$name", def.name)
-          .children(userView(wrapHelper(h as object), model))
+          .children(placeChildren(userView(wrapHelper(h as object), model)))
     })
   }
   return def

@@ -19,6 +19,7 @@ import {
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test, vi } from "vitest"
+import { createBridgedEffectComponent } from "./internal/react-component-bridge"
 import { React, ReactHost, ReactRefs } from "./index"
 import { ReactDomCommand, ReactDomHost } from "./dom/index"
 
@@ -123,7 +124,7 @@ test("untouched React subtrees bail out and keep stable handler references acros
     const appBoundary = renderer.container.children[0]!
     expect(appBoundary.tag).toBe("$boundary")
     expect(appBoundary.props.$name).toBe("BailoutApp")
-    const staticNode = appBoundary.children[0]!.children[1]!
+    const staticNode = appBoundary.children[0]!.children[0]!.children[1]!
     const cachedBefore = staticNode.cached
 
     // Click CounterView twice: only CounterView re-renders; StaticPanel bails out completely.
@@ -250,7 +251,7 @@ test("per-component React boundaries isolate updates, preserve names, and pass R
     })
 
     const parentBoundary = renderer.container.children[0]!
-    const themeProviderNode = parentBoundary.children[0]!
+    const themeProviderNode = parentBoundary.children[0]!.children[0]!
     const childABoundary = themeProviderNode.children[2]!
     const childBBoundary = themeProviderNode.children[3]!
 
@@ -1397,7 +1398,7 @@ test("React component taking a Component prop mounts Effect UI components via h.
   }
 })
 
-test("h.component((h, props) => ...) and React.toComponent maintain stable identity and clean up under StrictMode", async () => {
+test("h.component((h, props) => ...) and internal component bridges maintain stable identity and clean up under StrictMode", async () => {
   const seenComponents: Array<ComponentType<any>> = []
   let activeSubscriptions = 0
 
@@ -1458,8 +1459,8 @@ test("h.component((h, props) => ...) and React.toComponent maintain stable ident
       )
   })
 
-  // Also test module-style React.toComponent inside a nested config array.
-  const InnerPageReact = React.toComponent(InnerPage)
+  // Also test module-style internal component bridges inside a nested config array.
+  const InnerPageReact = createBridgedEffectComponent(InnerPage)
   function RouteTable({
     routes
   }: {
@@ -1558,7 +1559,7 @@ test("h.component((h, props) => ...) and React.toComponent maintain stable ident
   }
 })
 
-test("SSR renderToStaticMarkup renders bridged h.component and React.toComponent children without leaking Scopes", async () => {
+test("SSR renderToStaticMarkup renders bridged h.component and internal component bridges children without leaking Scopes", async () => {
   let openScopes = 0
 
   function SsrRouter({
@@ -1616,7 +1617,7 @@ test("SSR renderToStaticMarkup renders bridged h.component and React.toComponent
     view: (h) => h.footer(`foot:${h.props.label}`)
   })
 
-  const SsrFooterReact = React.toComponent(SsrFooter)
+  const SsrFooterReact = createBridgedEffectComponent(SsrFooter)
 
   const SsrApp = React.component({
     name: "SsrApp",

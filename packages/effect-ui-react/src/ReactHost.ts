@@ -1,4 +1,6 @@
-import { Component, Renderer, type View } from "effect/ui"
+import { Renderer, type View } from "effect/ui"
+import type { Component } from "effect/ui"
+import type * as AsyncResult from "effect/reactivity/AsyncResult"
 import { Context, Effect, Exit, Layer, Option, Predicate, Schema, Scope, Stream } from "effect"
 import {
   createElement,
@@ -20,11 +22,9 @@ import {
   type ComponentBridgeCacheEntry,
   type EffectComponentAny,
   type HostBridgeContext,
-  type SharedKeyLike,
-  type SharedRelayEntry,
-  type SharedRelayMap,
   type SubtreeHandle
 } from "./internal/react-component-bridge"
+import type { PlacementHandle } from "./internal/child-placement"
 import { renderView } from "./internal/render-view"
 import { type EventHandlerCache, toReactElement } from "./internal/to-react-element"
 
@@ -128,8 +128,54 @@ export interface Instance {
   readonly layer: Layer.Layer<Renderer.Renderer | React.Host>
   readonly container: HostNode
   readonly Root: ComponentType<RootProps>
-  /** Attaches the live Effect `Context` so bridged `h.component` / `React.toComponent` subtrees inherit app services. */
+  /** Attaches the live Effect `Context` so bridged `h.component` subtrees inherit app services. */
   readonly setContext: (context: Context.Context<any>) => void
+}
+
+export type ReactRoot<V> = [Renderer.HostOf<V>] extends [React.Host]
+  ? unknown
+  : {
+      readonly "ReactHost mounts React elements. This root's vocabulary needs": Renderer.HostOf<V>
+    }
+
+export interface MountOptions<V extends View.Elements, RF = never, Events = unknown> {
+  readonly key?: string | undefined
+  readonly fallback?:
+    | ((failure: AsyncResult.Failure<never, unknown>, h: View.WithTags<never, {}, V>) => View.Content<never, RF>)
+    | undefined
+  readonly query?: Renderer.QueryOptions | undefined
+  readonly head?: boolean | undefined
+  readonly onEmit?: ((event: Events) => void) | undefined
+}
+
+/** Mounts into an existing host for the current Scope, inheriting application services. */
+export const mountEffect = Effect.fnUntraced(function* <
+  Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, RF = never, RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>,
+  renderer: Instance,
+  options?: MountOptions<V, RF, Events>
+): Effect.fn.Return<Renderer.Root<Model, Msg, Props>, never, Exclude<R | RF | RP, React.Host> | Scope.Scope> {
+  const outerContext = yield* Effect.context<never>()
+  const hostContext = yield* Layer.build(renderer.layer)
+  const fullContext = Context.merge(outerContext, hostContext)
+  renderer.setContext(fullContext)
+  return yield* Renderer.mount(component, props, renderer.container, options).pipe(
+    Effect.provide(fullContext)
+  ) as Effect.Effect<Renderer.Root<Model, Msg, Props>, never, Exclude<R | RF | RP, React.Host> | Scope.Scope>
+})
+
+/** A scoped application mount; closing the Layer unmounts the Effect tree. */
+export function mount<
+  Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, RF = never, RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>,
+  renderer: Instance,
+  options?: MountOptions<V, RF, Events>
+): Layer.Layer<never, never, Exclude<R | RF | RP, React.Host>> {
+  return Layer.effectDiscard(mountEffect(component, props, renderer, options))
 }
 
 function sameKeys(
@@ -192,40 +238,6 @@ const DynamicNodeShell = React.component({
   view: (h) => h.props.node as View.Content<any, never>
 })
 
-const emptySharedEntries: ReadonlyArray<SharedRelayEntry> = []
-
-const SharedRelayShell = React.component({
-  name: "ReactSharedRelay",
-  props: Schema.Struct({
-    component: Schema.Any,
-    componentProps: Schema.Any,
-    entries: Schema.Any,
-    getRelayOwner: Schema.Any
-  }),
-  model: Schema.Null,
-  message: Schema.Never
-}).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) => {
-    const entries = h.props.entries as ReadonlyArray<SharedRelayEntry>
-    const getRelay = h.props.getRelayOwner as (key: SharedKeyLike) => any
-    const Target = h.props.component as any
-    const renderAt = (index: number): any => {
-      if (index >= entries.length) {
-        return Target(h, { props: h.props.componentProps })
-      }
-      const entry = entries[index]!
-      const Relay = getRelay(entry.key)
-      return Relay(h, {
-        props: { value: entry.value, send: entry.send },
-        view: () => renderAt(index + 1)
-      })
-    }
-    return renderAt(0)
-  }
-})
-
 /**
  * Creates a renderer-agnostic React host for `effect/ui`.
  * Depends only on `effect`, `effect/ui`, and `react` (no `react-dom` or DOM globals).
@@ -237,37 +249,7 @@ export function make(options?: Options): Instance {
   const pendingBoundaries = new Set<BoundaryState>()
   const afterCommitWaiters = new Set<() => void>()
   const boundaryComponents = new Map<string, ComponentType<{ readonly boundary: BoundaryState }>>()
-  const relayOwners = new Map<SharedKeyLike, Component.Headless.Any>()
   let attachedContext: Context.Context<any> | undefined
-
-  function getRelayOwner(key: SharedKeyLike): Component.Headless.Any {
-    let relay = relayOwners.get(key)
-    if (relay === undefined) {
-      relay = Component.define({
-        name: key.name,
-        props: Schema.Struct({
-          value: Schema.Any,
-          send: Schema.Any
-        }),
-        model: Schema.Null,
-        message: Schema.Any,
-        shares: {
-          key: key as any,
-          value: ({ props }) => props.value,
-          schema: key.sharesSchema ?? Schema.Any
-        }
-      }).make({
-        init: () => null,
-        update: ($, msg) => {
-          const send = $.props.send as ((message: unknown) => void) | undefined
-          send?.(msg)
-          return $.model
-        }
-      }) as unknown as Component.Headless.Any
-      relayOwners.set(key, relay)
-    }
-    return relay
-  }
 
   function flushFirstCommitWaiters(boundary: BoundaryState) {
     if (boundary.firstCommitWaiters.size === 0) return
@@ -390,7 +372,7 @@ export function make(options?: Options): Instance {
       children: [],
       dirty: true
     }
-    if (tag === "$root" || tag === "$boundary") {
+    if (tag === "$root" || tag === "$boundary" || tag === "$placement") {
       created.boundary = createBoundary(created)
     }
     return created
@@ -433,6 +415,9 @@ export function make(options?: Options): Instance {
   }
 
   function remove(child: HostNode) {
+    if (child.tag === "$placement") {
+      ;(child.props.$placementHandle as PlacementHandle | undefined)?.attach(undefined)
+    }
     child.refTarget = undefined
     if (child.boundary !== undefined) {
       flushFirstCommitWaiters(child.boundary)
@@ -473,7 +458,7 @@ export function make(options?: Options): Instance {
     let next: ReactNode
     if (target.tag === "$text") {
       next = target.text
-    } else if (target.tag === "$prop") {
+    } else if (target.tag === "$prop" || target.tag === "$placement") {
       next = null
     } else if (target.boundary !== undefined) {
       const name = typeof target.props.$name === "string" ? target.props.$name : "EffectComponent"
@@ -616,6 +601,14 @@ export function make(options?: Options): Instance {
       markDirty(target)
     },
     setProp: (target, name, value) => {
+      if (name === "$placementHandle" && value !== target.props[name]) {
+        const boundary = target.boundary!
+        const output = createElement(getBoundaryComponent("ReactPlacement"), { boundary })
+        ;(value as PlacementHandle | undefined)?.attach({
+          subscribe: boundary.store.subscribe,
+          getSnapshot: () => output
+        })
+      }
       if (value === undefined) {
         if (!(name in target.props)) return
         delete target.props[name]
@@ -734,37 +727,17 @@ export function make(options?: Options): Instance {
       attachedContext === undefined ? context : Context.merge(attachedContext, context)
   }
 
-  function toSharedEntries(shared: SharedRelayMap | undefined): ReadonlyArray<SharedRelayEntry> {
-    return shared === undefined || shared.size === 0 ? emptySharedEntries : Array.from(shared.values())
-  }
-
   function mountComponent(
     component: EffectComponentAny,
-    initialProps: unknown,
-    initialShared?: SharedRelayMap
+    initialProps: unknown
   ): SubtreeHandle {
     const subContainer = node("$root")
     activeRoots.add(subContainer)
     const childScope = Effect.runSync(Scope.make())
     let mountedRoot: Renderer.Root<any, any, any> | undefined
     let pendingProps: unknown = initialProps
-    let pendingShared: SharedRelayMap | undefined = initialShared
     let hasPendingProps = false
     let closed = false
-
-    const usesRelay = initialShared !== undefined && initialShared.size > 0
-    const rootComponent: EffectComponentAny = usesRelay
-      ? (SharedRelayShell as unknown as EffectComponentAny)
-      : component
-    const resolveProps = (props: unknown, shared: SharedRelayMap | undefined) =>
-      usesRelay
-        ? {
-            component,
-            componentProps: props,
-            entries: toSharedEntries(shared),
-            getRelayOwner
-          }
-        : props
 
     const ctx = Context.merge(
       attachedContext ?? Context.empty(),
@@ -772,8 +745,8 @@ export function make(options?: Options): Instance {
     )
 
     const mountEffect = Renderer.mount(
-      rootComponent as any,
-      resolveProps(initialProps, initialShared) as any,
+      component as any,
+      initialProps as any,
       subContainer
     ).pipe(
       Effect.provide(ctx),
@@ -783,7 +756,7 @@ export function make(options?: Options): Instance {
           mountedRoot = root
           if (hasPendingProps) {
             hasPendingProps = false
-            root.setProps(resolveProps(pendingProps, pendingShared))
+            root.setProps(pendingProps)
           }
         })
       )
@@ -793,13 +766,12 @@ export function make(options?: Options): Instance {
 
     return {
       boundary: subContainer.boundary!.store,
-      setProps: (nextProps, nextShared) => {
+      setProps: (nextProps) => {
         if (closed) return
         if (mountedRoot !== undefined) {
-          mountedRoot.setProps(resolveProps(nextProps, nextShared))
+          mountedRoot.setProps(nextProps)
         } else {
           pendingProps = nextProps
-          pendingShared = nextShared
           hasPendingProps = true
         }
       },
@@ -817,31 +789,18 @@ export function make(options?: Options): Instance {
 
   function renderServerComponent(
     component: EffectComponentAny,
-    initialProps: unknown,
-    initialShared?: SharedRelayMap
+    initialProps: unknown
   ): ReactNode {
     const subContainer = node("$root")
     activeRoots.add(subContainer)
     const childScope = Effect.runSync(Scope.make())
-    const usesRelay = initialShared !== undefined && initialShared.size > 0
-    const rootComponent: EffectComponentAny = usesRelay
-      ? (SharedRelayShell as unknown as EffectComponentAny)
-      : component
-    const rootProps = usesRelay
-      ? {
-          component,
-          componentProps: initialProps,
-          entries: toSharedEntries(initialShared),
-          getRelayOwner
-        }
-      : initialProps
     const ctx = Context.merge(
       attachedContext ?? Context.empty(),
       Context.make(Scope.Scope, childScope)
     )
     try {
       Effect.runFork(
-        Renderer.mount(rootComponent as any, rootProps as any, subContainer).pipe(
+        Renderer.mount(component as any, initialProps as any, subContainer).pipe(
           Effect.provide(ctx)
         ) as Effect.Effect<any, never, never>
       )
@@ -856,15 +815,15 @@ export function make(options?: Options): Instance {
 
   const bridgeContext: HostBridgeContext = {
     mountComponent,
-    mountRender: (render, initialProps, initialShared) =>
-      mountComponent(RenderShell, { render, reactProps: initialProps }, initialShared),
-    mountDynamicNode: (dynamicNode, dispatch, initialShared) =>
-      mountComponent(DynamicNodeShell, { node: dynamicNode, dispatch }, initialShared),
+    mountRender: (render, initialProps) =>
+      mountComponent(RenderShell, { render, reactProps: initialProps }),
+    mountDynamicNode: (dynamicNode, dispatch) =>
+      mountComponent(DynamicNodeShell, { node: dynamicNode, dispatch }),
     renderServerComponent,
-    renderServerRender: (render, initialProps, initialShared) =>
-      renderServerComponent(RenderShell, { render, reactProps: initialProps }, initialShared),
-    renderServerDynamicNode: (dynamicNode, dispatch, initialShared) =>
-      renderServerComponent(DynamicNodeShell, { node: dynamicNode, dispatch }, initialShared)
+    renderServerRender: (render, initialProps) =>
+      renderServerComponent(RenderShell, { render, reactProps: initialProps }),
+    renderServerDynamicNode: (dynamicNode, dispatch) =>
+      renderServerComponent(DynamicNodeShell, { node: dynamicNode, dispatch })
   }
 
   const rootBoundary = container.boundary!

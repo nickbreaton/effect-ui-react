@@ -5,10 +5,13 @@ import { Field } from "@base-ui/react/field"
 import { Input } from "@base-ui/react/input"
 import { Command, Component, Mount, Renderer, View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Context, Effect, Schema } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import type { ComponentType, ReactElement, ReactNode, Ref } from "react"
 import { expectTypeOf } from "vitest"
 import * as React from "./React"
+import * as ReactHost from "./ReactHost"
+import * as NitroHost from "./nitro-ui/NitroHost"
+import { ColorScheme, ColorSchemeProvider, type ColorSchemeRequirement } from "./nitro-ui/ColorScheme"
 import * as ReactDomHost from "./dom/ReactDomHost"
 
 type Message =
@@ -317,7 +320,7 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
   })
   ReactDomHost.mount(Widget, {}, container)
 
-  // h.component and React.toComponent for React components taking a Component prop.
+  // h.component for React components taking a Component prop.
   const RoutePage = React.component({
     name: "RoutePage",
     props: Schema.Struct({ route: Schema.String }),
@@ -375,13 +378,6 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
     Component: h.component(ServiceRoutePage)
   })
   expectTypeOf<View.Requirements<typeof routeWithService>>().toEqualTypeOf<FetchRouteLabel>()
-
-  const ServiceRouteReact = React.toComponent(ServiceRoutePage)
-  const routeWithBridged = h.el(RouteSlot).props({
-    route: "/home",
-    Component: ServiceRouteReact
-  })
-  expectTypeOf<View.Requirements<typeof routeWithBridged>>().toEqualTypeOf<FetchRouteLabel>()
 
   const routeWithRenderFn = h.el(RouteSlot).props({
     route: "/home",
@@ -448,4 +444,41 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
   h.el(TypedInput).props({ value: "hi" }).onMount(DrawCanvas({ points: [] }))
   // @ts-expect-error HTMLElement mount is rejected on a custom imperative-handle component.
   h.el(FancyComp).props({ label: "bad" }).onMount(ServiceMount())
+}
+
+// Hosts supply renderer services, never application shared-state owners.
+function colorSchemeProviderRequirements() {
+  const Reader = React.component({
+    name: "RequiredSchemeReader",
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { scheme: ColorScheme }
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => h.span(h.reads.scheme)
+  })
+  const host = ReactHost.make()
+  const missingProvider = ReactHost.mount(Reader, {}, host)
+  expectTypeOf<Layer.Services<typeof missingProvider>>().toEqualTypeOf<ColorSchemeRequirement>()
+
+  const App = React.component({
+    name: "ExplicitSchemeRoot",
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => ColorSchemeProvider(h, { view: () => Reader(h, {}) })
+  })
+  const platformProvided = NitroHost.mount(Reader, {}, host)
+  expectTypeOf<Layer.Services<typeof platformProvided>>().toEqualTypeOf<never>()
+
+  class PropsService extends Context.Service<PropsService, { readonly name: string }>()("typecheck/PropsService") {}
+  const serviceProps = Effect.map(PropsService, () => ({}))
+  const platformWithServices = NitroHost.mount(Reader, serviceProps, host)
+  expectTypeOf<Layer.Services<typeof platformWithServices>>().toEqualTypeOf<PropsService>()
+
+  const provided = ReactHost.mount(App, {}, host)
+  expectTypeOf<Layer.Services<typeof provided>>().toEqualTypeOf<never>()
 }

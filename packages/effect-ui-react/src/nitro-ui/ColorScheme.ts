@@ -1,23 +1,14 @@
-import { Component } from "effect/ui"
+import { Component, type View } from "effect/ui"
 import { Schema } from "effect"
-import { Appearance } from "nitro-ui-renderer"
+import { useColorScheme } from "nitro-ui-renderer"
+import type { ReactNode } from "react"
 import * as React from "../React"
+import type { ChildRequirements } from "../internal/react-element"
 
 export const ColorSchemeSchema = Schema.Literals(["light", "dark"])
-
 export type ColorSchemeName = typeof ColorSchemeSchema.Type
 
-/**
- * Shared key for reading the active NitroUI color scheme (`"light" | "dark"`)
- * in any component's `reads` record:
- *
- * ```ts
- * reads: { scheme: ColorScheme }
- * ```
- *
- * Provided automatically by `NitroHost.registerApp` and overridable for any
- * subtree with `ColorSchemeProvider`.
- */
+/** Reading this key requires ColorSchemeProvider, installed explicitly or by NitroHost. */
 export const ColorScheme = Component.sharedKey({
   name: "ColorScheme",
   schema: ColorSchemeSchema
@@ -25,33 +16,44 @@ export const ColorScheme = Component.sharedKey({
 
 export type ColorSchemeRequirement = Component.Shared<"ColorScheme">
 
-function readColorSchemeSafe(): ColorSchemeName {
-  try {
-    return Appearance.getColorScheme()
-  } catch {
-    return "light"
-  }
-}
-
-/**
- * Headless `shares` owner that provides or overrides `ColorScheme` for its
- * subtree (including across bridged React boundaries such as `Stack.Screen`
- * and `List` renderers).
- */
-export const ColorSchemeProvider = React.component({
+const ColorSchemeOwner = React.component({
   name: "ColorScheme",
-  props: Schema.Struct({
-    scheme: Schema.optional(ColorSchemeSchema)
-  }),
+  props: Schema.Struct({ scheme: ColorSchemeSchema }),
   model: Schema.Null,
   message: Schema.Never,
   shares: {
     key: ColorScheme,
-    value: ({ props, reads }) => props.scheme ?? reads.parent ?? readColorSchemeSafe(),
+    value: ({ props }) => props.scheme,
     schema: ColorSchemeSchema
-  },
-  reads: { parent: { owner: "self", optional: true } }
+  }
 }).make({
   init: () => null,
   update: ($) => $.model
 })
+
+interface ColorSchemeBridgeProps {
+  readonly scheme?: ColorSchemeName | undefined
+  readonly children: (scheme: ColorSchemeName) => ReactNode
+}
+
+function ColorSchemeBridge(props: ColorSchemeBridgeProps): ReactNode {
+  const systemScheme = useColorScheme()
+  return props.children(props.scheme ?? systemScheme)
+}
+
+/**
+ * Explicitly installs a live color-scheme owner around an Effect UI subtree.
+ * Omit scheme to follow NitroUI's system hook, or supply a subtree override.
+ * ReactHost leaves installation explicit; NitroHost.mount installs it at the root.
+ */
+export function ColorSchemeProvider<Msg, const Out extends View.Content<Msg, unknown>>(
+  h: React.H<Msg>,
+  options: {
+    readonly props?: { readonly scheme?: ColorSchemeName | undefined } | undefined
+    readonly view: () => Out
+  }
+): React.ReactBuilder<ColorSchemeBridgeProps, Msg, Exclude<ChildRequirements<Out>, ColorSchemeRequirement>, "$react"> {
+  return h.el(ColorSchemeBridge).props(options.props ?? {}).children((scheme: ColorSchemeName) =>
+    ColorSchemeOwner(h, { props: { scheme }, view: options.view })
+  ) as unknown as React.ReactBuilder<ColorSchemeBridgeProps, Msg, Exclude<ChildRequirements<Out>, ColorSchemeRequirement>, "$react">
+}

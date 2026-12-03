@@ -4,11 +4,15 @@ import { BrowserRouterApp } from "./App"
 import { NotesHandlersLayer } from "./notes-store"
 import "./style.css"
 
+const DevToolsLayer = import.meta.env.DEV
+  ? (await import("@effect/ui-devtools")).DevTools.layer({ position: "BottomRight" })
+  : Layer.empty
+
 const Main = ReactDomHost.mount(
   BrowserRouterApp,
   {},
   document.getElementById("root")!
-).pipe(Layer.provide(NotesHandlersLayer))
+).pipe(Layer.provide(Layer.mergeAll(NotesHandlersLayer, DevToolsLayer)))
 
 const scope = Effect.runSync(Scope.make())
 await Effect.runPromise(Layer.buildWithScope(Main, scope))

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { Command, Renderer, UiSchema } from "effect/ui"
-import { Effect, Exit, Option, Schema, Scope } from "effect"
+import { Command, Renderer, Subscription, UiSchema } from "effect/ui"
+import { Context, Effect, Exit, Layer, Option, Schema, Scope, Stream } from "effect"
 import {
   act,
   createElement,
@@ -81,7 +81,6 @@ function subscribeMockColorScheme(listener: () => void) {
     mockColorSchemeListeners.delete(listener)
   }
 }
-let registeredNitroApp: (() => ReactNode) | undefined
 
 vi.mock("nitro-ui-renderer", () => {
   const makeMockView = (kind: string, attr: string) =>
@@ -250,9 +249,6 @@ vi.mock("nitro-ui-renderer", () => {
     Appearance: {
       getColorScheme: () => mockSystemColorScheme
     },
-    registerApp: (rootComponent: () => ReactNode) => {
-      registeredNitroApp = rootComponent
-    },
     GestureRecognizerState: MockGestureState,
     TapGestureRecognizer: FakeTapGestureRecognizer
   }
@@ -270,7 +266,6 @@ const {
   Image,
   MaskedView,
   NitroHost,
-  registerApp,
   SafeAreaInset,
   ScrollView,
   ScrollViewContent,
@@ -289,7 +284,6 @@ beforeEach(() => {
   textInputRenders.length = 0
   mockSystemColorScheme = "light"
   mockColorSchemeListeners.clear()
-  registeredNitroApp = undefined
 })
 
 test("Text, ScrollView, ScrollViewContent, and SafeAreaInset render props, children, and Gesture recognizers", async () => {
@@ -634,7 +628,7 @@ test("TextInput preserves defaultValue/onBeforeTextChange and bridges events, re
   }
 })
 
-test("registerApp provides live ColorScheme via NitroProvider across bridged components and supports subtree ColorSchemeProvider overrides", async () => {
+test.each(["explicit", "host"] as const)("%s provider supplies live reads across bridges and subtree overrides", async (mode) => {
   mockSystemColorScheme = "dark"
 
   const SchemeBadge = React.component({
@@ -701,8 +695,17 @@ test("registerApp provides live ColorScheme via NitroProvider across bridged com
       )
   })
 
-  registerApp(RootApp)
-  expect(registeredNitroApp).toBeDefined()
+  const App = React.component({
+    name: "ExplicitSchemeApp",
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => ColorSchemeProvider(h, { view: () => RootApp(h, {}) })
+  })
+  const host = ReactHost.make()
+  const scope = Effect.runSync(Scope.make())
 
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -713,7 +716,11 @@ test("registerApp provides live ColorScheme via NitroProvider across bridged com
 
   try {
     await act(async () => {
-      root.render(createElement(registeredNitroApp!))
+      root.render(createElement(host.Root))
+      const Main = mode === "host"
+        ? NitroHost.mount(RootApp, {}, host)
+        : ReactHost.mount(App, {}, host)
+      await Effect.runPromise(Layer.buildWithScope(Main, scope))
       await flush()
     })
 
@@ -740,6 +747,7 @@ test("registerApp provides live ColorScheme via NitroProvider across bridged com
   } finally {
     await act(async () => {
       root.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
     })
     container.remove()
   }
@@ -771,7 +779,7 @@ test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees
       })
   })
 
-  const host = NitroHost.make()
+  const host = ReactHost.make()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -797,6 +805,71 @@ test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))
       root.unmount()
+    })
+    container.remove()
+  }
+})
+
+
+test("NitroHost preserves effectful props, application services, root events and scoped cleanup", async () => {
+  class Greeting extends Context.Service<Greeting, { readonly text: string }>()("nitro-test/Greeting") {}
+  let acquired = 0
+  let released = 0
+  const GreetingLayer = Layer.effect(Greeting, Effect.acquireRelease(
+    Effect.sync(() => {
+      acquired++
+      return { text: "hello" }
+    }),
+    () => Effect.sync(() => { released++ })
+  ))
+  const App = React.component({
+    name: "PlatformServicesApp",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.String,
+    message: Schema.String,
+    events: Schema.String,
+    reads: { scheme: ColorScheme }
+  }).make({
+    init: () => "",
+    subscriptions: () => [Subscription.make("greeting", Stream.fromEffect(
+      Effect.map(Greeting, (service) => service.text)
+    ))],
+    update: ($, greeting) => $.set(greeting).emit(greeting),
+    view: (h, greeting) => Text(h).children(`${h.props.label}/${greeting}/${h.reads.scheme}`)
+  })
+  const host = NitroHost.make()
+  const scope = Effect.runSync(Scope.make())
+  const container = document.createElement("div")
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const events: Array<string> = []
+  const Main = NitroHost.mount(
+    App,
+    Effect.map(Greeting, (service) => ({ label: service.text })),
+    host,
+    { onEmit: (event) => { events.push(event) } }
+  ).pipe(Layer.provide(GreetingLayer))
+  try {
+    await act(async () => {
+      root.render(createElement(host.Root))
+      await Effect.runPromise(Layer.buildWithScope(Main, scope))
+      await flush()
+    })
+    expect(container.textContent).toBe("hello/hello/light")
+    expect(events).toEqual(["hello"])
+    expect(acquired).toBe(1)
+    expect(released).toBe(0)
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      await flush()
+    })
+    expect(container.textContent).toBe("")
+    expect(released).toBe(1)
+    expect(mockColorSchemeListeners.size).toBe(0)
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
     })
     container.remove()
   }

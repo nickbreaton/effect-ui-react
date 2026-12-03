@@ -1,0 +1,25 @@
+{
+  "name": "example-cloudscape",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@cloudscape-design/components": "^3.0.1432",
+    "@cloudscape-design/global-styles": "^1.0.72",
+    "effect": "4.2.0",
+    "effect-ui-react": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@effect/ui-devtools": "4.2.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

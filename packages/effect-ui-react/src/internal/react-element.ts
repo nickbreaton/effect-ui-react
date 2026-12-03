@@ -15,6 +15,7 @@ import {
   ComponentSymbol,
   RenderSymbol,
   isEffectComponent,
+  isNestedPropsContainer,
   isRenderMarker,
   type BridgedComponent,
   type ComponentPropMarker
@@ -424,10 +425,12 @@ export function renderProp(value: unknown): unknown {
 
 const renderDispatchIdentity = (msg: unknown) => msg
 
+// Markers can sit anywhere in a prop's object literals and arrays, such as
+// `columnDefinitions: [{ cell: h.render((item) => ...) }]`.
 function hasNestedRenderMarkers(value: unknown): boolean {
-  if (!isPlainPropsObject(value) || isValidElement(value)) return false
+  if (!isNestedPropsContainer(value)) return false
   for (const entry of Object.values(value)) {
-    if (isRenderMarker(entry)) return true
+    if (isRenderMarker(entry) || hasNestedRenderMarkers(entry)) return true
   }
   return false
 }

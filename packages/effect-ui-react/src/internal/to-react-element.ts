@@ -13,6 +13,7 @@ import {
   createBridgedEffectComponent,
   createRenderBridgeEntry,
   isComponentMarker,
+  isNestedPropsContainer,
   isRenderMarker,
   RENDER_FN_TARGET,
   RenderSymbol,
@@ -68,13 +69,17 @@ function resolveNestedRenderMarkers(
   value: unknown,
   renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined
 ): unknown {
-  if (!Predicate.isObject(value) || Array.isArray(value) || isValidElement(value)) return value
-  const record = value as Record<string, unknown>
-  let resolved: Record<string, unknown> | undefined
-  for (const [key, entry] of Object.entries(record)) {
-    if (!isRenderMarker(entry)) continue
-    resolved ??= { ...record }
-    resolved[key] = resolveRenderMarker(entry, renderDynamic)
+  if (!isNestedPropsContainer(value)) return value
+  // Copy only the containers on the path to a marker; untouched data keeps
+  // its identity.
+  let resolved: Record<string, unknown> | Array<unknown> | undefined
+  for (const [key, entry] of Object.entries(value)) {
+    const next = isRenderMarker(entry)
+      ? resolveRenderMarker(entry, renderDynamic)
+      : resolveNestedRenderMarkers(entry, renderDynamic)
+    if (next === entry) continue
+    resolved ??= Array.isArray(value) ? [...value] : { ...(value as Record<string, unknown>) }
+    ;(resolved as Record<string, unknown>)[key] = next
   }
   return resolved ?? value
 }

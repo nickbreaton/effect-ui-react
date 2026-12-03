@@ -1380,3 +1380,105 @@ test("nested object props containing h.render(fn) (e.g. NitroUI List renderers) 
     element.remove()
   }
 })
+
+test("h.render(fn) inside arrays of object literals (e.g. table column definitions) dispatches events and mounts Effect children", async () => {
+  const RowEvents = UiSchema.TaggedEnum({ Selected: { id: Schema.Number } })
+  const RowMsg = UiSchema.TaggedEnum({ Tap: {} })
+
+  const Row = React.component({
+    name: "ColumnCellRow",
+    props: Schema.Struct({ id: Schema.Number }),
+    model: Schema.Struct({}),
+    message: RowMsg,
+    events: RowEvents
+  }).make({
+    init: () => ({}),
+    update: {
+      Tap: ($) => $.emit(RowEvents.Selected({ id: $.props.id }))
+    },
+    view: (h) =>
+      h.button
+        .props({ type: "button", "data-row": String(h.props.id), onClick: h.event(RowMsg.Tap()) })
+        .children("Pick")
+  })
+
+  interface Item {
+    readonly id: number
+    readonly title: string
+  }
+
+  function TableLike({
+    items,
+    columns
+  }: {
+    readonly items: ReadonlyArray<Item>
+    readonly columns: ReadonlyArray<{ readonly id: string; readonly cell: (item: Item) => ReactNode }>
+  }) {
+    return createElement(
+      "table",
+      null,
+      createElement(
+        "tbody",
+        null,
+        items.map((item) =>
+          createElement("tr", { key: item.id }, columns.map((column) => createElement("td", { key: column.id }, column.cell(item))))
+        )
+      )
+    )
+  }
+
+  const Msg = UiSchema.TaggedEnum({ Picked: { id: Schema.Number } })
+  const App = React.component({
+    name: "ColumnCellsApp",
+    model: Schema.Struct({ picked: Schema.Number }),
+    message: Msg
+  }).make({
+    init: () => ({ picked: 0 }),
+    update: {
+      Picked: ($, { id }) => $.evolve({ picked: () => id })
+    },
+    view: (h, model) =>
+      h.div(
+        h.el(TableLike).props({
+          items: [
+            { id: 1, title: "First" },
+            { id: 2, title: "Second" }
+          ],
+          columns: [
+            { id: "title", cell: h.render((item: Item) => h.strong(item.title)) },
+            {
+              id: "pick",
+              cell: h.render((item: Item) =>
+                Row(h, { props: { id: item.id }, onEmit: { Selected: ({ id }) => Msg.Picked({ id }) } })
+              )
+            }
+          ]
+        }),
+        h.span.props({ "data-picked": "true" }).children(String(model.picked))
+      )
+  })
+
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  try {
+    await act(async () => {
+      await Effect.runPromise(
+        ReactDomHost.mountEffect(App, {}, element).pipe(Scope.provide(scope))
+      )
+      await flush()
+    })
+    expect(Array.from(element.querySelectorAll("strong"), (node) => node.textContent)).toEqual(["First", "Second"])
+
+    await act(async () => {
+      element.querySelector<HTMLButtonElement>('[data-row="2"]')!.click()
+      await flush()
+    })
+    expect(element.querySelector('[data-picked="true"]')?.textContent).toBe("2")
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})

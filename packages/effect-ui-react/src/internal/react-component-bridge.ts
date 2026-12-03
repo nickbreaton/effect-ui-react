@@ -3,6 +3,7 @@ import { Predicate } from "effect"
 import {
   createContext,
   createElement,
+  isValidElement,
   useContext,
   useState,
   useSyncExternalStore,
@@ -29,6 +30,15 @@ export interface RenderMarker {
 
 export function isRenderMarker(value: unknown): value is RenderMarker {
   return Predicate.isObject(value) && RenderSymbol in value
+}
+
+// Arrays and object literals, never class instances or React elements, so
+// prop data such as Dates or library objects is left alone.
+export function isNestedPropsContainer(value: unknown): value is object {
+  if (Array.isArray(value)) return true
+  if (!Predicate.isObject(value) || isValidElement(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
 }
 
 /**

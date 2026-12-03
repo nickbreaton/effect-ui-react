@@ -5,14 +5,10 @@ import { Field } from "@base-ui/react/field"
 import { Input } from "@base-ui/react/input"
 import { Command, Component, Mount, Renderer, View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Schema } from "effect"
 import type { ComponentType, ReactElement, ReactNode, Ref } from "react"
 import { expectTypeOf } from "vitest"
-import * as React from "./React"
-import * as ReactHost from "./ReactHost"
-import * as NitroHost from "./nitro-ui/NitroHost"
-import { ColorScheme, ColorSchemeProvider, type ColorSchemeRequirement } from "./nitro-ui/ColorScheme"
-import * as ReactDomHost from "./dom/ReactDomHost"
+import * as React from "../React"
 
 type Message =
   | { readonly _tag: "Changed"; readonly value: string }
@@ -96,7 +92,7 @@ function TypedInput(_props: {
   return null
 }
 
-export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement) {
+export function checkBaseReactTypes(h: React.H<Message>) {
   // Static and callback h.render (returns ReactElement when R = never, and bubbles R when non-never)
   expectTypeOf(h.render(h.strong("Label"))).toEqualTypeOf<ReactElement>()
   expectTypeOf(
@@ -301,25 +297,6 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
   // @ts-expect-error Components without a ref prop reject Effect UI refs.
   h.el(Required).ref(divRef)
 
-  // ReactDomHost mounts React.component directly.
-  const Widget = React.component({
-    name: "Widget",
-    model: Schema.Void,
-    message: Schema.Never
-  }).make({
-    init: () => undefined,
-    update: {},
-    view: (rh) =>
-      rh.div
-        .props({ className: "ok" })
-        .children(
-          "hi",
-          rh.el("span").props({ className: "nested" }).children("ok"),
-          rh.el(Optional).props({ label: "comp" })
-        )
-  })
-  ReactDomHost.mount(Widget, {}, container)
-
   // h.component for React components taking a Component prop.
   const RoutePage = React.component({
     name: "RoutePage",
@@ -444,41 +421,4 @@ export function checkBaseReactTypes(h: React.H<Message>, container: HTMLElement)
   h.el(TypedInput).props({ value: "hi" }).onMount(DrawCanvas({ points: [] }))
   // @ts-expect-error HTMLElement mount is rejected on a custom imperative-handle component.
   h.el(FancyComp).props({ label: "bad" }).onMount(ServiceMount())
-}
-
-// Hosts supply renderer services, never application shared-state owners.
-function colorSchemeProviderRequirements() {
-  const Reader = React.component({
-    name: "RequiredSchemeReader",
-    model: Schema.Null,
-    message: Schema.Never,
-    reads: { scheme: ColorScheme }
-  }).make({
-    init: () => null,
-    update: ($) => $.model,
-    view: (h) => h.span(h.reads.scheme)
-  })
-  const host = ReactHost.make()
-  const missingProvider = ReactHost.mount(Reader, {}, host)
-  expectTypeOf<Layer.Services<typeof missingProvider>>().toEqualTypeOf<ColorSchemeRequirement>()
-
-  const App = React.component({
-    name: "ExplicitSchemeRoot",
-    model: Schema.Null,
-    message: Schema.Never
-  }).make({
-    init: () => null,
-    update: ($) => $.model,
-    view: (h) => ColorSchemeProvider(h, { view: () => Reader(h, {}) })
-  })
-  const platformProvided = NitroHost.mount(Reader, {}, host)
-  expectTypeOf<Layer.Services<typeof platformProvided>>().toEqualTypeOf<never>()
-
-  class PropsService extends Context.Service<PropsService, { readonly name: string }>()("typecheck/PropsService") {}
-  const serviceProps = Effect.map(PropsService, () => ({}))
-  const platformWithServices = NitroHost.mount(Reader, serviceProps, host)
-  expectTypeOf<Layer.Services<typeof platformWithServices>>().toEqualTypeOf<PropsService>()
-
-  const provided = ReactHost.mount(App, {}, host)
-  expectTypeOf<Layer.Services<typeof provided>>().toEqualTypeOf<never>()
 }

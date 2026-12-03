@@ -6,9 +6,9 @@ import { act, createElement, Fragment, useState, type ComponentType, type ReactN
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
-import * as React from "./React"
-import { reactEl } from "./internal/react-element"
-import { renderView } from "./internal/render-view"
+import * as React from "../React"
+import { reactEl } from "./react-element"
+import { renderView } from "./render-view"
 
 const el = (tag: string) => new View.ContainerBuilder<never>(tag)
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

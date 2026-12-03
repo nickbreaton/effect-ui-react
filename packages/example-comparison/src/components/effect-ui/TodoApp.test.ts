@@ -1,0 +1,124 @@
+// @vitest-environment happy-dom
+import { BrowserHost } from "effect/ui/html"
+import { Effect, Exit, Layer, Scope } from "effect"
+import { KeyValueStore } from "effect/persistence"
+import { act } from "react"
+import { expect, test } from "vitest"
+import { DomTodoApp } from "./TodoApp"
+import { TodoHandlersLayer } from "../../todo-store"
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+const testTodoLayer = () => TodoHandlersLayer.pipe(Layer.provide(KeyValueStore.layerMemory))
+
+async function setInputValue(input: HTMLInputElement, value: string, isReact: boolean) {
+  const run = async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    setter?.call(input, value)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+    await flush()
+  }
+  if (isReact) await act(run)
+  else await run()
+}
+
+async function submitForm(form: HTMLFormElement, isReact: boolean) {
+  const run = async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    await flush()
+  }
+  if (isReact) await act(run)
+  else await run()
+}
+
+async function clickElement(target: HTMLElement, isReact: boolean) {
+  const run = async () => {
+    target.click()
+    await flush()
+  }
+  if (isReact) await act(run)
+  else await run()
+}
+
+function rowTexts(root: HTMLElement) {
+  return Array.from(root.querySelectorAll("li")).map((li) =>
+    (li.textContent ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim()
+  )
+}
+
+async function verifyTodoPanel(root: HTMLElement, isReact: boolean) {
+  const label = root.querySelector("label")!
+  const input = root.querySelector<HTMLInputElement>('input[type="text"]')!
+  expect(label.textContent).toBe("Add todo:")
+  expect(input).not.toBeNull()
+  expect(input.id).not.toBe("")
+  expect(label.htmlFor).toBe(input.id)
+  expect(input.placeholder).toBe("...")
+
+  expect(rowTexts(root)).toEqual([
+    "- [ ] Existing todo",
+    "- [x] Another todo"
+  ])
+
+  const checkboxes = () => Array.from(root.querySelectorAll<HTMLElement>('[role="checkbox"]'))
+  expect(checkboxes().map((el) => el.getAttribute("aria-checked"))).toEqual(["false", "true"])
+
+  // Submitting an empty todo shows validation alert (Field.Validity on React, field.error on Effect UI).
+  expect(root.querySelector('[role="alert"]')).toBeNull()
+  await submitForm(root.querySelector("form")!, isReact)
+  expect(root.querySelector('[role="alert"]')?.textContent).toBe("! Enter a todo")
+  expect(input.getAttribute("aria-invalid")).toBe("true")
+
+  // Typing clears the validation alert and submits the new todo.
+  await setInputValue(input, "Ship TUI demo", isReact)
+  expect(root.querySelector('[role="alert"]')).toBeNull()
+  expect(input.value).toBe("Ship TUI demo")
+  await submitForm(root.querySelector("form")!, isReact)
+  expect(input.value).toBe("")
+  expect(rowTexts(root)).toEqual([
+    "- [ ] Existing todo",
+    "- [x] Another todo",
+    "- [ ] Ship TUI demo"
+  ])
+
+  // Click the first todo row to toggle it checked.
+  const firstRowLabel = root.querySelectorAll<HTMLElement>("li label")[0]!
+  await clickElement(firstRowLabel, isReact)
+  expect(rowTexts(root)).toEqual([
+    "- [x] Existing todo",
+    "- [x] Another todo",
+    "- [ ] Ship TUI demo"
+  ])
+  expect(checkboxes().map((el) => el.getAttribute("aria-checked"))).toEqual(["true", "true", "false"])
+
+  // Clear completed removes checked rows and disables the button.
+  const clearButton = Array.from(root.querySelectorAll("button")).find(
+    (b) => b.textContent === "[Clear Completed]"
+  )!
+  expect(clearButton).not.toBeNull()
+  expect(clearButton.disabled).toBe(false)
+  await clickElement(clearButton, isReact)
+  expect(rowTexts(root)).toEqual(["- [ ] Ship TUI demo"])
+  expect(clearButton.disabled).toBe(true)
+}
+
+test("DOM renderer panel (effect/ui/kit) supports identical todo workflow", async () => {
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+
+  const layer = BrowserHost.mount(DomTodoApp, {}, element, { head: false }).pipe(
+    Layer.provide(testTodoLayer())
+  )
+
+  try {
+    await Effect.runPromise(Layer.buildWithScope(layer, scope))
+    await flush()
+    await verifyTodoPanel(element, false)
+  } finally {
+    await Effect.runPromise(Scope.close(scope, Exit.void))
+    element.remove()
+  }
+})

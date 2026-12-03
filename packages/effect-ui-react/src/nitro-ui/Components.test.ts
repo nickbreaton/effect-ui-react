@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
 import { Command, Renderer, UiSchema } from "effect/ui"
 import { Effect, Exit, Option, Schema, Scope } from "effect"
-import { act, createElement, useImperativeHandle, type ReactNode, type Ref } from "react"
+import {
+  act,
+  createElement,
+  useImperativeHandle,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+  type Ref
+} from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 import { React, ReactHost, ReactRefs } from "../index"
@@ -60,6 +68,20 @@ interface CapturedTextInputProps {
 const taps: Array<FakeTapGestureRecognizer> = []
 const handles: Array<FakeViewHandle> = []
 const textInputRenders: Array<CapturedTextInputProps> = []
+let mockSystemColorScheme: "light" | "dark" = "light"
+const mockColorSchemeListeners = new Set<() => void>()
+function setMockSystemColorScheme(next: "light" | "dark") {
+  if (mockSystemColorScheme === next) return
+  mockSystemColorScheme = next
+  for (const listener of mockColorSchemeListeners) listener()
+}
+function subscribeMockColorScheme(listener: () => void) {
+  mockColorSchemeListeners.add(listener)
+  return () => {
+    mockColorSchemeListeners.delete(listener)
+  }
+}
+let registeredNitroApp: (() => ReactNode) | undefined
 
 vi.mock("nitro-ui-renderer", () => {
   const makeMockView = (kind: string, attr: string) =>
@@ -219,6 +241,18 @@ vi.mock("nitro-ui-renderer", () => {
     MaskedView: MockMaskedView,
     TextInput: MockTextInput,
     useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
+    useColorScheme: () =>
+      useSyncExternalStore(
+        subscribeMockColorScheme,
+        () => mockSystemColorScheme,
+        () => mockSystemColorScheme
+      ),
+    Appearance: {
+      getColorScheme: () => mockSystemColorScheme
+    },
+    registerApp: (rootComponent: () => ReactNode) => {
+      registeredNitroApp = rootComponent
+    },
     GestureRecognizerState: MockGestureState,
     TapGestureRecognizer: FakeTapGestureRecognizer
   }
@@ -230,9 +264,13 @@ vi.mock("nitro-ui-navigation", () => ({
 }))
 
 const {
+  ColorScheme,
+  ColorSchemeProvider,
   Gesture,
   Image,
   MaskedView,
+  NitroHost,
+  registerApp,
   SafeAreaInset,
   ScrollView,
   ScrollViewContent,
@@ -249,6 +287,9 @@ beforeEach(() => {
   taps.length = 0
   handles.length = 0
   textInputRenders.length = 0
+  mockSystemColorScheme = "light"
+  mockColorSchemeListeners.clear()
+  registeredNitroApp = undefined
 })
 
 test("Text, ScrollView, ScrollViewContent, and SafeAreaInset render props, children, and Gesture recognizers", async () => {
@@ -584,6 +625,174 @@ test("TextInput preserves defaultValue/onBeforeTextChange and bridges events, re
     })
     expect(statusEl?.textContent).toBe("text:effect|cursor:3|taps:1")
     expect(inputHandle?.lastSetText).toBe("")
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      root.unmount()
+    })
+    container.remove()
+  }
+})
+
+test("registerApp provides live ColorScheme via NitroProvider across bridged components and supports subtree ColorSchemeProvider overrides", async () => {
+  mockSystemColorScheme = "dark"
+
+  const SchemeBadge = React.component({
+    name: "SchemeBadge",
+    props: Schema.Struct({ id: Schema.String }),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { scheme: ColorScheme }
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => Text(h).children(`${h.props.id}:${h.reads.scheme}`)
+  })
+
+  function SlotHost(props: { readonly screen: ComponentType<{}> }) {
+    return createElement("div", { "data-slot-host": "true" }, createElement(props.screen))
+  }
+
+  const OverrideChildScreen = React.component({
+    name: "OverrideChildScreen",
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { scheme: ColorScheme }
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => Text(h).children(`override-bridged:${h.reads.scheme}`)
+  })
+
+  const BridgedScreen = React.component({
+    name: "BridgedScreen",
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { scheme: ColorScheme }
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      View(h).children(
+        Text(h).children(`screen:${h.reads.scheme}`),
+        ColorSchemeProvider(h, {
+          props: { scheme: "light" },
+          view: () =>
+            View(h).children(
+              SchemeBadge(h, { key: "direct", props: { id: "override-direct" } }),
+              h.el(SlotHost).props({ screen: h.component(OverrideChildScreen) })
+            )
+        })
+      )
+  })
+
+  const RootApp = React.component({
+    name: "ColorSchemeRootApp",
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { scheme: ColorScheme }
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      View(h).children(
+        Text(h).children(`root:${h.reads.scheme}`),
+        h.el(SlotHost).props({ screen: h.component(BridgedScreen) })
+      )
+  })
+
+  registerApp(RootApp)
+  expect(registeredNitroApp).toBeDefined()
+
+  const container = document.createElement("div")
+  document.body.appendChild(container)
+  const root = createRoot(container)
+
+  const readTexts = () =>
+    Array.from(container.querySelectorAll("[data-nitro-text='true']")).map((el) => el.textContent)
+
+  try {
+    await act(async () => {
+      root.render(createElement(registeredNitroApp!))
+      await flush()
+    })
+
+    // First render immediately sees dark mode (no flash of light mode), while
+    // the nested ColorSchemeProvider overrides both direct and bridged descendants.
+    expect(readTexts()).toEqual([
+      "root:dark",
+      "screen:dark",
+      "override-direct:light",
+      "override-bridged:light"
+    ])
+
+    await act(async () => {
+      setMockSystemColorScheme("light")
+      await flush()
+    })
+
+    expect(readTexts()).toEqual([
+      "root:light",
+      "screen:light",
+      "override-direct:light",
+      "override-bridged:light"
+    ])
+  } finally {
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  }
+})
+
+test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees", async () => {
+  const Reader = React.component({
+    name: "ManualSchemeReader",
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { scheme: ColorScheme }
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => Text(h).children(`manual:${h.reads.scheme}`)
+  })
+
+  const Wrapper = React.component({
+    name: "ManualWrapper",
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      ColorSchemeProvider(h, {
+        props: { scheme: "dark" },
+        view: () => Reader(h, {})
+      })
+  })
+
+  const host = NitroHost.make()
+  const scope = Effect.runSync(Scope.make())
+  const container = document.createElement("div")
+  document.body.appendChild(container)
+  const root = createRoot(container)
+
+  try {
+    await act(async () => {
+      root.render(createElement(host.Root))
+    })
+
+    await act(async () => {
+      await Effect.runPromise(
+        Renderer.mount(Wrapper, {}, host.container).pipe(
+          Effect.provide(host.layer),
+          Effect.provideService(Scope.Scope, scope)
+        )
+      )
+      await flush()
+    })
+
+    expect(container.querySelector("[data-nitro-text='true']")?.textContent).toBe("manual:dark")
   } finally {
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))

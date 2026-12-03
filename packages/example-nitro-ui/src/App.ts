@@ -2,6 +2,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { React } from "effect-ui-react"
 import {
+  ColorScheme,
   createStackNavigator,
   Gesture,
   GestureRecognizerState,
@@ -13,10 +14,10 @@ import {
   ScrollViewContent,
   Text,
   View,
+  type ColorSchemeName,
   type ListDataSource,
   type StackNavigationProp
 } from "effect-ui-react/nitro-ui"
-import { ColorScheme, type ColorSchemeName } from "./services/ColorScheme"
 import { LoadComments } from "./services/LoadComments"
 import { LoadPostImage } from "./services/LoadPostImage"
 import { LoadPosts } from "./services/LoadPosts"
@@ -61,19 +62,19 @@ const PostRowMsg = UiSchema.TaggedEnum({
 const PostRow = React.component({
   name: "PostRow",
   props: Schema.Struct({
-    post: PostsApi.Post,
-    scheme: Schema.Literals(["light", "dark"])
+    post: PostsApi.Post
   }),
   model: Schema.Struct({}),
   message: PostRowMsg,
-  events: PostRowEvents
+  events: PostRowEvents,
+  reads: { scheme: ColorScheme }
 }).make({
   init: () => ({}),
   update: {
     Tapped: ($) => $.emit(PostRowEvents.Pressed({ post: $.props.post }))
   },
   view: (h) => {
-    const theme = themeFor(h.props.scheme)
+    const theme = themeFor(h.reads.scheme)
     return View(h, {
       props: {
         layout: { flexDirection: "column" },
@@ -116,8 +117,7 @@ const PostsMsg = UiSchema.TaggedEnum({
   Loaded: { dataSource: Schema.Any },
   Failed: {},
   PulledRefresh: {},
-  OpenedPost: { post: PostsApi.Post },
-  ColorSchemeChanged: { scheme: Schema.Literals(["light", "dark"]) }
+  OpenedPost: { post: PostsApi.Post }
 })
 
 const loadPostsCommand = () =>
@@ -135,20 +135,16 @@ const PostsScreen = React.component({
   }),
   model: Schema.Struct({
     status: Schema.Literals(["loading", "ready", "error"]),
-    dataSource: Schema.Any,
-    scheme: Schema.Literals(["light", "dark"])
+    dataSource: Schema.Any
   }),
-  message: PostsMsg
+  message: PostsMsg,
+  reads: { scheme: ColorScheme }
 }).make({
   init: ($) =>
     $.set({
       status: "loading",
-      dataSource: undefined,
-      scheme: "light"
+      dataSource: undefined
     }).run(loadPostsCommand()),
-  subscriptions: () => [
-    ColorScheme.subscription((scheme) => PostsMsg.ColorSchemeChanged({ scheme }))
-  ],
   update: {
     Loaded: ($, { dataSource }) =>
       $.evolve({
@@ -159,11 +155,10 @@ const PostsScreen = React.component({
       $.model.status === "ready" ? $ : $.evolve({ status: () => "error" as const }),
     PulledRefresh: ($) => $.run(loadPostsCommand()),
     OpenedPost: ($, { post }) =>
-      $.run(PushPost.make({ navigation: $.props.navigation, post }).pipe(Command.asNoop)),
-    ColorSchemeChanged: ($, { scheme }) => $.evolve({ scheme: () => scheme })
+      $.run(PushPost.make({ navigation: $.props.navigation, post }).pipe(Command.asNoop))
   },
   view: (h, model) => {
-    const theme = themeFor(model.scheme)
+    const theme = themeFor(h.reads.scheme)
     return SafeAreaInset(h, (insets) => {
       if (model.status !== "ready" || model.dataSource === undefined) {
         return View(h, {
@@ -209,7 +204,7 @@ const PostsScreen = React.component({
           renderers: {
             post: ({ item }) =>
               PostRow(h, {
-                props: { post: item.data, scheme: model.scheme },
+                props: { post: item.data },
                 onEmit: {
                   Pressed: ({ post }) => PostsMsg.OpenedPost({ post })
                 }
@@ -227,8 +222,7 @@ const PostMsg = UiSchema.TaggedEnum({
   CommentsLoaded: { comments: Schema.Array(PostsApi.Comment) },
   CommentsFailed: {},
   ImageReady: { imageLoader: Schema.Any },
-  LongPressedImage: {},
-  ColorSchemeChanged: { scheme: Schema.Literals(["light", "dark"]) }
+  LongPressedImage: {}
 })
 
 const PostScreen = React.component({
@@ -242,16 +236,15 @@ const PostScreen = React.component({
   }),
   model: Schema.Struct({
     comments: Schema.NullOr(Schema.Array(PostsApi.Comment)),
-    imageLoader: Schema.Any,
-    scheme: Schema.Literals(["light", "dark"])
+    imageLoader: Schema.Any
   }),
-  message: PostMsg
+  message: PostMsg,
+  reads: { scheme: ColorScheme }
 }).make({
   init: ($) =>
     $.set({
       comments: null,
-      imageLoader: undefined,
-      scheme: "light"
+      imageLoader: undefined
     })
       .run(
         LoadComments.make({ postId: $.props.route.params.post.id }).pipe(
@@ -266,9 +259,6 @@ const PostScreen = React.component({
           Command.map((imageLoader) => PostMsg.ImageReady({ imageLoader }))
         )
       ),
-  subscriptions: () => [
-    ColorScheme.subscription((scheme) => PostMsg.ColorSchemeChanged({ scheme }))
-  ],
   update: {
     CommentsLoaded: ($, { comments }) => $.evolve({ comments: () => comments }),
     CommentsFailed: ($) => $.evolve({ comments: () => [] }),
@@ -279,11 +269,10 @@ const PostScreen = React.component({
           postId: $.props.route.params.post.id,
           title: capitalize($.props.route.params.post.title)
         }).pipe(Command.asNoop)
-      ),
-    ColorSchemeChanged: ($, { scheme }) => $.evolve({ scheme: () => scheme })
+      )
   },
   view: (h, model) => {
-    const theme = themeFor(model.scheme)
+    const theme = themeFor(h.reads.scheme)
     const { post } = h.props.route.params
     return View(h, {
       props: {

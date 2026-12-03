@@ -1,10 +1,7 @@
-import { Renderer } from "effect/ui"
-import { Context, Effect, Layer, Scope } from "effect"
+import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { ReactHost } from "effect-ui-react"
-import { registerApp } from "nitro-ui-renderer"
+import { registerApp } from "effect-ui-react/nitro-ui"
 import { App } from "./App"
-import { ColorScheme } from "./services/ColorScheme"
 import { LoadComments } from "./services/LoadComments"
 import { LoadPostImage } from "./services/LoadPostImage"
 import { LoadPosts } from "./services/LoadPosts"
@@ -25,21 +22,7 @@ const AppLayer = Layer.mergeAll(
   LoadComments.layer,
   LoadPostImage.layer,
   SharePostImage.layer,
-  PushPost.layer,
-  ColorScheme.layer
+  PushPost.layer
 ).pipe(Layer.provide(BaseServicesLayer))
 
-const renderer = ReactHost.make()
-const scope = Effect.runSync(Scope.make())
-
-Effect.runFork(
-  Effect.gen(function* () {
-    const hostContext = yield* Layer.build(renderer.layer)
-    const appContext = yield* Layer.build(AppLayer)
-    const fullContext = Context.merge(appContext, hostContext)
-    renderer.setContext(fullContext)
-    yield* Renderer.mount(App, {}, renderer.container).pipe(Effect.provide(fullContext))
-  }).pipe(Scope.provide(scope))
-)
-
-registerApp(renderer.Root)
+registerApp(App, { layer: AppLayer })

@@ -1,8 +1,9 @@
 import { Component, Renderer, View } from "effect/ui"
-import { Context, type Effect, type Option } from "effect"
+import { Context, Predicate, Schema, type Effect, type Option } from "effect"
 import type { IntrinsicElements, VoidIntrinsicElements } from "./Intrinsics"
 import {
   createBridgedEffectComponent,
+  SharedRelayProvider,
   type BridgedComponent
 } from "./internal/react-component-bridge"
 import {
@@ -159,11 +160,60 @@ export const vocabulary: View.Vocabulary<Elements> = {
 
 const defineBase = Component.withElements<Elements>(vocabulary)
 
+function wrapSharedOwner(owner: any): any {
+  const ownerKey = owner.definition.sharedKey ?? owner.definition
+  const OwnerBridge = (component as any)({
+    name: `${owner.definition.name}Bridge`,
+    model: Schema.Null,
+    message: Schema.Any,
+    slots: ["children"],
+    reads: { value: owner }
+  }).make({
+    init: () => null,
+    update: ($: any, msg: unknown) => $.send(owner, msg),
+    view: (h: any) =>
+      h
+        .el(SharedRelayProvider)
+        .props({
+          sharedKey: ownerKey,
+          value: h.reads.value,
+          onSend: h.event((msg: unknown) => msg)
+        })
+        .children(h.slots.children)
+  })
+
+  const wrapped = (h: any, callOptions: any) => {
+    if (typeof callOptions?.view !== "function") {
+      return owner(h, callOptions)
+    }
+    const userView = callOptions.view
+    return owner(h, {
+      ...callOptions,
+      view: (parts: unknown) =>
+        OwnerBridge(h, {
+          slots: { children: userView(parts) }
+        })
+    })
+  }
+
+  Object.setPrototypeOf(wrapped, Object.getPrototypeOf(owner))
+  for (const key of Reflect.ownKeys(owner)) {
+    if (key === "length" || key === "name" || key === "prototype") continue
+    const descriptor = Object.getOwnPropertyDescriptor(owner, key)
+    if (descriptor !== undefined) {
+      Object.defineProperty(wrapped, key, descriptor)
+    }
+  }
+  return wrapped
+}
+
 /**
  * Defines a component using the renderer-agnostic React vocabulary
  * (`h.el`, intrinsic JSX tag shorthands like `h.div`, `h.event`, `h.render`,
- * `h.component`), wrapping `h` with the intrinsic tag `Proxy` and each view
- * in a `$boundary` host node for per-component React subscriptions.
+ * `h.component`), wrapping `h` with the intrinsic tag `Proxy`, each view in a
+ * `$boundary` host node for per-component React subscriptions, and headless
+ * `shares` owners with a `SharedRelayProvider` so shared state crosses React
+ * bridge boundaries (`h.component`, `React.toComponent`, dynamic renderers).
  */
 export const component: Component.Define<Elements> = ((
   options: Parameters<Component.Define<Elements>>[0]
@@ -172,7 +222,11 @@ export const component: Component.Define<Elements> = ((
   const makeBase = def.make as (rest: Record<string, unknown>) => unknown
   ;(def as { make: unknown }).make = (rest: Record<string, unknown>) => {
     if (typeof rest.view !== "function") {
-      return makeBase(rest)
+      const made = makeBase(rest)
+      if (Predicate.isObject(options) && "shares" in options && options.shares !== undefined) {
+        return wrapSharedOwner(made)
+      }
+      return made
     }
     const userView = rest.view as (h: unknown, model: unknown) => View.Input<unknown, unknown>
     return makeBase({

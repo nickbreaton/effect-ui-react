@@ -1,8 +1,10 @@
 import type { Component, View } from "effect/ui"
-import { Predicate } from "effect"
+import { Predicate, type Schema } from "effect"
 import {
   createContext,
+  createElement,
   useContext,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ComponentType,
@@ -77,6 +79,24 @@ export function isEffectComponent(value: unknown): value is EffectComponentAny {
   )
 }
 
+/**
+ * Runtime identity of an Effect UI shared-state owner (`Component.sharedKey`
+ * or an owner component's `definition`).
+ */
+export interface SharedKeyLike {
+  readonly name: string
+  readonly sharesSchema?: Schema.Codec<any, any> | undefined
+  readonly receives?: Schema.Codec<any, any> | undefined
+}
+
+export interface SharedRelayEntry {
+  readonly key: SharedKeyLike
+  readonly value: unknown
+  readonly send: (message: unknown) => void
+}
+
+export type SharedRelayMap = ReadonlyMap<SharedKeyLike, SharedRelayEntry>
+
 export interface BoundaryStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly getSnapshot: () => ReactNode
@@ -84,38 +104,78 @@ export interface BoundaryStore {
 
 export interface SubtreeHandle {
   readonly boundary: BoundaryStore
-  readonly setProps: (props: unknown) => void
+  readonly setProps: (props: unknown, shared?: SharedRelayMap) => void
   readonly close: () => void
 }
 
 export interface HostBridgeContext {
+  readonly shared?: SharedRelayMap | undefined
   readonly mountComponent: (
     component: EffectComponentAny,
-    initialProps: unknown
+    initialProps: unknown,
+    initialShared?: SharedRelayMap
   ) => SubtreeHandle
   readonly mountRender: (
     render: (h: any, props: any) => View.Input<any, any>,
-    initialProps: unknown
+    initialProps: unknown,
+    initialShared?: SharedRelayMap
   ) => SubtreeHandle
   readonly mountDynamicNode: (
     node: View.Node<any, any>,
-    dispatch: (msg: unknown) => void
+    dispatch: (msg: unknown) => void,
+    initialShared?: SharedRelayMap
   ) => SubtreeHandle
   readonly renderServerComponent: (
     component: EffectComponentAny,
-    initialProps: unknown
+    initialProps: unknown,
+    initialShared?: SharedRelayMap
   ) => ReactNode
   readonly renderServerRender: (
     render: (h: any, props: any) => View.Input<any, any>,
-    initialProps: unknown
+    initialProps: unknown,
+    initialShared?: SharedRelayMap
   ) => ReactNode
   readonly renderServerDynamicNode: (
     node: View.Node<any, any>,
-    dispatch: (msg: unknown) => void
+    dispatch: (msg: unknown) => void,
+    initialShared?: SharedRelayMap
   ) => ReactNode
 }
 
 export const ReactHostContext = createContext<HostBridgeContext | undefined>(undefined)
+
+export interface SharedRelayProviderProps {
+  readonly sharedKey: SharedKeyLike
+  readonly value: unknown
+  readonly onSend: (message: unknown) => void
+  readonly children?: ReactNode
+}
+
+/**
+ * Publishes an Effect UI `shares` owner's live value and upward `send` bridge
+ * into `ReactHostContext` so bridged subtrees (`h.component`,
+ * `React.toComponent`, dynamic render callbacks) below it inherit that owner.
+ * @internal
+ */
+export function SharedRelayProvider(props: SharedRelayProviderProps): ReactNode {
+  const parent = useContext(ReactHostContext)
+  const nextBridge = useMemo(() => {
+    if (parent === undefined) return undefined
+    const nextShared = new Map<SharedKeyLike, SharedRelayEntry>(parent.shared)
+    nextShared.set(props.sharedKey, {
+      key: props.sharedKey,
+      value: props.value,
+      send: props.onSend
+    })
+    return {
+      ...parent,
+      shared: nextShared
+    }
+  }, [parent, props.sharedKey, props.value, props.onSend])
+
+  if (nextBridge === undefined) return props.children ?? null
+  return createElement(ReactHostContext.Provider, { value: nextBridge }, props.children)
+}
 
 function shallowEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
@@ -131,13 +191,26 @@ function shallowEqual(a: unknown, b: unknown): boolean {
   return true
 }
 
+function sameShared(a: SharedRelayMap | undefined, b: SharedRelayMap | undefined): boolean {
+  if (a === b) return true
+  if (a === undefined || b === undefined || a.size !== b.size) return false
+  for (const [key, entryA] of a) {
+    const entryB = b.get(key)
+    if (entryB === undefined) return false
+    if (!Object.is(entryA.value, entryB.value) || entryA.send !== entryB.send) return false
+  }
+  return true
+}
+
 interface BridgeInstanceBox {
   bridge: HostBridgeContext
   handle: SubtreeHandle | undefined
   latestProps: unknown
+  latestShared: SharedRelayMap | undefined
   updatingProps: boolean
   hasServerSnapshot: boolean
   serverSnapshotProps: unknown
+  serverSnapshotShared: SharedRelayMap | undefined
   serverSnapshot: ReactNode
   readonly listeners: Set<() => void>
   unsubscribeBoundary: (() => void) | undefined
@@ -149,24 +222,35 @@ interface BridgeInstanceBox {
 function createBridgeInstanceBox(
   bridge: HostBridgeContext,
   initialProps: unknown,
-  mount: (bridge: HostBridgeContext, props: unknown) => SubtreeHandle,
-  renderServer: (bridge: HostBridgeContext, props: unknown) => ReactNode
+  initialShared: SharedRelayMap | undefined,
+  mount: (
+    bridge: HostBridgeContext,
+    props: unknown,
+    shared: SharedRelayMap | undefined
+  ) => SubtreeHandle,
+  renderServer: (
+    bridge: HostBridgeContext,
+    props: unknown,
+    shared: SharedRelayMap | undefined
+  ) => ReactNode
 ): BridgeInstanceBox {
   const listeners = new Set<() => void>()
   const box: BridgeInstanceBox = {
     bridge,
     handle: undefined,
     latestProps: initialProps,
+    latestShared: initialShared,
     updatingProps: false,
     hasServerSnapshot: false,
     serverSnapshotProps: undefined,
+    serverSnapshotShared: undefined,
     serverSnapshot: null,
     listeners,
     unsubscribeBoundary: undefined,
     subscribe: (listener) => {
       listeners.add(listener)
       if (box.handle === undefined) {
-        const handle = mount(box.bridge, box.latestProps)
+        const handle = mount(box.bridge, box.latestProps, box.latestShared)
         box.handle = handle
         box.unsubscribeBoundary = handle.boundary.subscribe(() => {
           if (box.updatingProps) return
@@ -186,9 +270,14 @@ function createBridgeInstanceBox(
     },
     getSnapshot: () => (box.handle !== undefined ? box.handle.boundary.getSnapshot() : null),
     getServerSnapshot: () => {
-      if (!box.hasServerSnapshot || !shallowEqual(box.serverSnapshotProps, box.latestProps)) {
+      if (
+        !box.hasServerSnapshot ||
+        !shallowEqual(box.serverSnapshotProps, box.latestProps) ||
+        !sameShared(box.serverSnapshotShared, box.latestShared)
+      ) {
         box.serverSnapshotProps = box.latestProps
-        box.serverSnapshot = renderServer(box.bridge, box.latestProps)
+        box.serverSnapshotShared = box.latestShared
+        box.serverSnapshot = renderServer(box.bridge, box.latestProps, box.latestShared)
         box.hasServerSnapshot = true
       }
       return box.serverSnapshot
@@ -218,16 +307,22 @@ export function createBridgedEffectComponent(
       createBridgeInstanceBox(
         bridge,
         reactProps,
-        (currentBridge, props) => currentBridge.mountComponent(component, props),
-        (currentBridge, props) => currentBridge.renderServerComponent(component, props)
+        bridge.shared,
+        (currentBridge, props, shared) => currentBridge.mountComponent(component, props, shared),
+        (currentBridge, props, shared) =>
+          currentBridge.renderServerComponent(component, props, shared)
       )
     )
     box.bridge = bridge
-    if (!shallowEqual(box.latestProps, reactProps)) {
+    if (
+      !shallowEqual(box.latestProps, reactProps) ||
+      !sameShared(box.latestShared, bridge.shared)
+    ) {
       box.latestProps = reactProps
+      box.latestShared = bridge.shared
       box.updatingProps = true
       try {
-        box.handle?.setProps(reactProps)
+        box.handle?.setProps(reactProps, bridge.shared)
       } finally {
         box.updatingProps = false
       }
@@ -288,19 +383,20 @@ export function createRenderBridgeEntry(
       createBridgeInstanceBox(
         bridge,
         nextProps,
-        (currentBridge, props) => {
+        bridge.shared,
+        (currentBridge, props, shared) => {
           const input = props as {
             readonly render: (h: any, props: any) => View.Input<any, any>
             readonly reactProps: unknown
           }
-          return currentBridge.mountRender(input.render, input.reactProps)
+          return currentBridge.mountRender(input.render, input.reactProps, shared)
         },
-        (currentBridge, props) => {
+        (currentBridge, props, shared) => {
           const input = props as {
             readonly render: (h: any, props: any) => View.Input<any, any>
             readonly reactProps: unknown
           }
-          return currentBridge.renderServerRender(input.render, input.reactProps)
+          return currentBridge.renderServerRender(input.render, input.reactProps, shared)
         }
       )
     )
@@ -309,11 +405,16 @@ export function createRenderBridgeEntry(
       readonly render: unknown
       readonly reactProps: unknown
     }
-    if (prev.render !== latestFn || !shallowEqual(prev.reactProps, reactProps)) {
+    if (
+      prev.render !== latestFn ||
+      !shallowEqual(prev.reactProps, reactProps) ||
+      !sameShared(box.latestShared, bridge.shared)
+    ) {
       box.latestProps = nextProps
+      box.latestShared = bridge.shared
       box.updatingProps = true
       try {
-        box.handle?.setProps(nextProps)
+        box.handle?.setProps(nextProps, bridge.shared)
       } finally {
         box.updatingProps = false
       }
@@ -348,23 +449,29 @@ export function DynamicNodeBridge(props: DynamicNodeBridgeProps): ReactNode {
     createBridgeInstanceBox(
       bridge,
       props,
-      (currentBridge, next) => {
+      bridge.shared,
+      (currentBridge, next, shared) => {
         const input = next as DynamicNodeBridgeProps
-        return currentBridge.mountDynamicNode(input.node, input.dispatch)
+        return currentBridge.mountDynamicNode(input.node, input.dispatch, shared)
       },
-      (currentBridge, next) => {
+      (currentBridge, next, shared) => {
         const input = next as DynamicNodeBridgeProps
-        return currentBridge.renderServerDynamicNode(input.node, input.dispatch)
+        return currentBridge.renderServerDynamicNode(input.node, input.dispatch, shared)
       }
     )
   )
   box.bridge = bridge
   const prev = box.latestProps as DynamicNodeBridgeProps
-  if (prev.node !== props.node || prev.dispatch !== props.dispatch) {
+  if (
+    prev.node !== props.node ||
+    prev.dispatch !== props.dispatch ||
+    !sameShared(box.latestShared, bridge.shared)
+  ) {
     box.latestProps = props
+    box.latestShared = bridge.shared
     box.updatingProps = true
     try {
-      box.handle?.setProps(props)
+      box.handle?.setProps(props, bridge.shared)
     } finally {
       box.updatingProps = false
     }

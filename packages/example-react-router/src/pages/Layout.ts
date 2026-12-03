@@ -36,6 +36,12 @@ export const Layout = React.component({
               .children("Notes"),
             h.el(Link)
               .props({
+                to: "/form",
+                className: "text-neutral-200 underline-offset-4 hover:underline"
+              })
+              .children("Form"),
+            h.el(Link)
+              .props({
                 to: "/about",
                 className: "text-neutral-200 underline-offset-4 hover:underline"
               })

@@ -5,6 +5,7 @@ import { AboutPage } from "./pages/AboutPage"
 import { HomePage } from "./pages/HomePage"
 import { Layout } from "./pages/Layout"
 import { NotesPage } from "./pages/NotesPage"
+import { FormPage } from "./pages/FormPage"
 
 export const AppRoutes = React.component({
   name: "AppRoutes",
@@ -23,6 +24,7 @@ export const AppRoutes = React.component({
         .children(
           h.el(Route).props({ index: true, Component: h.component(HomePage) }),
           h.el(Route).props({ path: "notes", Component: h.component(NotesPage) }),
+          h.el(Route).props({ path: "form/*", Component: h.component(FormPage) }),
           h.el(Route).props({ path: "about", Component: h.component(AboutPage) })
         )
     )

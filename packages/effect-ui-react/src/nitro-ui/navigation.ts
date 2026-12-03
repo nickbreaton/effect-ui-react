@@ -2,9 +2,7 @@ import type { Component, View } from "effect/ui"
 import {
   createStackNavigator as createNitroStackNavigator,
   NavigationContainer as NitroNavigationContainer,
-  type ScreenPresentation,
-  type StackNavigationOptions as NitroStackNavigationOptions,
-  type StackNavigationProp
+  type StackNavigationOptions as NitroStackNavigationOptions
 } from "nitro-ui-navigation"
 import type { ComponentProps, ComponentType, ReactNode } from "react"
 import type * as React from "../React"
@@ -190,5 +188,3 @@ export function createStackNavigator<
     }
   }
 }
-
-export type { ScreenPresentation, StackNavigationProp }

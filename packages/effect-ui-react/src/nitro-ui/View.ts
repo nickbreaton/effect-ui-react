@@ -44,5 +44,3 @@ export function View<Msg>(
   }
   return builder
 }
-
-export type { ViewRef }

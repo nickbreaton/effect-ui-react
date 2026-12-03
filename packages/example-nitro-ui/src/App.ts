@@ -5,7 +5,6 @@ import {
   ColorScheme,
   createStackNavigator,
   Gesture,
-  GestureRecognizerState,
   Image,
   List,
   NavigationContainer,
@@ -14,10 +13,10 @@ import {
   ScrollViewContent,
   Text,
   View,
-  type ColorSchemeName,
-  type ListDataSource,
-  type StackNavigationProp
+  type ColorSchemeName
 } from "effect-ui-react/nitro-ui"
+import type { StackNavigationProp } from "nitro-ui-navigation"
+import { GestureRecognizerState, type ListDataSource } from "nitro-ui-renderer"
 import { LoadComments } from "./services/LoadComments"
 import { LoadPostImage } from "./services/LoadPostImage"
 import { LoadPosts } from "./services/LoadPosts"

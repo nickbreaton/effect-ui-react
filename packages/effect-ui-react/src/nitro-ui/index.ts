@@ -6,24 +6,16 @@ export {
   type ColorSchemeRequirement
 } from "./ColorScheme"
 export * as Gesture from "./Gesture"
-export { GestureRecognizerState } from "./Gesture"
 export {
   Image,
-  type DropShadow,
   type ImageElement,
-  type ImageFilterStyle,
   type ImageOptions,
   type ImageProps,
-  type ImageRef,
-  type ImageStyleProps
+  type ImageRef
 } from "./Image"
 export {
-  createListDataSource,
   List,
-  ListDataSource,
-  type ListDataSourceConfig,
   type ListElement,
-  type ListItem,
   type ListOptions,
   type ListProps,
   type ListRefreshControl,
@@ -47,8 +39,6 @@ export {
   type NavigationContainerOptions,
   type NavigationContainerProps,
   type ParamListBase,
-  type ScreenPresentation,
-  type StackNavigationProp,
   type StackNavigator,
   type StackNavigatorElement,
   type StackNavigatorOptions,
@@ -68,14 +58,9 @@ export {
   type Options as NitroHostOptions,
   type RegisterAppOptions
 } from "./NitroHost"
-export {
-  SafeAreaInset,
-  type EdgeInsets,
-  type SafeAreaInsetElement
-} from "./SafeAreaInset"
+export { SafeAreaInset, type SafeAreaInsetElement } from "./SafeAreaInset"
 export {
   ScrollView,
-  type ContentInsetAdjustmentBehavior,
   type ScrollViewElement,
   type ScrollViewOptions,
   type ScrollViewProps,
@@ -97,12 +82,8 @@ export {
 } from "./Text"
 export {
   TextInput,
-  type TextInputChange,
-  type TextInputEdit,
   type TextInputElement,
   type TextInputOptions,
-  type TextInputProps,
-  type TextInputRef,
-  type TextRange
+  type TextInputProps
 } from "./TextInput"
-export { View, type ViewElement, type ViewOptions, type ViewProps, type ViewRef } from "./View"
+export { View, type ViewElement, type ViewOptions, type ViewProps } from "./View"

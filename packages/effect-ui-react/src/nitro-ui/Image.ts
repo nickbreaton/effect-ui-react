@@ -1,9 +1,6 @@
 import {
   Image as NitroImage,
-  type DropShadow,
-  type ImageFilterStyle,
   type ImageProps as NitroImageProps,
-  type ImageStyleProps,
   type ViewDefinitionMap
 } from "nitro-ui-renderer"
 import type { RefAttributes } from "react"
@@ -48,5 +45,3 @@ export function Image<Msg>(
   }
   return builder
 }
-
-export type { DropShadow, ImageFilterStyle, ImageStyleProps }

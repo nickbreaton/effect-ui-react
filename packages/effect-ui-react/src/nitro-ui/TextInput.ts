@@ -1,10 +1,7 @@
 import {
   TextInput as NitroTextInput,
   type TextInputChange,
-  type TextInputEdit,
-  type TextInputProps as NitroTextInputProps,
-  type TextInputRef,
-  type TextRange
+  type TextInputProps as NitroTextInputProps
 } from "nitro-ui-renderer"
 import type { ComponentType } from "react"
 import type * as React from "../React"
@@ -69,5 +66,3 @@ export function TextInput<Msg>(
   }
   return builder as TextInputElement<Msg>
 }
-
-export type { TextInputChange, TextInputEdit, TextInputRef, TextRange }

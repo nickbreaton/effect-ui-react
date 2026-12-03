@@ -1,9 +1,11 @@
 import { Component } from "effect/ui"
 import { Schema } from "effect"
-import { Appearance, type ColorSchemeName } from "nitro-ui-renderer"
+import { Appearance } from "nitro-ui-renderer"
 import * as React from "../React"
 
 export const ColorSchemeSchema = Schema.Literals(["light", "dark"])
+
+export type ColorSchemeName = typeof ColorSchemeSchema.Type
 
 /**
  * Shared key for reading the active NitroUI color scheme (`"light" | "dark"`)
@@ -53,5 +55,3 @@ export const ColorSchemeProvider = React.component({
   init: () => null,
   update: ($) => $.model
 })
-
-export type { ColorSchemeName }

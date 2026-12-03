@@ -32,5 +32,3 @@ export function SafeAreaInset<Msg, const Out extends View.Input<Msg, unknown>>(
     ChildRequirements<Out>
   >
 }
-
-export type { EdgeInsets }

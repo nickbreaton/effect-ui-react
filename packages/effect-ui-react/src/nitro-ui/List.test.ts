@@ -75,7 +75,8 @@ vi.mock("nitro-ui-navigation", () => ({
   createStackNavigator: () => ({ Navigator: () => null, Screen: () => null })
 }))
 
-const { List, View, createListDataSource } = await import("./index")
+const { List, View } = await import("./index")
+const { createListDataSource } = await import("nitro-ui-renderer")
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

@@ -13,7 +13,7 @@ import {
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 import { React, ReactHost, ReactRefs } from "../index"
-import type { TextInputChange, TextInputEdit, TextInputRef } from "./index"
+import type { TextInputChange, TextInputEdit, TextInputRef } from "nitro-ui-renderer"
 
 const MockGestureState = {
   Possible: 0,

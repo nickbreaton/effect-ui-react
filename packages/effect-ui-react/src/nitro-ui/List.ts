@@ -1,11 +1,8 @@
 import type { View as UiView } from "effect/ui"
 import { createElement, type ComponentType } from "react"
 import {
-  createListDataSource,
   List as NitroList,
-  ListDataSource,
   type ColorValue,
-  type ListDataSourceConfig,
   type ListItem,
   type ListProps as NitroListProps,
   type RefreshControl as NitroRefreshControl
@@ -143,5 +140,3 @@ export function List<
     ListRenderersRequirements<Renderers>
   >
 }
-
-export { createListDataSource, ListDataSource, type ListDataSourceConfig, type ListItem }

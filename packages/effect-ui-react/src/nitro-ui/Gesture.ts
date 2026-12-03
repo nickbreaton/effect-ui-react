@@ -1,7 +1,7 @@
 import { Component, Mount } from "effect/ui"
 import { Effect, Queue, Schema, Stream } from "effect"
 import {
-  GestureRecognizerState,
+  type GestureRecognizerState,
   LongPressGestureRecognizer,
   PanGestureRecognizer,
   TapGestureRecognizer,
@@ -662,5 +662,3 @@ export function applyGestureRecognizers<Msg, B>(
     )
   ) as B
 }
-
-export { GestureRecognizerState }

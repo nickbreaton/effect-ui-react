@@ -1,6 +1,5 @@
 import {
   ScrollView as NitroScrollView,
-  type ContentInsetAdjustmentBehavior,
   type ScrollViewProps as NitroScrollViewProps,
   type ViewDefinitionMap
 } from "nitro-ui-renderer"
@@ -46,5 +45,3 @@ export function ScrollView<Msg>(
   }
   return builder
 }
-
-export type { ContentInsetAdjustmentBehavior }

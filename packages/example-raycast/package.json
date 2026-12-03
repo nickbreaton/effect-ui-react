@@ -1,0 +1,35 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "example-raycast",
+  "title": "Effect UI Example",
+  "description": "A bare-bones Raycast extension rendered with effect-ui-react",
+  "icon": "icon.png",
+  "author": "effect-ui-react",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "commands": [
+    {
+      "name": "index",
+      "title": "Effect UI Todos",
+      "description": "A tiny todo list driven by an Effect UI component",
+      "mode": "view"
+    }
+  ],
+  "scripts": {
+    "dev": "ray develop",
+    "build": "tsc --noEmit",
+    "build:raycast": "ray build -e dist"
+  },
+  "dependencies": {
+    "@raycast/api": "^2.15.0",
+    "effect": "4.2.0",
+    "effect-ui-react": "workspace:*",
+    "react": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "@types/react": "19.3.3",
+    "typescript": "^7.0.2"
+  }
+}

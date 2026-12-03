@@ -8,7 +8,8 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "dev:comparison": "pnpm --filter example-comparison dev",
-    "dev:react-router": "pnpm --filter example-react-router dev"
+    "dev:react-router": "pnpm --filter example-react-router dev",
+    "dev:raycast": "pnpm --filter example-raycast dev"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",

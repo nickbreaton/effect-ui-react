@@ -1,0 +1,16 @@
+{
+    "lsp": {
+        "typescript-language-server": {
+            "binary": {
+                "path": "node_modules/.bin/tsc",
+                "arguments": ["--lsp", "--stdio"]
+            }
+        },
+        "vtsls": {
+            "binary": {
+                "path": "node_modules/.bin/tsc",
+                "arguments": ["--lsp", "--stdio"]
+            }
+        }
+    }
+}

@@ -295,13 +295,10 @@ export class ReactElementBuilder<
   in out P = {},
   out Tag extends string = string,
   in out Node = HostNodeOfProps<P>
-> extends View.ElementBuilder<Msg, R, any, Node, Tag> {
-  /**
-   * Phantom: keeps `ReactBuilder` through `View.WithRequirements`.
-   */
-  declare readonly "~With"?: ReactBuilder<P, Msg, R | this["~Add"], Tag, Node>
-}
+> extends View.ElementBuilder<Msg, R, any, Node, Tag> {}
 
+// Type-only members live on the merged interface rather than as `declare`
+// class fields, which React Native's Babel preset (Flow stripping) rejects.
 export interface ReactElementBuilder<
   out Msg,
   out R = never,
@@ -309,6 +306,11 @@ export interface ReactElementBuilder<
   out Tag extends string = string,
   in out Node = HostNodeOfProps<P>
 > {
+  /**
+   * Phantom: keeps `ReactBuilder` through `View.WithRequirements`.
+   */
+  readonly "~With"?: ReactBuilder<P, Msg, R | this["~Add"], Tag, Node>
+
   prop<
     This,
     K extends UnionKeys<ReactProps<P>> & string,

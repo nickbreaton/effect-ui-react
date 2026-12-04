@@ -1,0 +1,21 @@
+{
+  "name": "example-expo",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "scripts": {
+    "start": "expo start",
+    "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "effect": "4.2.0",
+    "effect-ui-react": "workspace:*",
+    "expo": "~58.1.1",
+    "react": "19.3.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "typescript": "7.0.2"
+  }
+}

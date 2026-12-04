@@ -2,7 +2,7 @@ import { type Component, Renderer, type View } from "effect/ui"
 import { BrowserHost, Html } from "effect/ui/html"
 import { Context, Effect, Layer, Predicate, type Scope } from "effect"
 import { createElement } from "react"
-import { createRoot } from "react-dom/client"
+import { createRoot, hydrateRoot } from "react-dom/client"
 import type * as React from "../React"
 import * as ReactHost from "../ReactHost"
 
@@ -106,6 +106,12 @@ export type MountOptions<V extends View.Elements, RF = never, Events = unknown> 
 export interface Instance extends ReactHost.Instance {
   /** Mounts the React subscription root into `element` and returns its unmount cleanup function. */
   readonly renderInto: (element: Element | DocumentFragment) => () => void
+  /**
+   * Hydrates server-rendered markup in `element` with the React subscription
+   * root and returns its unmount cleanup function. The tree must already be
+   * mounted with the same props the server rendered with.
+   */
+  readonly hydrateInto: (element: Element | Document) => () => void
 }
 
 /**
@@ -158,10 +164,16 @@ export function make(options?: Options): Instance {
     return () => root.unmount()
   }
 
+  function hydrateInto(element: Element | Document): () => void {
+    const root = hydrateRoot(element, createElement(base.Root))
+    return () => root.unmount()
+  }
+
   return {
     ...base,
     layer,
-    renderInto
+    renderInto,
+    hydrateInto
   }
 }
 
@@ -223,4 +235,66 @@ export function mount<
   options?: MountOptions<V, RF, Events>
 ): Layer.Layer<never, never, Exclude<R | RF | RP, React.Host>> {
   return Layer.effectDiscard(mountEffect(component, props, element, options))
+}
+
+/**
+ * Like `mountEffect`, but hydrates markup that `effect-ui-react/server`
+ * rendered into `element` instead of replacing it. Pass the same props the
+ * server used so the first client render matches the server HTML.
+ */
+export function hydrateEffect<
+  Name extends string,
+  Props,
+  Model,
+  Msg,
+  Events,
+  R,
+  V extends View.Elements,
+  RF = never,
+  RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>,
+  element: Element | Document,
+  options?: MountOptions<V, RF, Events>
+): Effect.Effect<
+  Renderer.Root<Model, Msg, Props>,
+  never,
+  Exclude<R | RF | RP, React.Host> | Scope.Scope
+> {
+  return Effect.gen(function* () {
+    const doc = "documentElement" in element ? element : element.ownerDocument
+    const renderer = make({ document: doc ?? undefined })
+    const root = yield* ReactHost.mountEffect(component, props, renderer, options)
+    const unmount = renderer.hydrateInto(element)
+    yield* Effect.addFinalizer(() => Effect.sync(unmount))
+    return root
+  }) as Effect.Effect<
+    Renderer.Root<Model, Msg, Props>,
+    never,
+    Exclude<R | RF | RP, React.Host> | Scope.Scope
+  >
+}
+
+/**
+ * A Layer that hydrates server-rendered markup in `element` for as long as the
+ * Layer is built. See `hydrateEffect`.
+ */
+export function hydrate<
+  Name extends string,
+  Props,
+  Model,
+  Msg,
+  Events,
+  R,
+  V extends View.Elements,
+  RF = never,
+  RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>,
+  element: Element | Document,
+  options?: MountOptions<V, RF, Events>
+): Layer.Layer<never, never, Exclude<R | RF | RP, React.Host>> {
+  return Layer.effectDiscard(hydrateEffect(component, props, element, options))
 }

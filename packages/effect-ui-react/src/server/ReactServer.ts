@@ -1,0 +1,37 @@
+import { type Component, type View } from "effect/ui"
+import { Effect } from "effect"
+import { createElement } from "react"
+import { renderToString as renderReactToString } from "react-dom/server"
+import type * as React from "../React"
+import * as ReactHost from "../ReactHost"
+
+export type MountOptions<V extends View.Elements, RF = never, Events = unknown> = ReactHost.MountOptions<V, RF, Events>
+
+/**
+ * Mounts `component` with `props`, renders its first commit to an HTML string
+ * and unmounts it again. Hydrate the result on the client with
+ * `ReactDomHost.hydrate` and the same props.
+ */
+export function renderToString<
+  Name extends string,
+  Props,
+  Model,
+  Msg,
+  Events,
+  R,
+  V extends View.Elements,
+  RF = never,
+  RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactHost.ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>,
+  options?: MountOptions<V, RF, Events>
+): Effect.Effect<string, never, Exclude<R | RF | RP, React.Host>> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const host = ReactHost.make()
+      yield* ReactHost.mountEffect(component, props, host, options)
+      return renderReactToString(createElement(host.Root))
+    })
+  ) as Effect.Effect<string, never, Exclude<R | RF | RP, React.Host>>
+}

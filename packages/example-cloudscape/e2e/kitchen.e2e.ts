@@ -51,9 +51,7 @@ test("an order moves from received to baking to delivered", async ({ page }) => 
   await expect(totals(page)).toContainText("In the oven5")
 })
 
-// Known bug: dismissing throws "onDismiss is not a function", because the
-// handler sits inside the Flashbar's `items` array. Remove `fixme` once fixed.
-test.fixme("notifications can be dismissed", async ({ page }) => {
+test("notifications can be dismissed", async ({ page }) => {
   await page.getByRole("searchbox", { name: "Find orders" }).fill("#1031")
   await row(page, "#1031").getByRole("checkbox").check()
   await page.getByRole("button", { name: "Start baking" }).click()

@@ -15,6 +15,22 @@ import {
 export const ComponentSymbol = Symbol.for("effect-ui-react/component")
 export const ComponentRequirementsSymbol = Symbol.for("effect-ui-react/component-requirements")
 export const RenderSymbol = Symbol.for("effect-ui-react/render")
+export const EventSymbol = Symbol.for("effect-ui-react/event")
+
+export interface EventMarker {
+  readonly [EventSymbol]: {
+    readonly handler: unknown
+    readonly options?: View.EventOptions | undefined
+  }
+}
+
+export function isEventMarker(value: unknown): value is EventMarker {
+  return Predicate.isObject(value) && EventSymbol in value
+}
+
+// Separates the steps of a path to a marker nested in a prop, such as
+// `items\0` + `0\0onDismiss`. Top-level prop names never contain it.
+export const PROP_PATH_SEPARATOR = "\u0000"
 
 export type RenderSpec =
   | { readonly kind: "view"; readonly view: View.Input<any, any> }

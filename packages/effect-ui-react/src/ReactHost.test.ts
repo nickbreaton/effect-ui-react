@@ -1519,6 +1519,106 @@ test("h.render(fn) inside arrays of object literals (e.g. table column definitio
   }
 })
 
+test("h.event nested in arrays of object literals (e.g. a notification list's items) dispatches and keeps a stable callback per path", async () => {
+  interface Notice {
+    readonly id: string
+    readonly content: string
+    readonly onDismiss: (event: { readonly reason: string }) => void
+  }
+
+  const seen: Array<ReadonlyArray<Notice["onDismiss"]>> = []
+  function NoticeList({ items }: { readonly items: ReadonlyArray<Notice> }) {
+    seen.push(items.map((item) => item.onDismiss))
+    return createElement(
+      "ul",
+      null,
+      items.map((item) =>
+        createElement(
+          "li",
+          { key: item.id },
+          item.content,
+          createElement("button", {
+            type: "button",
+            "data-dismiss": item.id,
+            onClick: () => item.onDismiss({ reason: "button" })
+          })
+        )
+      )
+    )
+  }
+
+  const Msg = UiSchema.TaggedEnum({
+    Dismissed: { id: Schema.String, reason: Schema.String },
+    Bumped: {}
+  })
+  const App = React.component({
+    name: "NoticesApp",
+    model: Schema.Struct({ ids: Schema.Array(Schema.String), bumps: Schema.Number, reasons: Schema.Array(Schema.String) }),
+    message: Msg
+  }).make({
+    init: () => ({ ids: ["a", "b", "c"], bumps: 0, reasons: [] }),
+    update: {
+      Dismissed: ($, { id, reason }) =>
+        $.evolve({ ids: (ids) => ids.filter((each) => each !== id), reasons: (reasons) => [...reasons, reason] }),
+      Bumped: ($) => $.evolve({ bumps: (n) => n + 1 })
+    },
+    view: (h, model) =>
+      h.div(
+        h.el(NoticeList).props({
+          items: model.ids.map((id) => ({
+            id,
+            content: `Notice ${id}`,
+            onDismiss: h.event((event: { readonly reason: string }) => Msg.Dismissed({ id, reason: event.reason }))
+          }))
+        }),
+        h.button.props({ type: "button", "data-bump": "true", onClick: h.event(Msg.Bumped()) }).children(String(model.bumps))
+      )
+  })
+
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  const click = (selector: string) =>
+    act(async () => {
+      element.querySelector<HTMLButtonElement>(selector)!.click()
+      await flush()
+    })
+  const notices = () => Array.from(element.querySelectorAll("li"), (node) => node.textContent)
+  try {
+    await act(async () => {
+      await Effect.runPromise(ReactDomHost.mountEffect(App, {}, element).pipe(Scope.provide(scope)))
+      await flush()
+    })
+    expect(notices()).toEqual(["Notice a", "Notice b", "Notice c"])
+    for (const callback of seen.at(-1)!) expect(typeof callback).toBe("function")
+
+    // Re-rendering rebuilds the items, but each path keeps its callback.
+    const before = seen.at(-1)!
+    await click('[data-bump="true"]')
+    expect(element.querySelector('[data-bump="true"]')?.textContent).toBe("1")
+    expect(seen.at(-1)).toEqual(before)
+    seen.at(-1)!.forEach((callback, index) => expect(callback).toBe(before[index]))
+
+    // The callback passes its arguments through and dispatches this item's message.
+    await click('[data-dismiss="b"]')
+    expect(notices()).toEqual(["Notice a", "Notice c"])
+
+    // Paths are positions: once "a" is gone, the first callback dismisses "c".
+    await click('[data-dismiss="a"]')
+    expect(notices()).toEqual(["Notice c"])
+    await act(async () => {
+      seen.at(-1)![0]!({ reason: "direct" })
+      await flush()
+    })
+    expect(notices()).toEqual([])
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})
+
 test("h.component nested in prop objects (e.g. a page builder's config.components.X.render) keeps a stable bridged component per path", async () => {
   const CounterMsg = UiSchema.TaggedEnum({ Bumped: {} })
   const Counter = React.component({

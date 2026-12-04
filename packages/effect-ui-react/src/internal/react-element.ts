@@ -13,26 +13,16 @@ import type { IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics"
 import {
   ComponentRequirementsSymbol,
   ComponentSymbol,
+  EventSymbol,
+  PROP_PATH_SEPARATOR,
   RenderSymbol,
   isEffectComponent,
+  isEventMarker,
   isNestedPropsContainer,
   isRenderMarker,
   type BridgedComponent,
   type ComponentPropMarker
 } from "./react-component-bridge"
-
-const EventSymbol = Symbol.for("effect-ui-react/event")
-
-interface EventMarker {
-  readonly [EventSymbol]: {
-    readonly handler: unknown
-    readonly options?: View.EventOptions | undefined
-  }
-}
-
-function isEventMarker(value: unknown): value is EventMarker {
-  return Predicate.isObject(value) && EventSymbol in value
-}
 
 function isEffectRef(value: unknown): value is Renderer.Ref<unknown> {
   return (
@@ -421,6 +411,24 @@ function hasNestedRenderMarkers(value: unknown): boolean {
   return false
 }
 
+// Event handlers can sit there too, such as
+// `items: [{ onDismiss: h.event(...) }]`. Each one is registered under its
+// path, and the React element gets a stable callback at that path.
+function onNestedEvents(builder: AnyBuilder, value: unknown, path: string): AnyBuilder {
+  if (!isNestedPropsContainer(value)) return builder
+  let current = builder
+  for (const [key, entry] of Object.entries(value)) {
+    const entryPath = `${path}${PROP_PATH_SEPARATOR}${key}`
+    if (isEventMarker(entry)) {
+      const { handler, options } = entry[EventSymbol]
+      current = View.ElementBuilder.prototype.on.call(current, entryPath, wrapEventHandler(handler), options)
+    } else {
+      current = onNestedEvents(current, entry, entryPath)
+    }
+  }
+  return current
+}
+
 type AnyBuilder = View.ElementBuilder<any, any, any, any>
 
 function applyRef(builder: AnyBuilder, ref: unknown): AnyBuilder {
@@ -535,6 +543,7 @@ function applyReactProps(
     if (hasNestedRenderMarkers(value)) {
       hasRenderCallback = true
     }
+    current = onNestedEvents(current, value, name)
     current = View.ElementBuilder.prototype.prop.call(current, name, value)
   }
 

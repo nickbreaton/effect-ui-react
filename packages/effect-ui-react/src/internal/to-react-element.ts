@@ -12,7 +12,9 @@ import {
   createBridgedEffectComponent,
   createRenderBridgeEntry,
   isComponentMarker,
+  isEventMarker,
   isNestedPropsContainer,
+  PROP_PATH_SEPARATOR,
   isRenderMarker,
   RenderSymbol,
   type ComponentBridgeCache,
@@ -69,16 +71,19 @@ function resolveMarkers(
   value: unknown,
   path: string,
   renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined,
-  resolveComponent: (path: string, marker: ComponentMarker) => unknown
+  resolveComponent: (path: string, marker: ComponentMarker) => unknown,
+  resolveEvent: (path: string) => unknown
 ): unknown {
   if (isRenderMarker(value)) return resolveRenderMarker(value, renderDynamic)
   if (isComponentMarker(value)) return resolveComponent(path, value)
+  // Only nested markers reach here: top-level ones became handlers already.
+  if (isEventMarker(value)) return resolveEvent(path)
   if (!isNestedPropsContainer(value)) return value
   // Copy only the containers on the path to a marker; untouched data keeps
   // its identity.
   let resolved: Record<string, unknown> | Array<unknown> | undefined
   for (const [key, entry] of Object.entries(value)) {
-    const next = resolveMarkers(entry, `${path}\u0000${key}`, renderDynamic, resolveComponent)
+    const next = resolveMarkers(entry, `${path}${PROP_PATH_SEPARATOR}${key}`, renderDynamic, resolveComponent, resolveEvent)
     if (next === entry) continue
     resolved ??= Array.isArray(value) ? [...value] : { ...(value as Record<string, unknown>) }
     ;(resolved as Record<string, unknown>)[key] = next
@@ -149,9 +154,23 @@ export function toReactElement(
     return entry.Wrapper
   }
 
+  const readBinding = getBinding ?? (() => binding)
+
+  // Handlers are cached by name, or by path when nested in a prop, so React
+  // sees the same callback on every render while each call runs the latest
+  // handler.
+  const handlerFor = (name: string) => {
+    let wrapper = handlerCache?.get(name)
+    if (wrapper === undefined) {
+      wrapper = makeEventWrapper(name, readBinding)
+      handlerCache?.set(name, wrapper)
+    }
+    return wrapper
+  }
+
   for (const [name, value] of Object.entries(node.props)) {
     if (name.startsWith("$")) continue
-    props[name] = resolveMarkers(value, name, renderDynamic, resolveComponent)
+    props[name] = resolveMarkers(value, name, renderDynamic, resolveComponent, handlerFor)
   }
 
   if (componentCache !== undefined) {
@@ -172,17 +191,9 @@ export function toReactElement(
     props.ref = refCallback
   }
 
-  const readBinding = getBinding ?? (() => binding)
-  const handlerNames = Object.keys(binding?.handlers ?? {})
-
-  for (const name of handlerNames) {
-    if (name.startsWith("$")) continue
-    let wrapper = handlerCache?.get(name)
-    if (wrapper === undefined) {
-      wrapper = makeEventWrapper(name, readBinding)
-      handlerCache?.set(name, wrapper)
-    }
-    props[name] = wrapper
+  for (const name of Object.keys(binding?.handlers ?? {})) {
+    if (name.startsWith("$") || name.includes(PROP_PATH_SEPARATOR)) continue
+    props[name] = handlerFor(name)
   }
 
   const type: ElementType = isReactComponent

@@ -18,7 +18,6 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `packages/example-nitro-ui`: NitroUI iOS app (`EffectPosts`) driven by renderer-agnostic `effect-ui-react` (zero `react-dom`, zero React components)
   - `packages/example-raycast`: bare-bones Raycast extension whose command is a `ReactHost` `Root` rendering `@raycast/api` components
   - `packages/example-cloudscape`: Cloudscape (AWS's React-only design system) dashboard with app layout, charts, table and modal driven by Effect UI components
-  - `packages/example-puck`: Puck (React-only visual page builder) whose blocks are Effect UI components passed through `h.component` inside Puck's `config`, sharing Effect services across the preview iframe
   - `packages/example-expo`: minimal JS-only Expo (Expo Go) app whose root is a `ReactHost` `Root` rendering React Native components
   - `packages/example-ssr`: Vite dev server rendering a component with `ReactDomServer.renderToString` and hydrating it in the browser with `ReactDomHost.hydrate`
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
@@ -43,12 +42,12 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 # End-to-end tests
 
 - Each web example (`example-comparison`, `example-react-router`, `example-cloudscape`,
-  `example-puck`, `example-ssr`) has one Playwright file at `packages/<example>/e2e/*.e2e.ts`.
+  `example-ssr`) has one Playwright file at `packages/<example>/e2e/*.e2e.ts`.
   The root `playwright.config.ts` has one project per example and starts that example's
   Vite dev server on its own port. Run them all with `pnpm test:e2e`, or one with
-  `pnpm test:e2e --project <name>` (e.g. `puck`).
+  `pnpm test:e2e --project <name>` (e.g. `cloudscape`).
 - These tests check what a user of each app sees and does (adding a todo, filtering a
-  table, publishing a page). Never mention or assert on Effect UI or `effect-ui-react`
+  table, liking a post). Never mention or assert on Effect UI or `effect-ui-react`
   concepts in them: no Models, messages, commands, queries, hosts, boundaries,
   `h.component`, or anything else about how the app is built. Find elements by role,
   label and visible text, as a user would. They exist to show the apps still work after

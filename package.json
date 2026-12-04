@@ -12,7 +12,6 @@
     "dev:react-router": "pnpm --filter example-react-router dev",
     "dev:raycast": "pnpm --filter example-raycast dev",
     "dev:cloudscape": "pnpm --filter example-cloudscape dev",
-    "dev:puck": "pnpm --filter example-puck dev",
     "dev:expo": "pnpm --filter example-expo start",
     "dev:ssr": "pnpm --filter example-ssr dev"
   },

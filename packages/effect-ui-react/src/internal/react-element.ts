@@ -125,7 +125,7 @@ type ExtractRequirement<T> = [NonNullable<T>] extends [
   : never
 
 // Remaining recursion depth for walking nested prop data, such as
-// `config.components.Hero.render` (Puck) or `columnDefinitions[0].cell` (Cloudscape).
+// a page builder's `config.components.Hero.render` or `columnDefinitions[0].cell` (Cloudscape).
 type NestedDepth = [never, 0, 1, 2, 3]
 
 type NestedRecordRequirements<T, D extends number = 4> = [D] extends [never]

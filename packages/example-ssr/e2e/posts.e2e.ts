@@ -29,7 +29,7 @@ test.describe("without JavaScript", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Server-rendered posts" })).toBeVisible()
     await expect(page.getByText(/Rendered on the server at/)).toBeVisible()
     await expect(page.getByRole("listitem")).toHaveCount(3)
-    await expect(page.getByRole("button", { name: "♥ 12" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "♥ 412" })).toBeVisible()
   })
 })
 
@@ -43,8 +43,8 @@ test.describe("with JavaScript", () => {
     page.on("pageerror", (error) => errors.push(error.message))
 
     await page.goto("/")
-    await page.getByRole("button", { name: "♥ 12" }).click()
-    await expect(page.getByRole("button", { name: "♥ 13" })).toBeVisible()
+    await page.getByRole("button", { name: "♥ 412" }).click()
+    await expect(page.getByRole("button", { name: "♥ 413" })).toBeVisible()
 
     const layoutShift = await page.evaluate(
       () =>
@@ -87,7 +87,7 @@ test.describe("with JavaScript", () => {
 
   test("liking a post toggles its count", async ({ page }) => {
     await page.goto("/")
-    const like = page.getByRole("listitem").filter({ hasText: "Hydrating without a mismatch" }).getByRole("button")
+    const like = page.getByRole("listitem").filter({ hasText: "Get the oven as hot as it goes" }).getByRole("button")
     await expect(like).toHaveText("♥ 8")
     await like.click()
     await expect(like).toHaveText("♥ 9")
@@ -99,9 +99,9 @@ test.describe("with JavaScript", () => {
   test("the filter narrows the list and shows an empty state", async ({ page }) => {
     await page.goto("/")
     const filter = page.getByPlaceholder("Filter posts")
-    await filter.fill("server")
+    await filter.fill("oven")
     await expect(page.getByRole("listitem")).toHaveCount(1)
-    await expect(page.getByRole("listitem")).toContainText("on the server")
+    await expect(page.getByRole("listitem")).toContainText("as hot as it goes")
 
     await filter.fill("nothing like this")
     await expect(page.getByRole("listitem")).toHaveCount(0)

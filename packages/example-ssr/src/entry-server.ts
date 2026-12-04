@@ -7,9 +7,9 @@ const loadProps = Effect.sync(
   (): AppProps => ({
     renderedAt: new Date().toLocaleTimeString("en-US"),
     posts: [
-      { id: "1", title: "Rendering Effect UI on the server", likes: 12 },
-      { id: "2", title: "Hydrating without a mismatch", likes: 8 },
-      { id: "3", title: "One component, two runtimes", likes: 5 }
+      { id: "1", title: "The case for pineapple on pizza", likes: 412 },
+      { id: "2", title: "Get the oven as hot as it goes", likes: 8 },
+      { id: "3", title: "Basil goes on after the bake", likes: 5 }
     ]
   })
 )

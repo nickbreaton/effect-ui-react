@@ -13,9 +13,9 @@ import Header from "@cloudscape-design/components/header"
 import SideNavigation from "@cloudscape-design/components/side-navigation"
 import SpaceBetween from "@cloudscape-design/components/space-between"
 import { Charts } from "./Charts"
-import { initialInstances, Instance } from "./data"
-import { InstancesTable } from "./InstancesTable"
-import { LaunchModal } from "./LaunchModal"
+import { formatPrice, initialOrders, Order, priceOf } from "./data"
+import { NewOrderModal } from "./NewOrderModal"
+import { OrdersTable } from "./OrdersTable"
 
 const Flash = Schema.Struct({
   id: Schema.String,
@@ -25,11 +25,11 @@ const Flash = Schema.Struct({
 
 const AppMessage = UiSchema.TaggedEnum({
   FollowedLink: { href: Schema.String },
-  RequestedStart: { ids: Schema.Array(Schema.String) },
-  RequestedStop: { ids: Schema.Array(Schema.String) },
-  OpenedLaunch: {},
-  ClosedLaunch: {},
-  Launched: { name: Schema.String, type: Schema.String, region: Schema.String },
+  RequestedBake: { ids: Schema.Array(Schema.String) },
+  RequestedDeliver: { ids: Schema.Array(Schema.String) },
+  OpenedNewOrder: {},
+  ClosedNewOrder: {},
+  RecordedOrder: { customer: Schema.String, pizza: Schema.String, size: Schema.String, location: Schema.String },
   DismissedFlash: { id: Schema.String }
 })
 
@@ -40,9 +40,9 @@ interface Detail<A> {
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`
 
 // A stateless view function: the summary numbers above the charts.
-const Totals = <Msg>(h: React.H<Msg>, instances: ReadonlyArray<Instance>) => {
-  const running = instances.filter((instance) => instance.state === "running")
-  const avgCpu = running.reduce((sum, instance) => sum + instance.cpu, 0) / Math.max(1, running.length)
+const Totals = <Msg>(h: React.H<Msg>, orders: ReadonlyArray<Order>) => {
+  const baking = orders.filter((order) => order.status === "baking")
+  const revenue = orders.reduce((sum, order) => sum + order.total, 0)
   const stat = (label: string, value: string) =>
     h.el(Box).children(
       h.el(Box).props({ variant: "awsui-key-label" }).children(label),
@@ -50,71 +50,74 @@ const Totals = <Msg>(h: React.H<Msg>, instances: ReadonlyArray<Instance>) => {
     )
   return h.el(Container).children(
     h.el(ColumnLayout).props({ columns: 4, variant: "text-grid" }).children(
-      stat("Instances", String(instances.length)),
-      stat("Running", String(running.length)),
-      stat("Average CPU", `${avgCpu.toFixed(1)}%`),
-      stat("Regions", String(new Set(instances.map((instance) => instance.region)).size))
+      stat("Orders", String(orders.length)),
+      stat("In the oven", String(baking.length)),
+      stat("Revenue", formatPrice(revenue)),
+      stat("Average order", formatPrice(revenue / Math.max(1, orders.length)))
     )
   )
 }
 
 export const App = React.component({
-  name: "FleetConsole",
+  name: "KitchenConsole",
   model: Schema.Struct({
     href: Schema.String,
-    instances: Schema.Array(Instance),
-    launching: Schema.Boolean,
+    orders: Schema.Array(Order),
+    ordering: Schema.Boolean,
     flashes: Schema.Array(Flash),
     nextId: Schema.Number
   }),
   message: AppMessage
 }).make({
-  init: () => ({ href: "#/dashboard", instances: initialInstances, launching: false, flashes: [], nextId: 1 }),
+  init: () => ({ href: "#/dashboard", orders: initialOrders, ordering: false, flashes: [], nextId: 1 }),
   update: {
     FollowedLink: ($, { href }) => ({ ...$.model, href }),
-    RequestedStart: ($, { ids }) => {
-      const starting = $.model.instances.filter((instance) => ids.includes(instance.id) && instance.state !== "running")
+    RequestedBake: ($, { ids }) => {
+      const baking = $.model.orders.filter((order) => ids.includes(order.id) && order.status === "received")
       return {
         ...$.model,
-        instances: $.model.instances.map((instance) =>
-          starting.includes(instance) ? { ...instance, state: "running" as const, cpu: 12 } : instance
+        orders: $.model.orders.map((order) =>
+          baking.includes(order) ? { ...order, status: "baking" as const, progress: 10 } : order
         ),
         flashes: [
-          { id: String($.model.nextId), type: "success" as const, content: `Started ${plural(starting.length, "instance")}.` },
+          { id: String($.model.nextId), type: "info" as const, content: `Baking ${plural(baking.length, "order")}.` },
           ...$.model.flashes
         ],
         nextId: $.model.nextId + 1
       }
     },
-    RequestedStop: ($, { ids }) => {
-      const stopping = $.model.instances.filter((instance) => ids.includes(instance.id) && instance.state === "running")
+    RequestedDeliver: ($, { ids }) => {
+      const delivering = $.model.orders.filter((order) => ids.includes(order.id) && order.status === "baking")
       return {
         ...$.model,
-        instances: $.model.instances.map((instance) =>
-          stopping.includes(instance) ? { ...instance, state: "stopped" as const, cpu: 0 } : instance
+        orders: $.model.orders.map((order) =>
+          delivering.includes(order) ? { ...order, status: "delivered" as const, progress: 100 } : order
         ),
         flashes: [
-          { id: String($.model.nextId), type: "info" as const, content: `Stopped ${plural(stopping.length, "instance")}.` },
+          { id: String($.model.nextId), type: "success" as const, content: `Delivered ${plural(delivering.length, "order")}.` },
           ...$.model.flashes
         ],
         nextId: $.model.nextId + 1
       }
     },
-    OpenedLaunch: ($) => ({ ...$.model, launching: true }),
-    ClosedLaunch: ($) => ({ ...$.model, launching: false }),
-    Launched: ($, { name, type, region }) => ({
-      ...$.model,
-      launching: false,
-      instances: [
-        { id: `i-new${$.model.nextId}`, name, type, region, state: "pending" as const, cpu: 0 },
-        ...$.model.instances
-      ],
-      flashes: [
-        { id: String($.model.nextId), type: "success" as const, content: `Launching ${name} in ${region}.` },
-        ...$.model.flashes
-      ],
-      nextId: $.model.nextId + 1
-    }),
+    OpenedNewOrder: ($) => ({ ...$.model, ordering: true }),
+    ClosedNewOrder: ($) => ({ ...$.model, ordering: false }),
+    RecordedOrder: ($, { customer, pizza, size, location }) => {
+      const id = `#${1001 + $.model.orders.length}`
+      return {
+        ...$.model,
+        ordering: false,
+        orders: [
+          { id, customer, pizza, size, location, status: "received" as const, progress: 0, total: priceOf(pizza, size) },
+          ...$.model.orders
+        ],
+        flashes: [
+          { id: String($.model.nextId), type: "success" as const, content: `Order ${id} for ${customer} sent to ${location}.` },
+          ...$.model.flashes
+        ],
+        nextId: $.model.nextId + 1
+      }
+    },
     DismissedFlash: ($, { id }) => ({ ...$.model, flashes: $.model.flashes.filter((flash) => flash.id !== id) })
   },
   view: (h, model) =>
@@ -122,11 +125,12 @@ export const App = React.component({
       toolsHide: true,
       navigation: h.render(
         h.el(SideNavigation).props({
-          header: { href: "#/dashboard", text: "Fleet console" },
+          header: { href: "#/dashboard", text: "Kitchen console" },
           activeHref: model.href,
           items: [
             { type: "link", text: "Dashboard", href: "#/dashboard" },
-            { type: "link", text: "Instances", href: "#/instances" },
+            { type: "link", text: "Orders", href: "#/orders" },
+            { type: "link", text: "Menu", href: "#/menu" },
             { type: "divider" },
             { type: "link", text: "Settings", href: "#/settings" }
           ],
@@ -136,7 +140,7 @@ export const App = React.component({
       breadcrumbs: h.render(
         h.el(BreadcrumbGroup).props({
           items: [
-            { text: "Fleet console", href: "#/dashboard" },
+            { text: "Kitchen console", href: "#/dashboard" },
             { text: "Dashboard", href: "#/dashboard" }
           ],
           ariaLabel: "Breadcrumbs"
@@ -165,23 +169,23 @@ export const App = React.component({
           })
           .children(
             h.el(SpaceBetween).props({ size: "l" }).children(
-              Totals(h, model.instances),
-              Charts(h, { key: "charts", props: { instances: model.instances } }),
-              InstancesTable(h, {
+              Totals(h, model.orders),
+              Charts(h, { key: "charts", props: { orders: model.orders } }),
+              OrdersTable(h, {
                 key: "table",
-                props: { instances: model.instances },
+                props: { orders: model.orders },
                 onEmit: {
-                  StartRequested: ({ ids }) => AppMessage.RequestedStart({ ids }),
-                  StopRequested: ({ ids }) => AppMessage.RequestedStop({ ids }),
-                  LaunchRequested: () => AppMessage.OpenedLaunch()
+                  BakeRequested: ({ ids }) => AppMessage.RequestedBake({ ids }),
+                  DeliverRequested: ({ ids }) => AppMessage.RequestedDeliver({ ids }),
+                  NewOrderRequested: () => AppMessage.OpenedNewOrder()
                 }
               }),
-              LaunchModal(h, {
-                key: "launch",
-                props: { visible: model.launching },
+              NewOrderModal(h, {
+                key: "new-order",
+                props: { visible: model.ordering },
                 onEmit: {
-                  Launched: (event) => AppMessage.Launched(event),
-                  Closed: () => AppMessage.ClosedLaunch()
+                  Recorded: (event) => AppMessage.RecordedOrder(event),
+                  Closed: () => AppMessage.ClosedNewOrder()
                 }
               })
             )

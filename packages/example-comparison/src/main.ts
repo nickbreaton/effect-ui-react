@@ -6,7 +6,6 @@ import { ReactDomHost } from "effect-ui-react/dom"
 import { DomTodoApp } from "./components/effect-ui/TodoApp"
 import { ReactTodoApp } from "./components/react/TodoApp"
 import { TodoHandlersLayer } from "./todo-store"
-import "./style.css"
 
 scan({ enabled: import.meta.env.DEV })
 

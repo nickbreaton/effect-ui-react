@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Renderer, UiSchema } from "effect/ui"
-import { Context, Effect, Exit, Layer, Schema, Scope } from "effect"
+import { Context, Effect, Exit, Layer, Predicate, Schema, Scope } from "effect"
 import { act, Children, createElement, isValidElement, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test, vi } from "vitest"
@@ -74,7 +74,10 @@ test("NavigationContainer and createStackNavigator bridge Effect UI screens with
   const HomeScreen = React.component({
     name: "HomeScreen",
     props: Schema.Struct({
-      navigation: Schema.Any
+      navigation: Schema.declare(
+        (input): input is { readonly push: (...args: ReadonlyArray<unknown>) => void } =>
+          Predicate.hasProperty(input, "push") && Predicate.isFunction(input.push)
+      )
     }),
     model: Schema.Struct({ count: Schema.Number }),
     message: HomeMsg

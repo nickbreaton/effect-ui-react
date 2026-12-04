@@ -33,7 +33,7 @@ export function mount<
 ): Layer.Layer<never, never, Exclude<R | RF | RP, Provided>> {
   const PlatformRoot = React.component({
     name: "NitroHost",
-    props: Schema.Any,
+    props: component.props,
     model: Schema.Null,
     message: Schema.Never
   }).make({

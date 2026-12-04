@@ -7,7 +7,6 @@ import {
   type EffectComponentAny,
   type HostBridgeContext,
   type RenderSource,
-  type Source,
   type SubtreeHandle
 } from "./react-component-bridge"
 
@@ -134,12 +133,6 @@ export type PlacementTarget =
   | { readonly kind: "component"; readonly component: EffectComponentAny }
   | { readonly kind: "render"; readonly source: RenderSource }
   | { readonly kind: "node"; readonly source: DynamicNodeSource }
-
-/** What the `ReactPlacement` shell renders, with React props supplied independently. */
-export interface PlacementShellProps {
-  readonly target: PlacementTarget
-  readonly props: Source<unknown>
-}
 
 function placedChildren(h: View.Helper<any, any>, entries: ReadonlyArray<Entry>) {
   return entries.map((entry) =>

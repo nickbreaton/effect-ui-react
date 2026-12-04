@@ -25,6 +25,9 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   shorthands (`h.div`, `h.span`, ...), `h.el`, `h.event`, `h.render`, and
   `h.component`; never use JSX or React `createElement` in application code.
 - Inside the library and its test fixtures, use React `createElement` when needed.
+- Never use `Schema.Any`. Describe data with real schemas, and live objects that
+  cannot be decoded (sources, navigation objects, data sources) with a `Schema.declare`
+  guard and a precise type.
 - Keep the base package (`packages/effect-ui-react/src/`, exported as `effect-ui-react`)
   100% renderer-agnostic: depend only on `effect` (`effect/ui`) and `react`, with
   zero imports from `react-dom`, `effect/ui/html`, or browser globals.

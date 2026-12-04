@@ -28,7 +28,7 @@ import {
   type Source,
   type SubtreeHandle
 } from "./internal/react-component-bridge"
-import { makePlacementBridge, type PlacementHandle, type PlacementShellProps } from "./internal/child-placement"
+import { makePlacementBridge, type PlacementHandle, type PlacementTarget } from "./internal/child-placement"
 import { renderView } from "./internal/render-view"
 import { type EventHandlerCache, toReactElement } from "./internal/to-react-element"
 
@@ -224,38 +224,63 @@ const followSource = (source: Source<unknown>, name = "source") =>
     )
   })))
 
+// The shells below receive live objects from React (sources, render callbacks,
+// mounted nodes), so their schemas check the shape instead of decoding data.
+const isSource = (input: unknown): input is Source<unknown> =>
+  Predicate.hasProperty(input, "current") && Predicate.isFunction(input.current) &&
+  Predicate.hasProperty(input, "version") && Predicate.isFunction(input.version) &&
+  Predicate.hasProperty(input, "subscribe") && Predicate.isFunction(input.subscribe)
+
+const SourceSchema = <S extends Source<any>>() => Schema.declare((input): input is S => isSource(input))
+
+const RenderSourceSchema = SourceSchema<RenderSource>()
+const DynamicNodeSourceSchema = SourceSchema<DynamicNodeSource>()
+
+const PlacementTargetSchema = Schema.declare((input): input is PlacementTarget =>
+  Predicate.hasProperty(input, "kind") && (
+    input.kind === "component"
+      ? Predicate.hasProperty(input, "component")
+      : (input.kind === "render" || input.kind === "node") &&
+        Predicate.hasProperty(input, "source") && isSource(input.source)
+  )
+)
+
+// Shells forward whatever the content inside them dispatches, so their
+// messages are only known to be values.
+const ShellMessage = Schema.Unknown
+
 const RenderShell = React.component({
   name: "ReactComponentBridge",
   props: Schema.Struct({
-    render: Schema.Any,
-    reactProps: Schema.Any
+    render: RenderSourceSchema,
+    reactProps: Schema.Unknown
   }),
   model: Schema.Number,
-  message: Schema.Any
+  message: ShellMessage
 }).make({
-  init: ($) => ($.props.render as RenderSource).version(),
-  subscriptions: ($) => [followSource($.props.render as RenderSource)],
+  init: ($) => $.props.render.version(),
+  subscriptions: ($) => [followSource($.props.render)],
   update: ($, msg) => isSourceChanged(msg) ? msg[SourceChanged] : $.model,
   view: (h) =>
-    ((h.props.render as RenderSource).current()(h, h.props.reactProps) ?? null) as View.Content<never, never>
+    (h.props.render.current()(h, h.props.reactProps) ?? null) as View.Content<never, never>
 })
 
 const renderDispatchIdentity = (msg: unknown) => msg
 
 const DynamicNodeShell = React.component({
   name: "DynamicNodeBridge",
-  props: Schema.Struct({ source: Schema.Any }),
+  props: Schema.Struct({ source: DynamicNodeSourceSchema }),
   model: Schema.Number,
-  message: Schema.Any
+  message: ShellMessage
 }).make({
-  init: ($) => ($.props.source as DynamicNodeSource).version(),
-  subscriptions: ($) => [followSource($.props.source as DynamicNodeSource)],
+  init: ($) => $.props.source.version(),
+  subscriptions: ($) => [followSource($.props.source)],
   update: ($, msg) => {
     if (isSourceChanged(msg)) return msg[SourceChanged]
-    ;($.props.source as DynamicNodeSource).current().dispatch(msg)
+    $.props.source.current().dispatch(msg)
     return $.model
   },
-  view: (h) => (h.props.source as DynamicNodeSource).current().node as View.Content<any, never>
+  view: (h) => h.props.source.current().node as View.Content<any, never>
 })
 
 // Renders one React-created child inside its Effect owner. Its props, render
@@ -264,27 +289,27 @@ const DynamicNodeShell = React.component({
 const PlacementShell = React.component({
   name: "ReactPlacement",
   props: Schema.Struct({
-    target: Schema.Any,
-    props: Schema.Any
+    target: PlacementTargetSchema,
+    props: SourceSchema<Source<unknown>>()
   }),
   model: Schema.Number,
-  message: Schema.Any
+  message: ShellMessage
 }).make({
   init: () => 0,
   subscriptions: ($) => {
-    const { target, props } = $.props as PlacementShellProps
+    const { target, props } = $.props
     return target.kind === "component"
       ? [followSource(props, "props")]
       : [followSource(props, "props"), followSource(target.source, target.kind)]
   },
   update: ($, msg) => {
     if (isSourceChanged(msg)) return $.model + 1
-    const { target } = $.props as PlacementShellProps
+    const { target } = $.props
     if (target.kind === "node") target.source.current().dispatch(msg)
     return $.model
   },
   view: (h) => {
-    const { target, props } = h.props as PlacementShellProps
+    const { target, props } = h.props
     switch (target.kind) {
       case "node":
         return target.source.current().node as View.Content<any, never>

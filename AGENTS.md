@@ -40,6 +40,21 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   (exported as `effect-ui-nitro`). It imports only the public `effect-ui-react`
   API, never its `internal/` modules.
 
+# End-to-end tests
+
+- Each web example (`example-comparison`, `example-react-router`, `example-cloudscape`,
+  `example-puck`, `example-ssr`) has one Playwright file at `packages/<example>/e2e/*.e2e.ts`.
+  The root `playwright.config.ts` has one project per example and starts that example's
+  Vite dev server on its own port. Run them all with `pnpm test:e2e`, or one with
+  `pnpm test:e2e --project <name>` (e.g. `puck`).
+- These tests check what a user of each app sees and does (adding a todo, filtering a
+  table, publishing a page). Never mention or assert on Effect UI or `effect-ui-react`
+  concepts in them: no Models, messages, commands, queries, hosts, boundaries,
+  `h.component`, or anything else about how the app is built. Find elements by role,
+  label and visible text, as a user would. They exist to show the apps still work after
+  library changes, so they must not change when the library's internals do.
+- New web examples get an `e2e/` file and an entry in `playwright.config.ts`.
+
 # Higher-level component conventions
 
 When building higher-level components to be directly consumed, follow the `effect/ui` guidance of (see `node_modules/effect/AGENTS.md` for details):

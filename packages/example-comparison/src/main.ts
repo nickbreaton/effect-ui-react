@@ -9,20 +9,25 @@ import { TodoHandlersLayer } from "./todo-store"
 
 scan({ enabled: import.meta.env.DEV })
 
-// Left panel: React host + Base UI primitives.
+// Right panel: React host + Base UI primitives.
 const ReactPanel = ReactDomHost.mount(
   ReactTodoApp,
   {},
   document.getElementById("react-root")!
 )
 
-// Right panel: Effect UI core DOM renderer + effect/ui/kit primitives.
+// Left panel: Effect UI core DOM renderer + effect/ui/kit primitives, with
+// the Effect UI devtools overlay in development.
+const DevToolsLayer = import.meta.env.DEV
+  ? (await import("@effect/ui-devtools")).DevTools.layer({ position: "BottomLeft" })
+  : Layer.empty
+
 const DomPanel = BrowserHost.mount(
   DomTodoApp,
   {},
   document.getElementById("dom-root")!,
   { head: false }
-)
+).pipe(Layer.provide(DevToolsLayer))
 
 // Both roots share one TodoStore backed by BrowserKeyValueStore (localStorage).
 const Main = Layer.mergeAll(ReactPanel, DomPanel).pipe(

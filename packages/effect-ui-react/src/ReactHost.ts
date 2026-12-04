@@ -20,7 +20,7 @@ import {
   ReactHostContext,
   type BoundaryStore,
   type ComponentBridgeCache,
-  type ComponentBridgeCacheEntry,
+  type RenderBridgeCacheEntry,
   type EffectComponentAny,
   type HostBridgeContext,
   type DynamicNodeSource,
@@ -202,13 +202,6 @@ function sameKeys(
   return true
 }
 
-function hasComponentMarkers(props: Readonly<Record<string, unknown>>): boolean {
-  for (const value of Object.values(props)) {
-    if (containsComponentMarker(value)) return true
-  }
-  return false
-}
-
 const DEFAULT_CONTROLLED: ReadonlySet<string> = new Set(["value", "checked", "selected"])
 
 const SourceChanged = Symbol.for("effect-ui-react/source-changed")
@@ -244,10 +237,7 @@ const RenderShell = React.component({
   subscriptions: ($) => [followSource($.props.render as RenderSource)],
   update: ($, msg) => isSourceChanged(msg) ? msg[SourceChanged] : $.model,
   view: (h) =>
-    (((h.props.render as RenderSource).current() as (h: React.H<never>, props: unknown) => View.Input<never, unknown>)(
-      h as unknown as React.H<never>,
-      h.props.reactProps
-    ) ?? null) as View.Content<never, never>
+    ((h.props.render as RenderSource).current()(h, h.props.reactProps) ?? null) as View.Content<never, never>
 })
 
 const renderDispatchIdentity = (msg: unknown) => msg
@@ -275,8 +265,6 @@ const PlacementShell = React.component({
   name: "ReactPlacement",
   props: Schema.Struct({
     target: Schema.Any,
-    render: Schema.Any,
-    node: Schema.Any,
     props: Schema.Any
   }),
   model: Schema.Number,
@@ -284,28 +272,27 @@ const PlacementShell = React.component({
 }).make({
   init: () => 0,
   subscriptions: ($) => {
-    const { render, node, props } = $.props as PlacementShellProps
-    return [
-      followSource(props, "props"),
-      ...(render === undefined ? [] : [followSource(render, "render")]),
-      ...(node === undefined ? [] : [followSource(node, "node")])
-    ]
+    const { target, props } = $.props as PlacementShellProps
+    return target.kind === "component"
+      ? [followSource(props, "props")]
+      : [followSource(props, "props"), followSource(target.source, target.kind)]
   },
   update: ($, msg) => {
     if (isSourceChanged(msg)) return $.model + 1
-    ;($.props as PlacementShellProps).node?.current().dispatch(msg)
+    const { target } = $.props as PlacementShellProps
+    if (target.kind === "node") target.source.current().dispatch(msg)
     return $.model
   },
   view: (h) => {
-    const { target, render, node, props } = h.props as PlacementShellProps
-    if (node !== undefined) return node.current().node as View.Content<any, never>
-    if (render !== undefined) {
-      return ((render.current() as (h: React.H<never>, props: unknown) => View.Input<never, unknown>)(
-        h as unknown as React.H<never>,
-        props.current()
-      ) ?? null) as View.Content<never, never>
+    const { target, props } = h.props as PlacementShellProps
+    switch (target.kind) {
+      case "node":
+        return target.source.current().node as View.Content<any, never>
+      case "render":
+        return (target.source.current()(h, props.current()) ?? null) as View.Content<never, never>
+      case "component":
+        return (target.component as any)(h, { props: props.current() })
     }
-    return (target as any)(h, { props: props.current() })
   }
 })
 
@@ -316,7 +303,7 @@ const PlacementShell = React.component({
 export function make(options?: Options): Instance {
   let nextId = 0
   const dirtyBoundaries = new Set<HostNode>()
-  const dirtyBridges = new Set<ComponentBridgeCacheEntry>()
+  const dirtyBridges = new Set<RenderBridgeCacheEntry>()
   const pendingBoundaries = new Set<BoundaryState>()
   const afterCommitWaiters = new Set<() => void>()
   const boundaryComponents = new Map<string, ComponentType<BoundaryProps>>()
@@ -514,21 +501,54 @@ export function make(options?: Options): Instance {
   }
 
   function renderPropNode(propNode: HostNode): ReactElement {
-    let result: ReactElement
-    if (propNode.children.length === 1) {
-      const only = propNode.children[0]
-      if (only.tag !== "$text" && only.tag !== "$prop") {
-        const rendered = toReact(only)
-        result = isValidElement(rendered) ? rendered : createElement(Fragment, null, rendered)
-      } else {
-        result = createElement(Fragment, null, toReact(only))
-      }
-    } else {
-      result = createElement(Fragment, null, ...propNode.children.map(toReact))
-    }
+    const children = propNode.children.map(toReact)
+    const result = children.length === 1 && isValidElement(children[0])
+      ? children[0]
+      : createElement(Fragment, null, ...children)
     propNode.cached = result
     propNode.dirty = false
     return result
+  }
+
+  function renderElement(target: HostNode): ReactElement {
+    const hasHandlers = target.events !== undefined && Object.keys(target.events.handlers).length > 0
+    if (hasHandlers && target.handlerCache === undefined) {
+      target.handlerCache = new Map()
+    }
+    if (target.componentCache === undefined && Object.values(target.props).some(containsComponentMarker)) {
+      target.componentCache = new Map()
+    }
+    let propOverrides: Record<string, ReactNode> | undefined
+    const normalChildren: Array<ReactNode> = []
+    for (const child of target.children) {
+      if (child.tag === "$prop") {
+        const propName = child.props.$propName
+        if (typeof propName === "string") {
+          propOverrides ??= {}
+          propOverrides[propName] = renderPropNode(child)
+        }
+        continue
+      }
+      normalChildren.push(toReact(child))
+    }
+    const attachRef = target.props.$hasRef === true
+    const dispatchMessage = getRenderDispatch(target)
+    return toReactElement(target, normalChildren, {
+      key: target.id,
+      binding: target.events,
+      getBinding: () => target.events,
+      handlerCache: target.handlerCache,
+      refCallback: attachRef ? getRefCallback(target) : undefined,
+      componentCache: target.componentCache,
+      onDirtyBridge: (entry) => {
+        dirtyBridges.add(entry)
+      },
+      propOverrides,
+      renderDynamic: (view) => renderView(view, {
+        getBinding: () => target.events,
+        dispatchMessage
+      })
+    })
   }
 
   function toReact(target: HostNode): ReactNode {
@@ -555,47 +575,7 @@ export function make(options?: Options): Instance {
         bridge: placementBridgeOf(target, name)
       })
     } else {
-      const hasHandlers = target.events !== undefined && Object.keys(target.events.handlers).length > 0
-      if (hasHandlers && target.handlerCache === undefined) {
-        target.handlerCache = new Map()
-      }
-      if (target.componentCache === undefined && hasComponentMarkers(target.props)) {
-        target.componentCache = new Map()
-      }
-      let propOverrides: Record<string, ReactNode> | undefined
-      const normalChildren: Array<ReactNode> = []
-      for (const child of target.children) {
-        if (child.tag === "$prop") {
-          const propName = child.props.$propName
-          if (typeof propName === "string") {
-            propOverrides ??= {}
-            propOverrides[propName] = renderPropNode(child)
-          }
-          continue
-        }
-        normalChildren.push(toReact(child))
-      }
-      const attachRef = target.props.$hasRef === true
-      const dispatchMessage = getRenderDispatch(target)
-      next = toReactElement(
-        target,
-        normalChildren,
-        target.id,
-        target.events,
-        () => target.events,
-        target.handlerCache,
-        attachRef ? getRefCallback(target) : undefined,
-        target.componentCache,
-        (entry) => {
-          dirtyBridges.add(entry)
-        },
-        propOverrides,
-        (view) =>
-          renderView(view, {
-            getBinding: () => target.events,
-            dispatchMessage
-          })
-      )
+      next = renderElement(target)
     }
     target.cached = next
     target.dirty = false
@@ -728,16 +708,11 @@ export function make(options?: Options): Instance {
       const currentIndex = child.parent === parent ? parent.children.indexOf(child) : -1
       const targetIndex = ref === undefined ? parent.children.length : parent.children.indexOf(ref)
       if (targetIndex < 0) throw new Error("Reference node is not a child of parent")
-      if (
-        currentIndex >= 0 &&
-        (currentIndex === targetIndex - 1 ||
-          (ref === undefined && currentIndex === parent.children.length - 1))
-      ) {
+      if (currentIndex >= 0 && currentIndex === targetIndex - 1) {
         return
       }
       detach(child)
-      const insertIndex = ref === undefined ? parent.children.length : parent.children.indexOf(ref)
-      if (insertIndex < 0) throw new Error("Reference node is not a child of parent")
+      const insertIndex = currentIndex >= 0 && currentIndex < targetIndex ? targetIndex - 1 : targetIndex
       parent.children.splice(insertIndex, 0, child)
       child.parent = parent
       markDirty(parent)
@@ -789,9 +764,7 @@ export function make(options?: Options): Instance {
         for (const listener of boundary.listeners) listener()
       }
       for (const bridge of bridgesToNotify) {
-        if (bridge.listeners !== undefined) {
-          for (const listener of bridge.listeners) listener()
-        }
+        for (const listener of bridge.listeners) listener()
       }
     }
   }
@@ -842,8 +815,7 @@ export function make(options?: Options): Instance {
     activeRoots.add(subContainer)
     const childScope = Effect.runSync(Scope.make())
     let mountedRoot: Renderer.Root<any, any, any> | undefined
-    let pendingProps: unknown = initialProps
-    let hasPendingProps = false
+    let pendingProps: { readonly value: unknown } | undefined
     let closed = false
 
     const ctx = Context.merge(
@@ -861,9 +833,9 @@ export function make(options?: Options): Instance {
         Effect.sync(() => {
           if (closed) return
           mountedRoot = root
-          if (hasPendingProps) {
-            hasPendingProps = false
-            root.setProps(pendingProps)
+          if (pendingProps !== undefined) {
+            root.setProps(pendingProps.value)
+            pendingProps = undefined
           }
         })
       )
@@ -878,8 +850,7 @@ export function make(options?: Options): Instance {
         if (mountedRoot !== undefined) {
           mountedRoot.setProps(nextProps)
         } else {
-          pendingProps = nextProps
-          hasPendingProps = true
+          pendingProps = { value: nextProps }
         }
       },
       close: () => {
@@ -898,32 +869,23 @@ export function make(options?: Options): Instance {
     component: EffectComponentAny,
     initialProps: unknown
   ): ReactNode {
-    const subContainer = node("$root")
-    activeRoots.add(subContainer)
-    const childScope = Effect.runSync(Scope.make())
-    const ctx = Context.merge(
-      attachedContext ?? Context.empty(),
-      Context.make(Scope.Scope, childScope)
-    )
+    const handle = mountComponent(component, initialProps)
     try {
-      Effect.runFork(
-        Renderer.mount(component as any, initialProps as any, subContainer).pipe(
-          Effect.provide(ctx)
-        ) as Effect.Effect<any, never, never>
-      )
-      return subContainer.boundary!.store.getSnapshot()
+      return handle.boundary.getSnapshot()
     } finally {
-      activeRoots.delete(subContainer)
-      flushFirstCommitWaiters(subContainer.boundary!)
-      markBoundarySettled(subContainer.boundary!)
-      Effect.runFork(Scope.close(childScope, Exit.void))
+      handle.close()
     }
   }
 
   const bridgeContext: HostBridgeContext = {
     mountComponent,
-    mountRender: (render, initialProps) =>
-      mountComponent(RenderShell, { render, reactProps: initialProps }),
+    mountRender: (render, initialProps) => {
+      const handle = mountComponent(RenderShell, { render, reactProps: initialProps })
+      return {
+        ...handle,
+        setProps: (reactProps) => handle.setProps({ render, reactProps })
+      }
+    },
     mountDynamicNode: (source) => mountComponent(DynamicNodeShell, { source }),
     renderServerComponent,
     renderServerRender: (render, initialProps) =>

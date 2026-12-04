@@ -2,7 +2,6 @@ import type { Renderer, View } from "effect/ui"
 import { Predicate } from "effect"
 import {
   createElement,
-  isValidElement,
   type ElementType,
   type Key,
   type ReactElement,
@@ -15,11 +14,11 @@ import {
   isComponentMarker,
   isNestedPropsContainer,
   isRenderMarker,
-  RENDER_FN_TARGET,
   RenderSymbol,
   type ComponentBridgeCache,
-  type ComponentBridgeCacheEntry,
-  type ComponentMarker
+  type RenderBridgeCacheEntry,
+  type ComponentMarker,
+  type RenderMarker
 } from "./react-component-bridge"
 
 export type EventHandlerCache = Map<string, (...args: ReadonlyArray<any>) => void>
@@ -54,7 +53,7 @@ function makeEventWrapper(
 }
 
 function resolveRenderMarker(
-  marker: ReturnType<typeof Object> & { readonly [RenderSymbol]: any },
+  marker: RenderMarker,
   renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined
 ): unknown {
   if (renderDynamic === undefined) {
@@ -66,28 +65,37 @@ function resolveRenderMarker(
     : renderDynamic(spec.view)
 }
 
-function resolveNestedMarkers(
+function resolveMarkers(
   value: unknown,
   path: string,
   renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined,
   resolveComponent: (path: string, marker: ComponentMarker) => unknown
 ): unknown {
+  if (isRenderMarker(value)) return resolveRenderMarker(value, renderDynamic)
+  if (isComponentMarker(value)) return resolveComponent(path, value)
   if (!isNestedPropsContainer(value)) return value
   // Copy only the containers on the path to a marker; untouched data keeps
   // its identity.
   let resolved: Record<string, unknown> | Array<unknown> | undefined
   for (const [key, entry] of Object.entries(value)) {
-    const entryPath = `${path}\u0000${key}`
-    const next = isRenderMarker(entry)
-      ? resolveRenderMarker(entry, renderDynamic)
-      : isComponentMarker(entry)
-        ? resolveComponent(entryPath, entry)
-        : resolveNestedMarkers(entry, entryPath, renderDynamic, resolveComponent)
+    const next = resolveMarkers(entry, `${path}\u0000${key}`, renderDynamic, resolveComponent)
     if (next === entry) continue
     resolved ??= Array.isArray(value) ? [...value] : { ...(value as Record<string, unknown>) }
     ;(resolved as Record<string, unknown>)[key] = next
   }
   return resolved ?? value
+}
+
+export interface ElementOptions {
+  readonly key?: Key | undefined
+  readonly binding?: Renderer.Events | undefined
+  readonly getBinding?: (() => Renderer.Events | undefined) | undefined
+  readonly handlerCache?: EventHandlerCache | undefined
+  readonly refCallback?: ((instance: unknown) => void) | undefined
+  readonly componentCache?: ComponentBridgeCache | undefined
+  readonly onDirtyBridge?: ((entry: RenderBridgeCacheEntry) => void) | undefined
+  readonly propOverrides?: Readonly<Record<string, ReactNode>> | undefined
+  readonly renderDynamic?: ((view: View.Input<any, any>) => ReactElement) | undefined
 }
 
 // Shared by the host tree and pure view conversion.
@@ -98,15 +106,10 @@ export function toReactElement(
     readonly props: Readonly<Record<string, unknown>>
   },
   children: ReadonlyArray<ReactNode>,
-  key: Key | undefined,
-  binding?: Renderer.Events,
-  getBinding?: () => Renderer.Events | undefined,
-  handlerCache?: EventHandlerCache,
-  refCallback?: (instance: unknown) => void,
-  componentCache?: ComponentBridgeCache,
-  onDirtyBridge?: (entry: ComponentBridgeCacheEntry) => void,
-  propOverrides?: Readonly<Record<string, ReactNode>>,
-  renderDynamic?: (view: View.Input<any, any>) => ReactElement
+  {
+    key, binding, getBinding, handlerCache, refCallback,
+    componentCache, onDirtyBridge, propOverrides, renderDynamic
+  }: ElementOptions
 ): ReactElement {
   const isReactComponent = node.tag === "$react"
   const props: Record<string, unknown> = { ...node.attrs }
@@ -126,14 +129,14 @@ export function toReactElement(
     const spec = marker[ComponentSymbol]
     const existing = componentCache.get(path)
     if (spec.kind === "component") {
-      if (existing !== undefined && existing.target === spec.component) {
+      if (existing?.kind === "component" && existing.target === spec.component) {
         return existing.Wrapper
       }
       const Wrapper = createBridgedEffectComponent(spec.component)
-      componentCache.set(path, { target: spec.component, Wrapper, version: 0 })
+      componentCache.set(path, { kind: "component", target: spec.component, Wrapper })
       return Wrapper
     }
-    if (existing !== undefined && existing.target === RENDER_FN_TARGET) {
+    if (existing?.kind === "render") {
       if (existing.latestFn !== spec.fn) {
         existing.latestFn = spec.fn
         existing.version++
@@ -148,30 +151,18 @@ export function toReactElement(
 
   for (const [name, value] of Object.entries(node.props)) {
     if (name.startsWith("$")) continue
-    if (isRenderMarker(value)) {
-      props[name] = resolveRenderMarker(value, renderDynamic)
-      continue
-    }
-    if (isComponentMarker(value)) {
-      props[name] = resolveComponent(name, value)
-      continue
-    }
-    props[name] = resolveNestedMarkers(value, name, renderDynamic, resolveComponent)
+    props[name] = resolveMarkers(value, name, renderDynamic, resolveComponent)
   }
 
-  if (componentCache !== undefined && componentCache.size > 0) {
+  if (componentCache !== undefined) {
     for (const name of componentCache.keys()) {
-      if (seenComponentProps === undefined || !seenComponentProps.has(name)) {
+      if (!seenComponentProps?.has(name)) {
         componentCache.delete(name)
       }
     }
   }
 
-  if (propOverrides !== undefined) {
-    for (const [name, value] of Object.entries(propOverrides)) {
-      props[name] = value
-    }
-  }
+  Object.assign(props, propOverrides)
 
   if (key !== undefined) {
     props.key = key

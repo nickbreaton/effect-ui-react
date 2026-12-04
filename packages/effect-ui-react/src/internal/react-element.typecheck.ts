@@ -85,6 +85,17 @@ function RouteSlot(_props: {
   return null
 }
 
+function NestedSlots(_props: {
+  readonly config: {
+    readonly routes: ReadonlyArray<{
+      readonly Component: ComponentType<{ readonly route: string }>
+      readonly header?: ReactNode
+    }>
+  }
+}) {
+  return null
+}
+
 function TypedInput(_props: {
   ref?: Ref<HTMLInputElement>
   value: string
@@ -364,6 +375,27 @@ export function checkBaseReactTypes(h: React.H<Message>) {
     })
   })
   expectTypeOf<View.Requirements<typeof routeWithRenderFn>>().toEqualTypeOf<FetchRouteLabel>()
+
+  // Nested objects and arrays retain component props and service requirements.
+  const nestedRouteWithService = h.el(NestedSlots).props({
+    config: { routes: [{ Component: h.component(ServiceRoutePage) }] }
+  })
+  expectTypeOf<View.Requirements<typeof nestedRouteWithService>>().toEqualTypeOf<FetchRouteLabel>()
+
+  const nestedRouteWithRenderFn = h.el(NestedSlots).prop("config", {
+    routes: [{
+      Component: h.component((ch, props) => {
+        expectTypeOf(props).toEqualTypeOf<{ readonly route: string }>()
+        return ServiceRoutePage(ch, { props })
+      }),
+      header: h.render(serviceChild)
+    }]
+  })
+  expectTypeOf<View.Requirements<typeof nestedRouteWithRenderFn>>()
+    .toEqualTypeOf<FetchRouteLabel | "ExampleService">()
+
+  // @ts-expect-error Nested component slots reject incompatible required props.
+  h.el(NestedSlots).props({ config: { routes: [{ Component: h.component(ExtraPropsPage) }] } })
 
   // @ts-expect-error Effect component requires `count` prop that RouteSlot does not pass.
   h.el(RouteSlot).props({ route: "/home", Component: h.component(ExtraPropsPage) })

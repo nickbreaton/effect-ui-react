@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
 import * as React from "../React"
-import { reactEl } from "./react-element"
+import { createIntrinsicRoot, reactEl, renderProp } from "./react-element"
 import { renderView } from "./render-view"
 
 const el = (tag: string) => new View.ContainerBuilder<never>(tag)
@@ -220,4 +220,49 @@ test("h.render returns a single ReactElement directly for Base UI render props a
   expect(callbackMarkup).toContain('href="/locked"')
   expect(callbackMarkup).toContain('data-state-disabled="true"')
   expect(callbackMarkup).toContain("><span>Locked</span></a>")
+})
+
+// Third-party render props can reach the builder through either API.
+test.each([
+  ["Effect children", () => el("em").children("child"), "<em>child</em>"],
+  ["callable intrinsic", () => createIntrinsicRoot("em"), "<em></em>"],
+  ["static render marker", () => renderProp(el("em").children("static")), "<em>static</em>"],
+  ["callback", () => (value: string) => el("em").children(value), "<em>callback</em>"],
+  ["callback marker", () => renderProp((value: string) => el("em").children(value)), "<em>callback</em>"],
+  ["React element", () => createElement("em", null, "react"), "<em>react</em>"],
+  ["mixed React array", () => [createElement("em", { key: "r" }, "react"), " tail", null], "<em>react</em> tail"],
+  ["holes", () => [false, undefined, null, "text"], "text"]
+] as const)("normalizes %s through children and spread", (_name, makeChild, expected) => {
+  function Frame({ children }: { children?: ReactNode | ((value: string) => ReactNode) }) {
+    return createElement("section", null, typeof children === "function" ? children("callback") : children)
+  }
+  const base = reactEl(Frame) as any
+  for (const child of [base.children(makeChild()), base.spread({ children: makeChild() })]) {
+    expect(renderToStaticMarkup(renderView(child))).toBe(`<section>${expected}</section>`)
+  }
+  expect(renderToStaticMarkup(renderView(base))).toBe("<section></section>")
+})
+
+test("nested marker resolution copies only changed prop containers", () => {
+  const untouched = Object.freeze({ label: "unchanged" })
+  const date = new Date(0)
+  const reactElement = createElement("i", null, "native")
+  const marker = renderProp(el("strong").children("resolved"))
+  const entry = Object.freeze({ icon: marker, untouched })
+  const entries = Object.freeze([entry])
+  const config = Object.freeze({ entries, untouched, date, reactElement })
+  let received: typeof config | undefined
+  function Inspect(props: { config: typeof config }) {
+    received = props.config
+    return props.config.entries[0].icon
+  }
+  expect(renderToStaticMarkup(renderView((reactEl(Inspect) as any).props({ config })))).toBe("<strong>resolved</strong>")
+  expect(received).not.toBe(config)
+  expect(received!.entries).not.toBe(entries)
+  expect(received!.entries[0]).not.toBe(entry)
+  expect(received!.entries[0].untouched).toBe(untouched)
+  expect(received!.untouched).toBe(untouched)
+  expect(received!.date).toBe(date)
+  expect(received!.reactElement).toBe(reactElement)
+  expect(config.entries[0].icon).toBe(marker)
 })

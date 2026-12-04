@@ -13,13 +13,6 @@ export interface RenderViewRuntime {
   readonly dispatchMessage: (msg: unknown) => void
 }
 
-function hasComponentProps(props: Readonly<Record<string, unknown>>): boolean {
-  for (const value of Object.values(props)) {
-    if (containsComponentMarker(value)) return true
-  }
-  return false
-}
-
 /**
  * Convert Effect UI view content into a `ReactElement` for render props.
  * A single non-boundary element is returned directly (compatible with
@@ -53,24 +46,11 @@ export function renderView<Msg>(
       }
       throw new Error("renderView does not support Effect UI refs or onMount work")
     }
-    if (node.mount !== undefined) {
-      if (runtime === undefined) {
-        throw new Error("renderView does not support Effect UI refs or onMount work")
-      }
-      return createElement(
-        DynamicNodeBridge,
-        key !== undefined
-          ? { key, node, dispatch: runtime.dispatchMessage }
-          : { node, dispatch: runtime.dispatchMessage }
-      )
+    if (node.mount !== undefined && runtime === undefined) {
+      throw new Error("renderView does not support Effect UI refs or onMount work")
     }
-    if (runtime !== undefined && hasComponentProps(node.props)) {
-      return createElement(
-        DynamicNodeBridge,
-        key !== undefined
-          ? { key, node, dispatch: runtime.dispatchMessage }
-          : { node, dispatch: runtime.dispatchMessage }
-      )
+    if (runtime !== undefined && (node.mount !== undefined || Object.values(node.props).some(containsComponentMarker))) {
+      return createElement(DynamicNodeBridge, { key, node, dispatch: runtime.dispatchMessage })
     }
 
     const userHandlerNames = Object.keys(node.handlers).filter((name) => !name.startsWith("$"))
@@ -122,19 +102,12 @@ export function renderView<Msg>(
           }
         : undefined
 
-    return toReactElement(
-      node,
-      normalChildren.map(render),
+    return toReactElement(node, normalChildren.map(render), {
       key,
-      elementBinding,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+      binding: elementBinding,
       propOverrides,
-      (nested) => renderView(nested, runtime)
-    )
+      renderDynamic: (nested) => renderView(nested, runtime)
+    })
   }
 
   function render(node: View.Node<Msg, unknown>, index: number): ReactNode {
@@ -166,12 +139,11 @@ export function renderView<Msg>(
         return renderElement(only, only.elementKey)
       }
       if (only._tag === "Child" && runtime !== undefined) {
-        return createElement(
-          DynamicNodeBridge,
-          only.key !== ""
-            ? { key: only.key, node: only, dispatch: runtime.dispatchMessage }
-            : { node: only, dispatch: runtime.dispatchMessage }
-        )
+        return createElement(DynamicNodeBridge, {
+          key: only.key !== "" ? only.key : undefined,
+          node: only,
+          dispatch: runtime.dispatchMessage
+        })
       }
     }
     return createElement(Fragment, null, ...nodes.map(render))

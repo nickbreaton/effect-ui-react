@@ -142,6 +142,42 @@ test("host supports moving and removing existing nodes", () => {
   expect(host.parentOf(b)).toBeUndefined()
 })
 
+test.each([
+  ["a", "a", "abc"],
+  ["a", "b", "abc"],
+  ["a", "c", "bac"],
+  ["a", undefined, "bca"],
+  ["b", "a", "bac"],
+  ["b", "c", "abc"],
+  ["b", undefined, "acb"],
+  ["c", "a", "cab"],
+  ["c", "b", "acb"],
+  ["c", undefined, "abc"]
+])("moves %s before %s without duplicating children", (name, before, expected) => {
+  const { host, container } = ReactHost.make()
+  const nodes = Object.fromEntries(["a", "b", "c"].map((tag) => [tag, host.createElement(tag, {})]))
+  for (const child of Object.values(nodes)) host.insertBefore(container, child, undefined)
+  host.insertBefore(container, nodes[name!], before === undefined ? undefined : nodes[before])
+  expect(container.children.map((node) => node.tag).join("")).toBe(expected)
+  for (const child of container.children) expect(host.parentOf(child)).toBe(container)
+})
+
+test("moves children between parents and rejects a foreign reference before detaching", () => {
+  const { host, container } = ReactHost.make()
+  const parent = host.createElement("section", {})
+  const child = host.createElement("button", {})
+  const sibling = host.createElement("span", {})
+  host.insertBefore(container, parent, undefined)
+  host.insertBefore(container, child, undefined)
+  host.insertBefore(parent, sibling, undefined)
+  expect(() => host.insertBefore(parent, child, container)).toThrow("Reference node")
+  expect(host.parentOf(child)).toBe(container)
+  host.insertBefore(parent, child, sibling)
+  expect(container.children).toEqual([parent])
+  expect(parent.children).toEqual([child, sibling])
+  expect(host.nextOf(child)).toBe(sibling)
+})
+
 test("per-component React boundaries isolate updates, preserve names, and pass React context", async () => {
   const ThemeContext = createContext("dark")
   let parentProbeRenders = 0

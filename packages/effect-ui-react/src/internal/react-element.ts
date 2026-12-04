@@ -34,7 +34,7 @@ function isEventMarker(value: unknown): value is EventMarker {
   return Predicate.isObject(value) && EventSymbol in value
 }
 
-export function isEffectRef(value: unknown): value is Renderer.Ref<unknown> {
+function isEffectRef(value: unknown): value is Renderer.Ref<unknown> {
   return (
     Predicate.isObject(value) &&
     typeof (value as Record<string, unknown>).name === "string" &&
@@ -43,16 +43,10 @@ export function isEffectRef(value: unknown): value is Renderer.Ref<unknown> {
   )
 }
 
-export function isRenderCallback(
+function isRenderCallback(
   value: unknown
 ): value is (...args: ReadonlyArray<unknown>) => View.Input<unknown, unknown> {
   return typeof value === "function" && !(value instanceof View.ElementBuilder)
-}
-
-function isViewNode(value: unknown): boolean {
-  if (!Predicate.isObject(value)) return false
-  const tag = (value as Record<string, unknown>)._tag
-  return tag === "Element" || tag === "Text" || tag === "Child" || tag === "Outlet"
 }
 
 function hasReactElement(value: unknown): boolean {
@@ -61,16 +55,7 @@ function hasReactElement(value: unknown): boolean {
   return false
 }
 
-export function isPlainPropsObject(value: unknown): value is Record<string, unknown> {
-  return (
-    Predicate.isObject(value) &&
-    !Array.isArray(value) &&
-    !(value instanceof View.ElementBuilder) &&
-    !isViewNode(value)
-  )
-}
-
-export function wrapEventHandler(handler: unknown): View.Handler<any, any> {
+function wrapEventHandler(handler: unknown): View.Handler<any, any> {
   return typeof handler === "function"
     ? (args: unknown) =>
         (handler as (...args: ReadonlyArray<unknown>) => unknown)(
@@ -184,9 +169,7 @@ type BridgedComponentProp<T, D extends number = 4> =
     ? T
     : IsUnknown<T> extends true
       ? T
-      : T extends unknown
-        ? BridgedComponentMember<T, D>
-        : never
+      : BridgedComponentMember<T, D>
 
 type WithBridgedComponents<P> = {
   [K in keyof P]: BridgedComponentProp<P[K]>
@@ -245,43 +228,28 @@ export type VoidIntrinsicTag = keyof VoidIntrinsicElements & string
 
 type ChildrenPropOf<P> = P extends unknown ? ("children" extends keyof P ? P["children"] : never) : never
 
+interface ViewChildren<Msg> {
+  children<This, const C extends ReadonlyArray<View.Input<Msg, unknown> | ReactElementNode>>(
+    this: This,
+    ...inputs: C
+  ): View.WithRequirements<This, View.Requirements<C[number]>>
+}
+
+interface CallbackChildren<P, Msg> {
+  children<This, const Out extends View.Input<Msg, unknown>>(
+    this: This,
+    render: (...args: ChildrenCallbackArgs<NonNullable<ChildrenPropOf<P>>>) => Out
+  ): View.WithRequirements<This, ChildRequirements<Out>>
+}
+
 type ChildrenMethods<P, Msg, Tag extends string = string> = Tag extends VoidIntrinsicTag
   ? {}
   : "children" extends UnionKeys<P>
     ? AcceptsReactElement<ChildrenPropOf<P>> extends true
-      ? HasChildrenCallback<ChildrenPropOf<P>> extends true
-        ? {
-            children<
-              This,
-              const C extends ReadonlyArray<View.Input<Msg, unknown> | ReactElementNode>
-            >(
-              this: This,
-              ...inputs: C
-            ): View.WithRequirements<This, View.Requirements<C[number]>>
-            children<This, const Out extends View.Input<Msg, unknown>>(
-              this: This,
-              render: (...args: ChildrenCallbackArgs<NonNullable<ChildrenPropOf<P>>>) => Out
-            ): View.WithRequirements<This, ChildRequirements<Out>>
-          }
-        : {
-            children<
-              This,
-              const C extends ReadonlyArray<View.Input<Msg, unknown> | ReactElementNode>
-            >(
-              this: This,
-              ...inputs: C
-            ): View.WithRequirements<This, View.Requirements<C[number]>>
-          }
+      ? ViewChildren<Msg> & (HasChildrenCallback<ChildrenPropOf<P>> extends true ? CallbackChildren<P, Msg> : {})
       : HasChildrenCallback<ChildrenPropOf<P>> extends true
-        ? {
-            children<This, const Out extends View.Input<Msg, unknown>>(
-              this: This,
-              render: (...args: ChildrenCallbackArgs<NonNullable<ChildrenPropOf<P>>>) => Out
-            ): View.WithRequirements<This, ChildRequirements<Out>>
-          }
-        : {
-            children<This>(this: This, value: ChildrenPropOf<P>): This
-          }
+        ? CallbackChildren<P, Msg>
+        : { children<This>(this: This, value: ChildrenPropOf<P>): This }
     : {}
 
 /**
@@ -453,47 +421,79 @@ function hasNestedRenderMarkers(value: unknown): boolean {
   return false
 }
 
+type AnyBuilder = View.ElementBuilder<any, any, any, any>
+
+function applyRef(builder: AnyBuilder, ref: unknown): AnyBuilder {
+  if (isEffectRef(ref)) {
+    return View.ElementBuilder.prototype.prop.call(
+      View.ElementBuilder.prototype.ref.call(builder, ref),
+      "$hasRef",
+      true
+    )
+  }
+  return ref === undefined ? builder : View.ElementBuilder.prototype.prop.call(builder, "ref", ref)
+}
+
+function withRenderCallback(
+  builder: AnyBuilder,
+  marker: unknown
+): AnyBuilder {
+  return View.ElementBuilder.prototype.on.call(
+    View.ElementBuilder.prototype.prop.call(builder, "children", marker),
+    "$renderDispatch",
+    renderDispatchIdentity
+  )
+}
+
+// Both `.children(...)` and props bags use the same child normalization.
+function applyChildren(
+  builder: AnyBuilder,
+  inputs: ReadonlyArray<unknown>
+): AnyBuilder {
+  if (inputs.length === 1) {
+    const only = inputs[0]
+    if (only === undefined) return builder
+    if (isRenderCallback(only)) {
+      return withRenderCallback(builder, { [RenderSymbol]: { kind: "fn", fn: only } })
+    }
+    if (isRenderMarker(only)) {
+      const spec = only[RenderSymbol]
+      return spec.kind === "fn"
+        ? withRenderCallback(builder, only)
+        : View.withContent(builder, [spec.view])
+    }
+    if (hasReactElement(only)) {
+      return View.ElementBuilder.prototype.prop.call(builder, "children", only)
+    }
+  }
+  return inputs.some(hasReactElement)
+    ? View.ElementBuilder.prototype.prop.call(builder, "children", inputs)
+    : View.withContent(builder, inputs as ReadonlyArray<View.Input<any, any>>)
+}
+
 /**
  * Applies a React props object (handling `key`, `ref`, `onMount`, `children`,
  * `h.render`, and `h.event` markers) onto an Effect UI `ElementBuilder`.
  */
-export function applyReactProps(
-  builder: any,
+function applyReactProps(
+  builder: AnyBuilder,
   rawProps: Readonly<Record<string, unknown>>
-): any {
+): AnyBuilder {
   let current = builder
-  let plain: Record<string, unknown> | undefined
   let propNodes: Array<View.Input<any, any>> | undefined
   let hasRenderCallback = false
 
-  const flushPlain = () => {
-    if (plain !== undefined) {
-      for (const [key, val] of Object.entries(plain)) {
-        current = View.ElementBuilder.prototype.prop.call(current, key, val)
-      }
-      plain = undefined
-    }
-  }
-
   for (const [name, value] of Object.entries(rawProps)) {
     if (name === "key") {
-      flushPlain()
       if (typeof value === "string") current = current.key(value)
       continue
     }
     if (name === "ref") {
-      flushPlain()
-      if (isEffectRef(value)) {
-        current = View.ElementBuilder.prototype.ref.call(current, value)
-        current = View.ElementBuilder.prototype.prop.call(current, "$hasRef", true)
-      } else if (value !== undefined) {
-        current = View.ElementBuilder.prototype.prop.call(current, "ref", value)
-      }
+      current = applyRef(current, value)
       continue
     }
     if (name === "onMount") {
       if (Mount.isMount(value)) {
-        flushPlain()
         current = View.ElementBuilder.prototype.onMount.call(current, value as any)
         current = View.ElementBuilder.prototype.prop.call(current, "$hasRef", true)
         continue
@@ -503,31 +503,12 @@ export function applyReactProps(
       }
     }
     if (name === "children") {
-      flushPlain()
-      if (isRenderCallback(value)) {
-        hasRenderCallback = true
-        current = View.ElementBuilder.prototype.prop.call(current, "children", {
-          [RenderSymbol]: { kind: "fn", fn: value }
-        })
-      } else if (isRenderMarker(value)) {
-        const spec = value[RenderSymbol]
-        if (spec.kind === "fn") {
-          hasRenderCallback = true
-          current = View.ElementBuilder.prototype.prop.call(current, "children", value)
-        } else {
-          current = View.withContent(current, [spec.view])
-        }
-      } else if (hasReactElement(value)) {
-        current = View.ElementBuilder.prototype.prop.call(current, "children", value)
-      } else if (value !== undefined) {
-        current = View.withContent(current, [value as View.Input<any, unknown>])
-      }
+      current = applyChildren(current, [value])
       continue
     }
     if (isRenderMarker(value)) {
       const spec = value[RenderSymbol]
       if (spec.kind === "view") {
-        flushPlain()
         propNodes ??= []
         propNodes.push(
           new View.ContainerBuilder<any, any, Record<string, unknown>>("$prop")
@@ -538,12 +519,10 @@ export function applyReactProps(
         continue
       }
       hasRenderCallback = true
-      plain ??= {}
-      plain[name] = value
+      current = View.ElementBuilder.prototype.prop.call(current, name, value)
       continue
     }
     if (isEventMarker(value)) {
-      flushPlain()
       const { handler, options } = value[EventSymbol]
       current = View.ElementBuilder.prototype.on.call(
         current,
@@ -556,11 +535,9 @@ export function applyReactProps(
     if (hasNestedRenderMarkers(value)) {
       hasRenderCallback = true
     }
-    plain ??= {}
-    plain[name] = value
+    current = View.ElementBuilder.prototype.prop.call(current, name, value)
   }
 
-  flushPlain()
   if (hasRenderCallback) {
     current = View.ElementBuilder.prototype.on.call(
       current,
@@ -576,45 +553,35 @@ export function applyReactProps(
 
 Object.defineProperties(ReactElementBuilder.prototype, {
   prop: {
-    value(this: any, name: string, value: unknown) {
+    value(this: AnyBuilder, name: string, value: unknown) {
       return applyReactProps(this, { [name]: value })
     },
     writable: true,
     configurable: true
   },
   props: {
-    value(this: any, properties: Readonly<Record<string, unknown>>) {
+    value(this: AnyBuilder, properties: Readonly<Record<string, unknown>>) {
       return applyReactProps(this, properties)
     },
     writable: true,
     configurable: true
   },
   spread: {
-    value(this: any, properties: Readonly<Record<string, unknown>>) {
+    value(this: AnyBuilder, properties: Readonly<Record<string, unknown>>) {
       return applyReactProps(this, properties)
     },
     writable: true,
     configurable: true
   },
   ref: {
-    value(this: any, value: unknown) {
-      if (isEffectRef(value)) {
-        return View.ElementBuilder.prototype.prop.call(
-          View.ElementBuilder.prototype.ref.call(this, value),
-          "$hasRef",
-          true
-        )
-      }
-      if (value !== undefined) {
-        return View.ElementBuilder.prototype.prop.call(this, "ref", value)
-      }
-      return this
+    value(this: AnyBuilder, value: unknown) {
+      return applyRef(this, value)
     },
     writable: true,
     configurable: true
   },
   onMount: {
-    value(this: any, mount: unknown) {
+    value(this: AnyBuilder, mount: unknown) {
       if (mount === undefined) return this
       return View.ElementBuilder.prototype.prop.call(
         View.ElementBuilder.prototype.onMount.call(this, mount as any),
@@ -626,41 +593,8 @@ Object.defineProperties(ReactElementBuilder.prototype, {
     configurable: true
   },
   children: {
-    value(this: any, ...inputs: ReadonlyArray<unknown>) {
-      if (inputs.length === 1) {
-        const only = inputs[0]
-        if (isRenderCallback(only)) {
-          let current = View.ElementBuilder.prototype.prop.call(this, "children", {
-            [RenderSymbol]: { kind: "fn", fn: only }
-          })
-          current = View.ElementBuilder.prototype.on.call(
-            current,
-            "$renderDispatch",
-            renderDispatchIdentity
-          )
-          return current
-        }
-        if (isRenderMarker(only)) {
-          const spec = only[RenderSymbol]
-          if (spec.kind === "fn") {
-            let current = View.ElementBuilder.prototype.prop.call(this, "children", only)
-            current = View.ElementBuilder.prototype.on.call(
-              current,
-              "$renderDispatch",
-              renderDispatchIdentity
-            )
-            return current
-          }
-          return View.withContent(this, [spec.view])
-        }
-        if (hasReactElement(only)) {
-          return View.ElementBuilder.prototype.prop.call(this, "children", only)
-        }
-      }
-      if (inputs.some(hasReactElement)) {
-        return View.ElementBuilder.prototype.prop.call(this, "children", inputs)
-      }
-      return View.withContent(this, inputs as ReadonlyArray<View.Input<any, any>>)
+    value(this: AnyBuilder, ...inputs: ReadonlyArray<unknown>) {
+      return applyChildren(this, inputs)
     },
     writable: true,
     configurable: true

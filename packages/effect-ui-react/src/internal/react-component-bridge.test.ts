@@ -9,9 +9,10 @@ import {
   useContext,
   type ComponentType
 } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
-import { createBridgedEffectComponent } from "./react-component-bridge"
+import { createBridgedEffectComponent, createRenderBridgeEntry } from "./react-component-bridge"
 import { React, ReactHost } from "../index"
 import { ReactDomCommand, ReactDomHost } from "../dom/index"
 
@@ -565,4 +566,52 @@ test("SSR renderToStaticMarkup renders bridged h.component and internal componen
   } finally {
     await Effect.runPromise(Scope.close(scope, Exit.void))
   }
+})
+
+
+test.each(["component", "render"] as const)("direct root %s bridges update props and preserve child state", async (kind) => {
+  let active = 0
+  const Counter = React.component({
+    name: "DirectBridgeCounter",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.Number,
+    message: Schema.Number
+  }).make({
+    init: () => 0,
+    subscriptions: () => [Subscription.make("active", Stream.callback<never>(() => Effect.acquireRelease(
+      Effect.sync(() => { active++ }),
+      () => Effect.sync(() => { active-- })
+    )))],
+    update: ($, amount) => $.model + amount,
+    view: (h, count) => h.button.props({ onClick: h.event(1) }).children(`${h.props.label}:${count}`)
+  })
+  const Wrapper = kind === "component"
+    ? createBridgedEffectComponent(Counter)
+    : createRenderBridgeEntry((h, props) => Counter(h, { props })).Wrapper
+  const host = ReactHost.make()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  const tree = (label: string) => createElement(host.Root, null, createElement(Wrapper, { label }))
+  try {
+    await Effect.runPromise(Layer.buildWithScope(host.layer, scope))
+    expect(renderToStaticMarkup(tree("server"))).toBe("<button>server:0</button>")
+    expect(active).toBe(0)
+    await act(async () => { root.render(tree("first")) })
+    const button = element.querySelector("button")!
+    expect(button.textContent).toBe("first:0")
+    expect(active).toBe(1)
+    await act(async () => { button.click() })
+    expect(button.textContent).toBe("first:1")
+    await act(async () => { root.render(tree("second")) })
+    expect(element.querySelector("button")).toBe(button)
+    expect(button.textContent).toBe("second:1")
+    expect(active).toBe(1)
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+  }
+  expect(active).toBe(0)
 })

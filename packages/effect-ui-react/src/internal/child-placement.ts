@@ -78,7 +78,7 @@ export function makePlacementBridge(
   // React passes later go through the placement's own source to the shell:
   // re-rendering the owner for them would hand React libraries fresh inline
   // props, which would update the placement again, forever.
-  const mount = (shellProps: Omit<PlacementShellProps, "props">, initialProps: unknown): PlacementHandle => {
+  const mount = (target: PlacementTarget, initialProps: unknown): PlacementHandle => {
     const id = String(nextEntryId++)
     const props = makeSource(initialProps)
     let store: BoundaryStore | undefined
@@ -115,22 +115,14 @@ export function makePlacementBridge(
         setEntries(registry, name, owner, (entries) => entries.filter((entry) => entry.id !== id))
       }
     }
-    const entry: Entry = { id, component: shell, props: { ...shellProps, props }, handle }
+    const entry: Entry = { id, component: shell, props: { target, props }, handle }
     setEntries(registry, name, owner, (entries) => [...entries, entry])
     return handle
   }
   return {
-    mountComponent: (target, initialProps) => mount({ target }, initialProps),
-    mountRender: (render, reactProps) => {
-      // Render bridges update with `{ render, reactProps }`; only the React
-      // props change here, the callback arrives through its own source.
-      const handle = mount({ render }, reactProps)
-      return {
-        ...handle,
-        setProps: (next) => handle.setProps((next as { readonly reactProps: unknown }).reactProps)
-      }
-    },
-    mountDynamicNode: (node) => mount({ node }, undefined),
+    mountComponent: (target, initialProps) => mount({ kind: "component", component: target }, initialProps),
+    mountRender: (render, reactProps) => mount({ kind: "render", source: render }, reactProps),
+    mountDynamicNode: (node) => mount({ kind: "node", source: node }, undefined),
     // Server rendering never subscribes, so placements never register there.
     renderServerComponent: parent.renderServerComponent,
     renderServerRender: parent.renderServerRender,
@@ -138,11 +130,14 @@ export function makePlacementBridge(
   }
 }
 
-/** What the `ReactPlacement` shell renders: one of a component, render callback or dynamic node. */
+export type PlacementTarget =
+  | { readonly kind: "component"; readonly component: EffectComponentAny }
+  | { readonly kind: "render"; readonly source: RenderSource }
+  | { readonly kind: "node"; readonly source: DynamicNodeSource }
+
+/** What the `ReactPlacement` shell renders, with React props supplied independently. */
 export interface PlacementShellProps {
-  readonly target?: EffectComponentAny | undefined
-  readonly render?: RenderSource | undefined
-  readonly node?: DynamicNodeSource | undefined
+  readonly target: PlacementTarget
   readonly props: Source<unknown>
 }
 

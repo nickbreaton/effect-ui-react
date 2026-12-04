@@ -13,7 +13,6 @@ import {
 } from "react"
 
 export const ComponentSymbol = Symbol.for("effect-ui-react/component")
-export const RENDER_FN_TARGET = Symbol.for("effect-ui-react/render-fn")
 export const ComponentRequirementsSymbol = Symbol.for("effect-ui-react/component-requirements")
 export const RenderSymbol = Symbol.for("effect-ui-react/render")
 
@@ -188,79 +187,64 @@ function shallowEqual(a: unknown, b: unknown): boolean {
   return true
 }
 
-interface BridgeInstanceBox {
-  bridge: HostBridgeContext
-  handle: SubtreeHandle | undefined
-  latestProps: unknown
-  updatingProps: boolean
-  hasServerSnapshot: boolean
-  serverSnapshotProps: unknown
-  serverSnapshot: ReactNode
-  readonly listeners: Set<() => void>
-  unsubscribeBoundary: (() => void) | undefined
-  readonly subscribe: (listener: () => void) => () => void
-  readonly getSnapshot: () => ReactNode
+interface BridgeInstanceBox extends BoundaryStore {
+  readonly update: (bridge: HostBridgeContext, props: unknown) => void
   readonly getServerSnapshot: () => ReactNode
 }
 
 function createBridgeInstanceBox(
   bridge: HostBridgeContext,
   initialProps: unknown,
-  mount: (
-    bridge: HostBridgeContext,
-    props: unknown
-  ) => SubtreeHandle,
-  renderServer: (
-    bridge: HostBridgeContext,
-    props: unknown
-  ) => ReactNode
+  mount: (bridge: HostBridgeContext, props: unknown) => SubtreeHandle,
+  renderServer: (bridge: HostBridgeContext, props: unknown) => ReactNode
 ): BridgeInstanceBox {
   const listeners = new Set<() => void>()
-  const box: BridgeInstanceBox = {
-    bridge,
-    handle: undefined,
-    latestProps: initialProps,
-    updatingProps: false,
-    hasServerSnapshot: false,
-    serverSnapshotProps: undefined,
-    serverSnapshot: null,
-    listeners,
-    unsubscribeBoundary: undefined,
+  let mounted: { readonly handle: SubtreeHandle; readonly unsubscribe: () => void } | undefined
+  let latestProps = initialProps
+  let updatingProps = false
+  let serverSnapshot: { readonly props: unknown; readonly value: ReactNode } | undefined
+
+  return {
+    update: (nextBridge, props) => {
+      bridge = nextBridge
+      if (shallowEqual(latestProps, props)) return
+      latestProps = props
+      // React is already rendering these props; don't notify it recursively.
+      updatingProps = true
+      try {
+        mounted?.handle.setProps(props)
+      } finally {
+        updatingProps = false
+      }
+    },
     subscribe: (listener) => {
       listeners.add(listener)
-      if (box.handle === undefined) {
-        const handle = mount(box.bridge, box.latestProps)
-        box.handle = handle
-        box.unsubscribeBoundary = handle.boundary.subscribe(() => {
-          if (box.updatingProps) return
+      if (mounted === undefined) {
+        const handle = mount(bridge, latestProps)
+        const unsubscribe = handle.boundary.subscribe(() => {
+          if (updatingProps) return
           for (const current of listeners) current()
         })
+        mounted = { handle, unsubscribe }
       }
       return () => {
         listeners.delete(listener)
-        if (listeners.size === 0 && box.handle !== undefined) {
-          box.unsubscribeBoundary?.()
-          box.unsubscribeBoundary = undefined
-          const current = box.handle
-          box.handle = undefined
-          current.close()
+        if (listeners.size === 0 && mounted !== undefined) {
+          const current = mounted
+          mounted = undefined
+          current.unsubscribe()
+          current.handle.close()
         }
       }
     },
-    getSnapshot: () => (box.handle !== undefined ? box.handle.boundary.getSnapshot() : null),
+    getSnapshot: () => mounted?.handle.boundary.getSnapshot() ?? null,
     getServerSnapshot: () => {
-      if (
-        !box.hasServerSnapshot ||
-        !shallowEqual(box.serverSnapshotProps, box.latestProps)
-      ) {
-        box.serverSnapshotProps = box.latestProps
-        box.serverSnapshot = renderServer(box.bridge, box.latestProps)
-        box.hasServerSnapshot = true
+      if (serverSnapshot === undefined || !shallowEqual(serverSnapshot.props, latestProps)) {
+        serverSnapshot = { props: latestProps, value: renderServer(bridge, latestProps) }
       }
-      return box.serverSnapshot
+      return serverSnapshot.value
     }
   }
-  return box
 }
 
 /**
@@ -272,7 +256,7 @@ function createBridgeInstanceBox(
 export function createBridgedEffectComponent(
   component: EffectComponentAny
 ): ComponentType<any> {
-  const name = component.definition?.name ?? "EffectComponent"
+  const name = component.definition.name
   const Bridged = (reactProps: Record<string, unknown>) => {
     const bridge = useContext(ReactHostContext)
     if (bridge === undefined) {
@@ -289,16 +273,7 @@ export function createBridgedEffectComponent(
           currentBridge.renderServerComponent(component, props)
       )
     )
-    box.bridge = bridge
-    if (!shallowEqual(box.latestProps, reactProps)) {
-      box.latestProps = reactProps
-      box.updatingProps = true
-      try {
-        box.handle?.setProps(reactProps)
-      } finally {
-        box.updatingProps = false
-      }
-    }
+    box.update(bridge, reactProps)
 
     return useSyncExternalStore(box.subscribe, box.getSnapshot, box.getServerSnapshot)
   }
@@ -307,12 +282,20 @@ export function createBridgedEffectComponent(
   return Bridged
 }
 
-export interface ComponentBridgeCacheEntry {
-  readonly target: unknown
+export type ComponentBridgeCacheEntry =
+  | {
+      readonly kind: "component"
+      readonly target: EffectComponentAny
+      readonly Wrapper: ComponentType<any>
+    }
+  | RenderBridgeCacheEntry
+
+export interface RenderBridgeCacheEntry {
+  readonly kind: "render"
   readonly Wrapper: ComponentType<any>
-  latestFn?: (h: any, props: any) => View.Input<any, any>
+  latestFn: (h: any, props: any) => View.Input<any, any>
   version: number
-  readonly listeners?: Set<() => void>
+  readonly listeners: Set<() => void>
 }
 
 export type ComponentBridgeCache = Map<string, ComponentBridgeCacheEntry>
@@ -323,18 +306,10 @@ export type ComponentBridgeCache = Map<string, ComponentBridgeCacheEntry>
  */
 export function createRenderBridgeEntry(
   initialFn: (h: any, props: any) => View.Input<any, any>
-): ComponentBridgeCacheEntry {
+): RenderBridgeCacheEntry {
   const listeners = new Set<() => void>()
-  const entry: ComponentBridgeCacheEntry = {
-    target: RENDER_FN_TARGET,
-    Wrapper: null as unknown as ComponentType<any>,
-    latestFn: initialFn,
-    version: 0,
-    listeners
-  }
-
   const source: RenderSource = {
-    current: () => entry.latestFn!,
+    current: () => entry.latestFn,
     version: () => entry.version,
     subscribe: (listener) => {
       listeners.add(listener)
@@ -351,38 +326,27 @@ export function createRenderBridgeEntry(
         "effect-ui-react: h.component(...) must be rendered inside a ReactHost / ReactDomHost tree."
       )
     }
-    const nextProps = { render: source, reactProps }
     const [box] = useState(() =>
       createBridgeInstanceBox(
         bridge,
-        nextProps,
-        (currentBridge, props) => {
-          const input = props as { readonly render: RenderSource; readonly reactProps: unknown }
-          return currentBridge.mountRender(input.render, input.reactProps)
-        },
-        (currentBridge, props) => {
-          const input = props as { readonly render: RenderSource; readonly reactProps: unknown }
-          return currentBridge.renderServerRender(input.render, input.reactProps)
-        }
+        reactProps,
+        (currentBridge, props) => currentBridge.mountRender(source, props),
+        (currentBridge, props) => currentBridge.renderServerRender(source, props)
       )
     )
-    box.bridge = bridge
-    const prev = box.latestProps as { readonly reactProps: unknown }
-    if (!shallowEqual(prev.reactProps, reactProps)) {
-      box.latestProps = nextProps
-      box.updatingProps = true
-      try {
-        box.handle?.setProps(nextProps)
-      } finally {
-        box.updatingProps = false
-      }
-    }
+    box.update(bridge, reactProps)
 
     return useSyncExternalStore(box.subscribe, box.getSnapshot, box.getServerSnapshot)
   }
 
   RenderBridged.displayName = "ReactComponentBridge"
-  ;(entry as { Wrapper: ComponentType<any> }).Wrapper = RenderBridged
+  const entry: RenderBridgeCacheEntry = {
+    kind: "render",
+    Wrapper: RenderBridged,
+    latestFn: initialFn,
+    version: 0,
+    listeners
+  }
   return entry
 }
 
@@ -412,7 +376,7 @@ export function DynamicNodeBridge(props: DynamicNodeBridgeProps): ReactNode {
       (currentBridge) => currentBridge.renderServerDynamicNode(source)
     )
   )
-  box.bridge = bridge
+  box.update(bridge, source)
   const prev = source.current()
   if (prev.node !== props.node || prev.dispatch !== props.dispatch) {
     source.set({ node: props.node, dispatch: props.dispatch })

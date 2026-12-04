@@ -1,24 +1,24 @@
 import { Command } from "effect/ui"
 import { Effect, Schema } from "effect"
-import { PostsApi } from "./PostsApi"
-import { PostsListStore } from "./PostsListStore"
+import { MenuListStore } from "./MenuListStore"
+import { PizzaApi } from "./PizzaApi"
 
-export class LoadPosts extends Command.Service<LoadPosts>()("example-nitro-ui/LoadPosts", {
+export class LoadMenu extends Command.Service<LoadMenu>()("example-nitro-ui/LoadMenu", {
   success: Schema.Struct({
-    dataSource: Schema.Any,
+    dataSource: MenuListStore.DataSource,
     count: Schema.Number
   }),
   error: Schema.String
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const api = yield* PostsApi
-      const store = yield* PostsListStore
+      const api = yield* PizzaApi
+      const store = yield* MenuListStore
       return () =>
         Effect.gen(function* () {
-          const posts = yield* api.fetchPosts
-          yield* store.replacePosts(posts)
-          return { dataSource: store.dataSource, count: posts.length }
+          const pizzas = yield* api.fetchMenu
+          yield* store.replaceMenu(pizzas)
+          return { dataSource: store.dataSource, count: pizzas.length }
         })
     })
   )

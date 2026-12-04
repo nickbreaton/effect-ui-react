@@ -3,27 +3,23 @@ import { FetchHttpClient } from "effect/http"
 import { NitroHost } from "effect-ui-nitro"
 import { registerApp } from "nitro-ui-renderer"
 import { App } from "./App"
-import { LoadComments } from "./services/LoadComments"
-import { LoadPostImage } from "./services/LoadPostImage"
-import { LoadPosts } from "./services/LoadPosts"
-import { PostImages } from "./services/PostImages"
-import { PostsApi } from "./services/PostsApi"
-import { PostsListStore } from "./services/PostsListStore"
-import { PushPost } from "./services/PushPost"
-import { SharePostImage } from "./services/SharePostImage"
+import { DismissKeyboard } from "./services/DismissKeyboard"
+import { LoadMenu } from "./services/LoadMenu"
+import { MenuListStore } from "./services/MenuListStore"
+import { PizzaApi } from "./services/PizzaApi"
+import { PlaceOrder } from "./services/PlaceOrder"
+import { PushPizza } from "./services/PushPizza"
 
 const BaseServicesLayer = Layer.mergeAll(
-  PostsApi.layer,
-  PostsListStore.layer,
-  PostImages.layer
+  PizzaApi.layer,
+  MenuListStore.layer
 ).pipe(Layer.provide(FetchHttpClient.layer))
 
 const AppLayer = Layer.mergeAll(
-  LoadPosts.layer,
-  LoadComments.layer,
-  LoadPostImage.layer,
-  SharePostImage.layer,
-  PushPost.layer
+  DismissKeyboard.layer,
+  LoadMenu.layer,
+  PlaceOrder.layer,
+  PushPizza.layer
 ).pipe(Layer.provide(BaseServicesLayer))
 
 const host = NitroHost.make()

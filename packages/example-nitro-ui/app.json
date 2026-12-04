@@ -1,9 +1,8 @@
 {
-  "name": "EffectPosts",
+  "name": "EffectPizza",
   "entry": "src/index.ts",
   "reactCompiler": false,
   "modules": [
-    "Modules/*",
     "node_modules/nitro-ui-glass"
   ]
 }

@@ -1,37 +1,27 @@
 import { Command, UiSchema } from "effect/ui"
-import { Schema } from "effect"
-import { React } from "effect-ui-react"
+import { Effect, Option, Schema } from "effect"
+import { React, ReactRefs } from "effect-ui-react"
 import {
   ColorScheme,
   createStackNavigator,
   Gesture,
-  Image,
   List,
   NavigationContainer,
   SafeAreaInset,
   ScrollView,
   ScrollViewContent,
   Text,
+  TextInput,
   View,
   type ColorSchemeName
 } from "effect-ui-nitro"
-import type { StackNavigationProp } from "nitro-ui-navigation"
-import { GestureRecognizerState, type ListDataSource } from "nitro-ui-renderer"
-import { LoadComments } from "./services/LoadComments"
-import { LoadPostImage } from "./services/LoadPostImage"
-import { LoadPosts } from "./services/LoadPosts"
-import type { ImageLoader } from "./services/PostImages"
-import { PostsApi, type Post } from "./services/PostsApi"
-import type { PostRows } from "./services/PostsListStore"
-import { PushPost } from "./services/PushPost"
-import { SharePostImage } from "./services/SharePostImage"
-
-type Routes = {
-  Posts: undefined
-  Post: { post: Post }
-}
-
-type Nav = StackNavigationProp<Routes>
+import type { TextInputChange, TextInputRef } from "nitro-ui-renderer"
+import { DismissKeyboard } from "./services/DismissKeyboard"
+import { LoadMenu } from "./services/LoadMenu"
+import { MenuListStore } from "./services/MenuListStore"
+import { PizzaApi, type Pizza } from "./services/PizzaApi"
+import { PlaceOrder } from "./services/PlaceOrder"
+import { PushPizza, type Routes } from "./services/PushPizza"
 
 function themeFor(scheme: ColorSchemeName) {
   const dark = scheme === "dark"
@@ -40,37 +30,45 @@ function themeFor(scheme: ColorSchemeName) {
     text: dark ? 0xffffffff : 0x000000ff,
     secondary: dark ? 0xaeaeb2ff : 0x666666ff,
     separator: dark ? 0x2c2c2eff : 0xe5e5eaff,
-    card: dark ? 0x1c1c1eff : 0xf2f2f7ff
+    card: dark ? 0x1c1c1eff : 0xf2f2f7ff,
+    accent: dark ? 0xff9f0aff : 0xff9500ff,
+    onAccent: 0xffffffff,
+    error: dark ? 0xff453aff : 0xff3b30ff
   }
 }
 
-function capitalize(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1)
+// The menu flags one pizza as controversial; this pizzeria calls it a favorite.
+function details(pizza: Pizza) {
+  return [
+    `$${pizza.price.toFixed(2)}`,
+    pizza.vegetarian ? "Vegetarian" : null,
+    pizza.controversial ? "★ Favorite" : null
+  ].filter((part) => part !== null).join(" · ")
 }
 
-// ---- Post row ------------------------------------------------------------
+// ---- Pizza row -----------------------------------------------------------
 
-const PostRowEvents = UiSchema.TaggedEnum({
-  Pressed: { post: PostsApi.Post }
+const PizzaRowEvents = UiSchema.TaggedEnum({
+  Pressed: { pizza: PizzaApi.Pizza }
 })
 
-const PostRowMsg = UiSchema.TaggedEnum({
+const PizzaRowMsg = UiSchema.TaggedEnum({
   Tapped: {}
 })
 
-const PostRow = React.component({
-  name: "PostRow",
+const PizzaRow = React.component({
+  name: "PizzaRow",
   props: Schema.Struct({
-    post: PostsApi.Post
+    pizza: PizzaApi.Pizza
   }),
   model: Schema.Struct({}),
-  message: PostRowMsg,
-  events: PostRowEvents,
+  message: PizzaRowMsg,
+  events: PizzaRowEvents,
   reads: { scheme: ColorScheme }
 }).make({
   init: () => ({}),
   update: {
-    Tapped: ($) => $.emit(PostRowEvents.Pressed({ post: $.props.post }))
+    Tapped: ($) => $.emit(PizzaRowEvents.Pressed({ pizza: $.props.pizza }))
   },
   view: (h) => {
     const theme = themeFor(h.reads.scheme)
@@ -78,7 +76,7 @@ const PostRow = React.component({
       props: {
         layout: { flexDirection: "column" },
         style: { background: theme.bg },
-        gestureRecognizers: [Gesture.tap(PostRowMsg.Tapped())]
+        gestureRecognizers: [Gesture.tap(PizzaRowMsg.Tapped())]
       }
     }).children(
       View(h, {
@@ -91,14 +89,14 @@ const PostRow = React.component({
             color: theme.text,
             numberOfLines: 1
           }
-        }).children(capitalize(h.props.post.title)),
+        }).children(h.props.pizza.name),
         Text(h, {
           props: {
             fontSize: 15,
             color: theme.secondary,
-            numberOfLines: 2
+            numberOfLines: 1
           }
-        }).children(h.props.post.body.replace(/\n/g, " "))
+        }).children(details(h.props.pizza))
       ),
       View(h, {
         props: {
@@ -110,40 +108,40 @@ const PostRow = React.component({
   }
 })
 
-// ---- Posts list screen ---------------------------------------------------
+// ---- Menu screen ---------------------------------------------------------
 
-const PostsMsg = UiSchema.TaggedEnum({
-  Loaded: { dataSource: Schema.Any },
+const MenuMsg = UiSchema.TaggedEnum({
+  Loaded: { dataSource: MenuListStore.DataSource },
   Failed: {},
   PulledRefresh: {},
-  OpenedPost: { post: PostsApi.Post }
+  OpenedPizza: { pizza: PizzaApi.Pizza }
 })
 
-const loadPostsCommand = () =>
-  LoadPosts.make({}).pipe(
+const loadMenuCommand = () =>
+  LoadMenu.make({}).pipe(
     Command.match({
-      onSuccess: ({ dataSource }) => PostsMsg.Loaded({ dataSource }),
-      onFailure: () => PostsMsg.Failed()
+      onSuccess: ({ dataSource }) => MenuMsg.Loaded({ dataSource }),
+      onFailure: () => MenuMsg.Failed()
     })
   )
 
-const PostsScreen = React.component({
-  name: "PostsScreen",
+const MenuScreen = React.component({
+  name: "MenuScreen",
   props: Schema.Struct({
-    navigation: Schema.Any
+    navigation: PushPizza.Navigation
   }),
   model: Schema.Struct({
     status: Schema.Literals(["loading", "ready", "error"]),
-    dataSource: Schema.Any
+    dataSource: Schema.NullOr(MenuListStore.DataSource)
   }),
-  message: PostsMsg,
+  message: MenuMsg,
   reads: { scheme: ColorScheme }
 }).make({
   init: ($) =>
     $.set({
       status: "loading",
-      dataSource: undefined
-    }).run(loadPostsCommand()),
+      dataSource: null
+    }).run(loadMenuCommand()),
   update: {
     Loaded: ($, { dataSource }) =>
       $.evolve({
@@ -152,14 +150,14 @@ const PostsScreen = React.component({
       }),
     Failed: ($) =>
       $.model.status === "ready" ? $ : $.evolve({ status: () => "error" as const }),
-    PulledRefresh: ($) => $.run(loadPostsCommand()),
-    OpenedPost: ($, { post }) =>
-      $.run(PushPost.make({ navigation: $.props.navigation, post }).pipe(Command.asNoop))
+    PulledRefresh: ($) => $.run(loadMenuCommand()),
+    OpenedPizza: ($, { pizza }) =>
+      $.run(PushPizza.make({ navigation: $.props.navigation, pizza }).pipe(Command.asNoop))
   },
   view: (h, model) => {
     const theme = themeFor(h.reads.scheme)
     return SafeAreaInset(h, (insets) => {
-      if (model.status !== "ready" || model.dataSource === undefined) {
+      if (model.status !== "ready" || model.dataSource === null) {
         return View(h, {
           props: {
             layout: {
@@ -173,7 +171,7 @@ const PostsScreen = React.component({
           }
         }).children(
           Text(h, { props: { color: theme.secondary } }).children(
-            model.status === "loading" ? "Loading posts…" : "Could not load posts."
+            model.status === "loading" ? "Loading the menu…" : "Could not load the menu."
           )
         )
       }
@@ -186,10 +184,10 @@ const PostsScreen = React.component({
       }).children(
         List(h, {
           props: {
-            dataSource: model.dataSource as ListDataSource<PostRows>,
+            dataSource: model.dataSource,
             refreshControl: {
-              refreshing: h.isRunning(LoadPosts),
-              onRefresh: PostsMsg.PulledRefresh(),
+              refreshing: h.isRunning(LoadMenu),
+              onRefresh: MenuMsg.PulledRefresh(),
               progressViewOffset: insets.top,
               tintColor: theme.secondary
             },
@@ -198,14 +196,14 @@ const PostsScreen = React.component({
               bottom: insets.bottom
             },
             layout: { flex: 1 },
-            estimatedItemSize: 96
+            estimatedItemSize: 72
           },
           renderers: {
-            post: ({ item }) =>
-              PostRow(h, {
-                props: { post: item.data },
+            pizza: ({ item }) =>
+              PizzaRow(h, {
+                props: { pizza: item.data },
                 onEmit: {
-                  Pressed: ({ post }) => PostsMsg.OpenedPost({ post })
+                  Pressed: ({ pizza }) => MenuMsg.OpenedPizza({ pizza })
                 }
               })
           }
@@ -215,153 +213,189 @@ const PostsScreen = React.component({
   }
 })
 
-// ---- Post detail screen --------------------------------------------------
+// ---- Pizza screen --------------------------------------------------------
 
-const PostMsg = UiSchema.TaggedEnum({
-  CommentsLoaded: { comments: Schema.Array(PostsApi.Comment) },
-  CommentsFailed: {},
-  ImageReady: { imageLoader: Schema.Any },
-  LongPressedImage: {}
+const sizes = [
+  { size: "S", label: "Small" },
+  { size: "M", label: "Medium" },
+  { size: "L", label: "Large" }
+] as const
+
+const dismissKeyboard = () => DismissKeyboard.make().pipe(Command.asNoop)
+
+// The address field keeps its own text, so clearing it goes through its ref.
+const addressInput = React.ref<TextInputRef>("address-input")
+
+const ClearAddress = Command.make("ClearAddress", {}, () =>
+  ReactRefs.lookup(addressInput).pipe(
+    Effect.map(Option.map((input) => input.setText("")))
+  )
+)
+
+const PizzaMsg = UiSchema.TaggedEnum({
+  PickedSize: { size: PizzaApi.Size },
+  AddressChanged: { text: Schema.String },
+  TappedOrder: {},
+  TappedOutside: {},
+  OrderPlaced: { order: PizzaApi.Order },
+  OrderFailed: { message: Schema.String }
 })
 
-const PostScreen = React.component({
-  name: "PostScreen",
+const PizzaScreen = React.component({
+  name: "PizzaScreen",
   props: Schema.Struct({
     route: Schema.Struct({
       params: Schema.Struct({
-        post: PostsApi.Post
+        pizza: PizzaApi.Pizza
       })
     })
   }),
   model: Schema.Struct({
-    comments: Schema.NullOr(Schema.Array(PostsApi.Comment)),
-    imageLoader: Schema.Any
+    size: PizzaApi.Size,
+    address: Schema.String,
+    order: Schema.NullOr(PizzaApi.Order),
+    error: Schema.NullOr(Schema.String)
   }),
-  message: PostMsg,
+  message: PizzaMsg,
   reads: { scheme: ColorScheme }
 }).make({
-  init: ($) =>
-    $.set({
-      comments: null,
-      imageLoader: undefined
-    })
-      .run(
-        LoadComments.make({ postId: $.props.route.params.post.id }).pipe(
+  init: () => ({ size: "M" as const, address: "", order: null, error: null }),
+  update: {
+    PickedSize: ($, { size }) => $.evolve({ size: () => size }),
+    AddressChanged: ($, { text }) => $.evolve({ address: () => text }),
+    TappedOrder: ($) =>
+      $.evolve({ error: () => null }).run(dismissKeyboard()).run(
+        PlaceOrder.make({
+          pizzaId: $.props.route.params.pizza.id,
+          size: $.model.size,
+          address: $.model.address.trim()
+        }).pipe(
           Command.match({
-            onSuccess: (comments) => PostMsg.CommentsLoaded({ comments }),
-            onFailure: () => PostMsg.CommentsFailed()
+            onSuccess: (order) => PizzaMsg.OrderPlaced({ order }),
+            onFailure: (message) => PizzaMsg.OrderFailed({ message })
           })
         )
-      )
-      .run(
-        LoadPostImage.make({ postId: $.props.route.params.post.id }).pipe(
-          Command.map((imageLoader) => PostMsg.ImageReady({ imageLoader }))
-        )
       ),
-  update: {
-    CommentsLoaded: ($, { comments }) => $.evolve({ comments: () => comments }),
-    CommentsFailed: ($) => $.evolve({ comments: () => [] }),
-    ImageReady: ($, { imageLoader }) => $.evolve({ imageLoader: () => imageLoader }),
-    LongPressedImage: ($) =>
-      $.run(
-        SharePostImage.make({
-          postId: $.props.route.params.post.id,
-          title: capitalize($.props.route.params.post.title)
-        }).pipe(Command.asNoop)
-      )
+    TappedOutside: ($) => $.run(dismissKeyboard()),
+    OrderPlaced: ($, { order }) =>
+      $.evolve({ order: () => order, address: () => "" }).run(
+        ClearAddress.make().pipe(Command.asNoop)
+      ),
+    OrderFailed: ($, { message }) => $.evolve({ error: () => message })
   },
   view: (h, model) => {
     const theme = themeFor(h.reads.scheme)
-    const { post } = h.props.route.params
+    const { pizza } = h.props.route.params
+    const placing = h.isRunning(PlaceOrder)
+
     return View(h, {
       props: {
         layout: { flex: 1 },
-        style: { background: theme.bg }
+        style: { background: theme.bg },
+        gestureRecognizers: [Gesture.tap(PizzaMsg.TappedOutside())]
       }
     }).children(
       ScrollView(h, { props: { layout: { flex: 1 } } }).children(
         ScrollViewContent(h, { props: { layout: { padding: 20 } } }).children(
-          Image(h, {
-            props: {
-              image: model.imageLoader as ImageLoader | undefined,
-              resizeMode: "cover",
-              recyclingKey: `post-${post.id}`,
-              layout: {
-                width: "100%",
-                height: 210,
-                marginBottom: 16,
-                overflow: "hidden"
-              },
-              style: {
-                background: theme.card,
-                cornerRadius: 14
-              },
-              gestureRecognizers: [
-                Gesture.longPress((event) =>
-                  event.state === GestureRecognizerState.Began
-                    ? PostMsg.LongPressedImage()
-                    : undefined
-                )
-              ]
-            }
-          }),
           Text(h, {
             props: {
-              fontSize: 26,
+              fontSize: 30,
               fontWeight: "bold",
               color: theme.text
             }
-          }).children(capitalize(post.title)),
+          }).children(pizza.name),
           Text(h, {
             props: {
-              fontSize: 13,
+              fontSize: 15,
               color: theme.secondary,
               layout: { marginTop: 6 }
             }
-          }).children(`User ${post.userId} · Post ${post.id}`),
-          Text(h, {
-            props: {
-              fontSize: 17,
-              lineHeight: 24,
-              color: theme.text,
-              layout: { marginTop: 16 }
-            }
-          }).children(capitalize(post.body.replace(/\n/g, " "))),
+          }).children(details(pizza)),
+
           Text(h, {
             props: {
               fontSize: 20,
               fontWeight: "bold",
               color: theme.text,
-              layout: { marginTop: 32, marginBottom: 8 }
+              layout: { marginTop: 28, marginBottom: 10 }
             }
-          }).children(model.comments ? `Comments (${model.comments.length})` : "Comments"),
-          model.comments === null
-            ? Text(h, { props: { color: theme.secondary } }).children("Loading…")
-            : null,
-          ...(model.comments ?? []).map((comment) =>
-            View(h, {
+          }).children("Size"),
+          View(h, { props: { layout: { flexDirection: "row", gap: 10 } } }).children(
+            ...sizes.map(({ size, label }) => {
+              const selected = model.size === size
+              return View(h, {
+                props: {
+                  layout: { flex: 1, paddingVertical: 12, alignItems: "center" },
+                  style: {
+                    background: selected ? theme.accent : theme.card,
+                    cornerRadius: 12
+                  },
+                  gestureRecognizers: [Gesture.tap(PizzaMsg.PickedSize({ size }))]
+                }
+              })
+                .key(size)
+                .children(
+                  Text(h, {
+                    props: {
+                      fontWeight: "semibold",
+                      color: selected ? theme.onAccent : theme.text
+                    }
+                  }).children(label)
+                )
+            })
+          ),
+
+          Text(h, {
+            props: {
+              fontSize: 20,
+              fontWeight: "bold",
+              color: theme.text,
+              layout: { marginTop: 28, marginBottom: 10 }
+            }
+          }).children("Delivery address"),
+          TextInput(h, {
+            props: {
+              placeholder: "Street and city",
+              onTextChanged: (change: TextInputChange) =>
+                PizzaMsg.AddressChanged({ text: change.text }),
+              layout: { paddingHorizontal: 12 },
+              style: { background: theme.card, cornerRadius: 12 }
+            }
+          }).ref(addressInput),
+
+          View(h, {
+            props: {
+              layout: { marginTop: 28, paddingVertical: 14, alignItems: "center" },
+              style: { background: theme.accent, cornerRadius: 14 },
+              gestureRecognizers: placing ? [] : [Gesture.tap(PizzaMsg.TappedOrder())]
+            }
+          }).children(
+            Text(h, {
+              props: { fontSize: 17, fontWeight: "semibold", color: theme.onAccent }
+            }).children(placing ? "Placing order…" : "Order")
+          ),
+
+          model.error === null
+            ? null
+            : Text(h, {
+              props: { color: theme.error, layout: { marginTop: 12 } }
+            }).children(model.error),
+
+          model.order === null
+            ? null
+            : View(h, {
               props: {
-                layout: { padding: 12, marginTop: 10 },
+                layout: { padding: 14, marginTop: 16, gap: 4 },
                 style: { background: theme.card, cornerRadius: 12 }
               }
-            })
-              .key(String(comment.id))
-              .children(
-                Text(h, {
-                  props: {
-                    fontWeight: "semibold",
-                    color: theme.text
-                  }
-                }).children(comment.email),
-                Text(h, {
-                  props: {
-                    fontSize: 15,
-                    color: theme.secondary,
-                    layout: { marginTop: 4 }
-                  }
-                }).children(capitalize(comment.body.replace(/\n/g, " ")))
+            }).children(
+              Text(h, { props: { fontWeight: "semibold", color: theme.text } }).children(
+                `Order #${model.order.id} ${model.order.status}`
+              ),
+              Text(h, { props: { fontSize: 15, color: theme.secondary } }).children(
+                `${model.order.pizza} (${model.order.size}) to ${model.order.address}, about ${model.order.etaMinutes} min`
               )
-          )
+            )
         )
       )
     )
@@ -373,7 +407,7 @@ const PostScreen = React.component({
 const Stack = createStackNavigator<Routes>()
 
 export const App = React.component({
-  name: "EffectPostsApp",
+  name: "EffectPizzaApp",
   model: Schema.Struct({}),
   message: Schema.Never
 }).make({
@@ -381,23 +415,22 @@ export const App = React.component({
   update: {},
   view: (h) =>
     NavigationContainer(h).children(
-      Stack.Navigator(h, { props: { initialRouteName: "Posts" } }).children(
+      Stack.Navigator(h, { props: { initialRouteName: "Menu" } }).children(
         Stack.Screen(h, {
           props: {
-            name: "Posts",
-            component: PostsScreen,
-            options: { title: "Effect Posts" }
+            name: "Menu",
+            component: MenuScreen,
+            options: { title: "Menu" }
           }
         }),
         Stack.Screen(h, {
           props: {
-            name: "Post",
-            component: PostScreen,
-            options: { title: "Post" }
+            name: "Pizza",
+            component: PizzaScreen,
+            options: { title: "Order" }
           }
         })
       )
     )
 })
 
-export type { Nav, Routes }

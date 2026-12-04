@@ -15,7 +15,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `packages/effect-ui-nitro`: NitroUI convenience components and `NitroHost` (`effect-ui-nitro`), built on the public `effect-ui-react` API
   - `packages/example-comparison`: side-by-side DOM (`effect/ui/kit`) vs React (`@base-ui/react`) shopping list app
   - `packages/example-react-router`: React Router v7 example using `h.component` on `<Route Component={...} />`
-  - `packages/example-nitro-ui`: NitroUI iOS app (`EffectPosts`) driven by renderer-agnostic `effect-ui-react` (zero `react-dom`, zero React components)
+  - `packages/example-nitro-ui`: NitroUI iOS app (`EffectPizza`) driven by renderer-agnostic `effect-ui-react` (zero `react-dom`, zero React components)
   - `packages/example-raycast`: bare-bones Raycast extension whose command is a `ReactHost` `Root` rendering `@raycast/api` components
   - `packages/example-cloudscape`: Cloudscape (AWS's React-only design system) dashboard with app layout, charts, table and modal driven by Effect UI components
   - `packages/example-expo`: minimal JS-only Expo (Expo Go) app whose root is a `ReactHost` `Root` rendering React Native components

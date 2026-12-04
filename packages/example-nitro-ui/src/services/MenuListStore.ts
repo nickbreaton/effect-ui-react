@@ -1,33 +1,40 @@
-import { Context, Effect, Layer } from "effect"
-import { createListDataSource, type ListDataSource } from "nitro-ui-renderer"
-import type { Post } from "./PostsApi"
+import { Context, Effect, Layer, Schema } from "effect"
+import { createListDataSource, ListDataSource } from "nitro-ui-renderer"
+import type { Pizza } from "./PizzaApi"
 
-export type PostRows = {
-  readonly post: Post
+export type MenuRows = {
+  readonly pizza: Pizza
 }
 
-export class PostsListStore extends Context.Service<
-  PostsListStore,
+export class MenuListStore extends Context.Service<
+  MenuListStore,
   {
-    readonly dataSource: ListDataSource<PostRows>
-    readonly replacePosts: (posts: ReadonlyArray<Post>) => Effect.Effect<void>
+    readonly dataSource: ListDataSource<MenuRows>
+    readonly replaceMenu: (pizzas: ReadonlyArray<Pizza>) => Effect.Effect<void>
   }
->()("example-nitro-ui/PostsListStore") {
-  static readonly layer = Layer.sync(PostsListStore, () => {
-    const dataSource = createListDataSource<PostRows>({
+>()("example-nitro-ui/MenuListStore") {
+  // The list keeps one live data source and diffs it in place, so screens pass
+  // the instance along rather than a copy of its rows.
+  static readonly DataSource = Schema.declare(
+    (input): input is ListDataSource<MenuRows> => input instanceof ListDataSource
+  )
+
+  static readonly layer = Layer.sync(MenuListStore, () => {
+    const dataSource = createListDataSource<MenuRows>({
       isContentEqualByType: {
-        post: (before, after) => before.data.id === after.data.id
+        pizza: (before, after) =>
+          before.data.id === after.data.id && before.data.price === after.data.price
       }
     })
-    return PostsListStore.of({
+    return MenuListStore.of({
       dataSource,
-      replacePosts: (posts) =>
+      replaceMenu: (pizzas) =>
         Effect.sync(() => {
           dataSource.replaceData(
-            posts.map((post) => ({
-              type: "post" as const,
-              key: String(post.id),
-              data: post
+            pizzas.map((pizza) => ({
+              type: "pizza" as const,
+              key: String(pizza.id),
+              data: pizza
             }))
           )
         })

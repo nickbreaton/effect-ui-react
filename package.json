@@ -10,7 +10,8 @@
     "dev:comparison": "pnpm --filter example-comparison dev",
     "dev:react-router": "pnpm --filter example-react-router dev",
     "dev:raycast": "pnpm --filter example-raycast dev",
-    "dev:cloudscape": "pnpm --filter example-cloudscape dev"
+    "dev:cloudscape": "pnpm --filter example-cloudscape dev",
+    "dev:puck": "pnpm --filter example-puck dev"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",

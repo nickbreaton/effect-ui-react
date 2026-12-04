@@ -1482,3 +1482,117 @@ test("h.render(fn) inside arrays of object literals (e.g. table column definitio
     element.remove()
   }
 })
+
+test("h.component nested in prop objects (e.g. a page builder's config.components.X.render) keeps a stable bridged component per path", async () => {
+  const CounterMsg = UiSchema.TaggedEnum({ Bumped: {} })
+  const Counter = React.component({
+    name: "NestedCounterBlock",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.Struct({ count: Schema.Number }),
+    message: CounterMsg
+  }).make({
+    init: () => ({ count: 0 }),
+    update: {
+      Bumped: ($) => $.evolve({ count: (count) => count + 1 })
+    },
+    view: (h, model) =>
+      h.button
+        .props({ type: "button", "data-counter": h.props.label, onClick: h.event(CounterMsg.Bumped()) })
+        .children(`${h.props.label}: ${model.count}`)
+  })
+
+  interface BlockConfig {
+    readonly render: ComponentType<{ readonly label: string }>
+  }
+
+  const seenRenderTypes = new Set<unknown>()
+  function PageBuilder({
+    config,
+    content
+  }: {
+    readonly config: { readonly components: Record<string, BlockConfig> }
+    readonly content: ReadonlyArray<{ readonly type: string; readonly label: string }>
+  }) {
+    return createElement(
+      "main",
+      null,
+      content.map((block, index) => {
+        const Render = config.components[block.type]!.render
+        seenRenderTypes.add(Render)
+        return createElement(Render, { key: index, label: block.label })
+      })
+    )
+  }
+
+  const Msg = UiSchema.TaggedEnum({ Ticked: {} })
+  const App = React.component({
+    name: "NestedComponentApp",
+    model: Schema.Struct({ ticks: Schema.Number }),
+    message: Msg
+  }).make({
+    init: () => ({ ticks: 0 }),
+    update: {
+      Ticked: ($) => $.evolve({ ticks: (ticks) => ticks + 1 })
+    },
+    view: (h, model) =>
+      h.div(
+        h.el(PageBuilder).props({
+          config: {
+            components: {
+              Counter: { render: h.component(Counter) },
+              Banner: {
+                render: h.component((h, props: { readonly label: string }) =>
+                  h.p.props({ "data-banner": "true" }).children(`${props.label} after ${model.ticks} ticks`)
+                )
+              }
+            }
+          },
+          content: [
+            { type: "Counter", label: "first" },
+            { type: "Banner", label: "news" },
+            { type: "Counter", label: "second" }
+          ]
+        }),
+        h.button.props({ type: "button", "data-tick": "true", onClick: h.event(Msg.Ticked()) }).children("tick")
+      )
+  })
+
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  const click = async (selector: string) => {
+    await act(async () => {
+      element.querySelector<HTMLButtonElement>(selector)!.click()
+      await flush()
+    })
+  }
+  try {
+    await act(async () => {
+      await Effect.runPromise(ReactDomHost.mountEffect(App, {}, element).pipe(Scope.provide(scope)))
+      await flush()
+    })
+    expect(element.querySelector('[data-counter="first"]')?.textContent).toBe("first: 0")
+    expect(element.querySelector('[data-banner="true"]')?.textContent).toBe("news after 0 ticks")
+
+    await click('[data-counter="first"]')
+    await click('[data-counter="first"]')
+    await click('[data-counter="second"]')
+    expect(element.querySelector('[data-counter="first"]')?.textContent).toBe("first: 2")
+    expect(element.querySelector('[data-counter="second"]')?.textContent).toBe("second: 1")
+
+    // Re-rendering the parent rebuilds the config literal, but each nested
+    // marker resolves to the same React component, so block state survives
+    // and render functions see the latest parent model.
+    await click('[data-tick="true"]')
+    await click('[data-tick="true"]')
+    expect(element.querySelector('[data-counter="first"]')?.textContent).toBe("first: 2")
+    expect(element.querySelector('[data-counter="second"]')?.textContent).toBe("second: 1")
+    expect(element.querySelector('[data-banner="true"]')?.textContent).toBe("news after 2 ticks")
+    expect(seenRenderTypes.size).toBe(2)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})

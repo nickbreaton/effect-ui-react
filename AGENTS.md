@@ -18,6 +18,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `packages/example-nitro-ui`: NitroUI iOS app (`EffectPosts`) driven by renderer-agnostic `effect-ui-react` (zero `react-dom`, zero React components)
   - `packages/example-raycast`: bare-bones Raycast extension whose command is a `ReactHost` `Root` rendering `@raycast/api` components
   - `packages/example-cloudscape`: Cloudscape (AWS's React-only design system) dashboard with app layout, charts, table and modal driven by Effect UI components
+  - `packages/example-puck`: Puck (React-only visual page builder) whose blocks are Effect UI components passed through `h.component` inside Puck's `config`, sharing Effect services across the preview iframe
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
 - Application code must render through `React.component` using intrinsic
   shorthands (`h.div`, `h.span`, ...), `h.el`, `h.event`, `h.render`, and

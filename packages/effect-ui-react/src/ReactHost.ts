@@ -16,7 +16,7 @@ import {
 } from "react"
 import * as React from "./React"
 import {
-  isComponentMarker,
+  containsComponentMarker,
   ReactHostContext,
   type BoundaryStore,
   type ComponentBridgeCache,
@@ -204,7 +204,7 @@ function sameKeys(
 
 function hasComponentMarkers(props: Readonly<Record<string, unknown>>): boolean {
   for (const value of Object.values(props)) {
-    if (isComponentMarker(value)) return true
+    if (containsComponentMarker(value)) return true
   }
   return false
 }

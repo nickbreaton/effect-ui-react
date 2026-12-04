@@ -18,7 +18,8 @@ import {
   RENDER_FN_TARGET,
   RenderSymbol,
   type ComponentBridgeCache,
-  type ComponentBridgeCacheEntry
+  type ComponentBridgeCacheEntry,
+  type ComponentMarker
 } from "./react-component-bridge"
 
 export type EventHandlerCache = Map<string, (...args: ReadonlyArray<any>) => void>
@@ -65,18 +66,23 @@ function resolveRenderMarker(
     : renderDynamic(spec.view)
 }
 
-function resolveNestedRenderMarkers(
+function resolveNestedMarkers(
   value: unknown,
-  renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined
+  path: string,
+  renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined,
+  resolveComponent: (path: string, marker: ComponentMarker) => unknown
 ): unknown {
   if (!isNestedPropsContainer(value)) return value
   // Copy only the containers on the path to a marker; untouched data keeps
   // its identity.
   let resolved: Record<string, unknown> | Array<unknown> | undefined
   for (const [key, entry] of Object.entries(value)) {
+    const entryPath = `${path}\u0000${key}`
     const next = isRenderMarker(entry)
       ? resolveRenderMarker(entry, renderDynamic)
-      : resolveNestedRenderMarkers(entry, renderDynamic)
+      : isComponentMarker(entry)
+        ? resolveComponent(entryPath, entry)
+        : resolveNestedMarkers(entry, entryPath, renderDynamic, resolveComponent)
     if (next === entry) continue
     resolved ??= Array.isArray(value) ? [...value] : { ...(value as Record<string, unknown>) }
     ;(resolved as Record<string, unknown>)[key] = next
@@ -106,6 +112,40 @@ export function toReactElement(
   const props: Record<string, unknown> = { ...node.attrs }
   let seenComponentProps: Set<string> | undefined
 
+  // Each `h.component(...)` marker is cached by its path through the props
+  // (`Component`, or `config\0components\0Hero\0render` when nested), so the
+  // bridged React component keeps its identity across re-renders.
+  const resolveComponent = (path: string, marker: ComponentMarker): unknown => {
+    if (componentCache === undefined) {
+      throw new Error(
+        "renderView cannot mount Effect UI h.component(...) props without an owning ReactHost"
+      )
+    }
+    seenComponentProps ??= new Set()
+    seenComponentProps.add(path)
+    const spec = marker[ComponentSymbol]
+    const existing = componentCache.get(path)
+    if (spec.kind === "component") {
+      if (existing !== undefined && existing.target === spec.component) {
+        return existing.Wrapper
+      }
+      const Wrapper = createBridgedEffectComponent(spec.component)
+      componentCache.set(path, { target: spec.component, Wrapper, version: 0 })
+      return Wrapper
+    }
+    if (existing !== undefined && existing.target === RENDER_FN_TARGET) {
+      if (existing.latestFn !== spec.fn) {
+        existing.latestFn = spec.fn
+        existing.version++
+        onDirtyBridge?.(existing)
+      }
+      return existing.Wrapper
+    }
+    const entry = createRenderBridgeEntry(spec.fn)
+    componentCache.set(path, entry)
+    return entry.Wrapper
+  }
+
   for (const [name, value] of Object.entries(node.props)) {
     if (name.startsWith("$")) continue
     if (isRenderMarker(value)) {
@@ -113,40 +153,10 @@ export function toReactElement(
       continue
     }
     if (isComponentMarker(value)) {
-      if (componentCache === undefined) {
-        throw new Error(
-          "renderView cannot mount Effect UI h.component(...) props without an owning ReactHost"
-        )
-      }
-      seenComponentProps ??= new Set()
-      seenComponentProps.add(name)
-      const spec = value[ComponentSymbol]
-      const existing = componentCache.get(name)
-      if (spec.kind === "component") {
-        if (existing !== undefined && existing.target === spec.component) {
-          props[name] = existing.Wrapper
-        } else {
-          const Wrapper = createBridgedEffectComponent(spec.component)
-          componentCache.set(name, { target: spec.component, Wrapper, version: 0 })
-          props[name] = Wrapper
-        }
-      } else {
-        if (existing !== undefined && existing.target === RENDER_FN_TARGET) {
-          if (existing.latestFn !== spec.fn) {
-            existing.latestFn = spec.fn
-            existing.version++
-            onDirtyBridge?.(existing)
-          }
-          props[name] = existing.Wrapper
-        } else {
-          const entry = createRenderBridgeEntry(spec.fn)
-          componentCache.set(name, entry)
-          props[name] = entry.Wrapper
-        }
-      }
+      props[name] = resolveComponent(name, value)
       continue
     }
-    props[name] = resolveNestedRenderMarkers(value, renderDynamic)
+    props[name] = resolveNestedMarkers(value, name, renderDynamic, resolveComponent)
   }
 
   if (componentCache !== undefined && componentCache.size > 0) {

@@ -139,13 +139,23 @@ type ExtractRequirement<T> = [NonNullable<T>] extends [
     : R
   : never
 
-type NestedRecordRequirements<T> = [NonNullable<T>] extends [Record<string, unknown>]
-  ? [NonNullable<T>] extends [ReadonlyArray<any>]
+// Remaining recursion depth for walking nested prop data, such as
+// `config.components.Hero.render` (Puck) or `columnDefinitions[0].cell` (Cloudscape).
+type NestedDepth = [never, 0, 1, 2, 3]
+
+type NestedRecordRequirements<T, D extends number = 4> = [D] extends [never]
+  ? never
+  : [NonNullable<T>] extends [(...args: ReadonlyArray<any>) => any]
     ? never
-    : [NonNullable<T>] extends [(...args: ReadonlyArray<any>) => any]
-      ? never
-      : { [K in keyof NonNullable<T>]-?: ExtractRequirement<NonNullable<T>[K]> }[keyof NonNullable<T>]
-  : never
+    : [NonNullable<T>] extends [ReadonlyArray<infer E>]
+      ? ExtractRequirement<E> | NestedRecordRequirements<E, NestedDepth[D]>
+      : [NonNullable<T>] extends [Record<string, unknown>]
+        ? {
+            [K in keyof NonNullable<T>]-?:
+              | ExtractRequirement<NonNullable<T>[K]>
+              | NestedRecordRequirements<NonNullable<T>[K], NestedDepth[D]>
+          }[keyof NonNullable<T>]
+        : never
 
 type PropRequirements<Props> = {
   [K in keyof Props]-?: ExtractRequirement<Props[K]> | NestedRecordRequirements<Props[K]>
@@ -157,20 +167,26 @@ type RejectExcess<Actual, Expected> = [Exclude<keyof Actual, UnionKeys<Expected>
   ? unknown
   : { readonly [K in Exclude<keyof Actual, UnionKeys<Expected>>]: never }
 
-type BridgedComponentMember<M> = M extends ComponentType<infer CP>
+type BridgedComponentMember<M, D extends number> = M extends ComponentType<infer CP>
   ? Exclude<M, FunctionComponent<CP>> | BridgedComponent<CP, any> | ComponentPropMarker<CP, any>
-  : M
+  : [D] extends [never]
+    ? M
+    : M extends ReactElementNode | Date | RegExp | Promise<any> | ((...args: ReadonlyArray<any>) => any)
+      ? M
+      : M extends object
+        ? { [K in keyof M]: BridgedComponentProp<M[K], NestedDepth[D]> }
+        : M
 
-type BridgedComponentProp<T> =
+// Any component-typed slot, top-level or nested in prop objects and arrays,
+// also accepts `h.component(...)`.
+type BridgedComponentProp<T, D extends number = 4> =
   IsAny<T> extends true
     ? T
     : IsUnknown<T> extends true
       ? T
-      : [Extract<NonNullable<T>, ComponentType<any>>] extends [never]
-        ? T
-        : T extends unknown
-          ? BridgedComponentMember<T>
-          : never
+      : T extends unknown
+        ? BridgedComponentMember<T, D>
+        : never
 
 type WithBridgedComponents<P> = {
   [K in keyof P]: BridgedComponentProp<P[K]>

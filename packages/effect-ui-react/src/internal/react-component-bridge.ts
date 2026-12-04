@@ -78,6 +78,16 @@ export function isComponentMarker(value: unknown): value is ComponentMarker {
   return Predicate.isObject(value) && ComponentSymbol in value
 }
 
+/** Whether a prop value is, or nests inside arrays and object literals, an `h.component(...)` marker. */
+export function containsComponentMarker(value: unknown): boolean {
+  if (isComponentMarker(value)) return true
+  if (!isNestedPropsContainer(value)) return false
+  for (const entry of Object.values(value)) {
+    if (containsComponentMarker(entry)) return true
+  }
+  return false
+}
+
 export function isEffectComponent(value: unknown): value is EffectComponentAny {
   return (
     typeof value === "function" &&

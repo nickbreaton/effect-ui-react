@@ -1,6 +1,6 @@
 import { type Renderer, View } from "effect/ui"
 import { createElement, Fragment, type Key, type ReactElement, type ReactNode } from "react"
-import { DynamicNodeBridge, isComponentMarker } from "./react-component-bridge"
+import { containsComponentMarker, DynamicNodeBridge } from "./react-component-bridge"
 import { toReactElement } from "./to-react-element"
 
 /**
@@ -15,7 +15,7 @@ export interface RenderViewRuntime {
 
 function hasComponentProps(props: Readonly<Record<string, unknown>>): boolean {
   for (const value of Object.values(props)) {
-    if (isComponentMarker(value)) return true
+    if (containsComponentMarker(value)) return true
   }
   return false
 }

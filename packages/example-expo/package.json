@@ -11,6 +11,7 @@
     "effect": "4.2.0",
     "effect-ui-react": "workspace:*",
     "expo": "~58.1.1",
+    "expo-haptics": "~58.0.8",
     "react": "19.3.0",
     "react-native": "0.88.1"
   },

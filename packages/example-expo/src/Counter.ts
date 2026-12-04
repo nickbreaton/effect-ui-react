@@ -1,7 +1,8 @@
 import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Platform, PlatformColor, Pressable, Text, View } from "react-native"
 import { React } from "effect-ui-react"
+import { Tap } from "./haptics"
 
 const Msg = UiSchema.TaggedEnum({
   Decrement: {},
@@ -18,6 +19,8 @@ const background = Platform.select({
 const button = { paddingHorizontal: 28, paddingVertical: 14, borderRadius: 14, backgroundColor: "#4f46e5" }
 const buttonText = { color: "white", fontSize: 28, fontWeight: "600" } as const
 
+const tap = Tap.make({}).pipe(Command.asNoop)
+
 export const Counter = React.component({
   name: "Counter",
   model: Schema.Number,
@@ -25,8 +28,8 @@ export const Counter = React.component({
 }).make({
   init: () => 0,
   update: {
-    Decrement: ($) => $.model - 1,
-    Increment: ($) => $.model + 1
+    Decrement: ($) => $.set($.model - 1).run(tap),
+    Increment: ($) => $.set($.model + 1).run(tap)
   },
   view: (h, count) =>
     h.el(View)

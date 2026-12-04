@@ -3,15 +3,15 @@ import { BrowserKeyValueStore } from "@effect/platform-browser"
 import { BrowserHost } from "effect/ui/html"
 import { Effect, Exit, Layer, Scope } from "effect"
 import { ReactDomHost } from "effect-ui-react/dom"
-import { DomTodoApp } from "./components/effect-ui/TodoApp"
-import { ReactTodoApp } from "./components/react/TodoApp"
-import { TodoHandlersLayer } from "./todo-store"
+import { DomShoppingListApp } from "./components/effect-ui/ShoppingListApp"
+import { ReactShoppingListApp } from "./components/react/ShoppingListApp"
+import { ShoppingListHandlersLayer } from "./shopping-list-store"
 
 scan({ enabled: import.meta.env.DEV })
 
 // Right panel: React host + Base UI primitives.
 const ReactPanel = ReactDomHost.mount(
-  ReactTodoApp,
+  ReactShoppingListApp,
   {},
   document.getElementById("react-root")!
 )
@@ -23,15 +23,15 @@ const DevToolsLayer = import.meta.env.DEV
   : Layer.empty
 
 const DomPanel = BrowserHost.mount(
-  DomTodoApp,
+  DomShoppingListApp,
   {},
   document.getElementById("dom-root")!,
   { head: false }
 ).pipe(Layer.provide(DevToolsLayer))
 
-// Both roots share one TodoStore backed by BrowserKeyValueStore (localStorage).
+// Both roots share one ShoppingListStore backed by BrowserKeyValueStore (localStorage).
 const Main = Layer.mergeAll(ReactPanel, DomPanel).pipe(
-  Layer.provide(TodoHandlersLayer),
+  Layer.provide(ShoppingListHandlersLayer),
   Layer.provide(BrowserKeyValueStore.layerLocalStorage)
 )
 

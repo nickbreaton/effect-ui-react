@@ -12,8 +12,8 @@ const Events = UiSchema.TaggedEnum({
   Changed: { value: Schema.String }
 })
 
-export const TodoField = React.component({
-  name: "ReactTodoField",
+export const ItemField = React.component({
+  name: "ReactItemField",
   props: Schema.Struct({
     label: Schema.String,
     value: Schema.String,

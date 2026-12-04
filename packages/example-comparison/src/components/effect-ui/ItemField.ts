@@ -11,8 +11,8 @@ const Events = UiSchema.TaggedEnum({
   Changed: { value: Schema.String }
 })
 
-export const TodoField = Html.component({
-  name: "DomTodoField",
+export const ItemField = Html.component({
+  name: "DomItemField",
   props: Schema.Struct({
     label: Schema.String,
     value: Schema.String,

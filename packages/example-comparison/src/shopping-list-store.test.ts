@@ -5,15 +5,15 @@ import { KeyValueStore } from "effect/persistence"
 import { act } from "react"
 import { expect, test } from "vitest"
 import { ReactDomHost } from "effect-ui-react/dom"
-import { DomTodoApp } from "./components/effect-ui/TodoApp"
-import { ReactTodoApp } from "./components/react/TodoApp"
-import { TodoHandlersLayer } from "./todo-store"
+import { DomShoppingListApp } from "./components/effect-ui/ShoppingListApp"
+import { ReactShoppingListApp } from "./components/react/ShoppingListApp"
+import { ShoppingListHandlersLayer } from "./shopping-list-store"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
 
-const testTodoLayer = () => TodoHandlersLayer.pipe(Layer.provide(KeyValueStore.layerMemory))
+const testShoppingListLayer = () => ShoppingListHandlersLayer.pipe(Layer.provide(KeyValueStore.layerMemory))
 
 async function setInputValue(input: HTMLInputElement, value: string, isReact: boolean) {
   const run = async () => {
@@ -50,16 +50,16 @@ function rowTexts(root: HTMLElement) {
   )
 }
 
-test("React and Effect UI panels stay live-synced through one shared TodoStore layer", async () => {
+test("React and Effect UI panels stay live-synced through one shared ShoppingListStore layer", async () => {
   const scope = Effect.runSync(Scope.make())
   const reactEl = document.createElement("div")
   const domEl = document.createElement("div")
   document.body.append(reactEl, domEl)
 
-  const reactPanel = ReactDomHost.mount(ReactTodoApp, {}, reactEl)
+  const reactPanel = ReactDomHost.mount(ReactShoppingListApp, {}, reactEl)
 
-  const domPanel = BrowserHost.mount(DomTodoApp, {}, domEl, { head: false })
-  const main = Layer.mergeAll(reactPanel, domPanel).pipe(Layer.provide(testTodoLayer()))
+  const domPanel = BrowserHost.mount(DomShoppingListApp, {}, domEl, { head: false })
+  const main = Layer.mergeAll(reactPanel, domPanel).pipe(Layer.provide(testShoppingListLayer()))
 
   try {
     await act(async () => {
@@ -67,31 +67,31 @@ test("React and Effect UI panels stay live-synced through one shared TodoStore l
       await flush()
     })
 
-    expect(rowTexts(reactEl)).toEqual(["- [ ] Existing todo", "- [x] Another todo"])
-    expect(rowTexts(domEl)).toEqual(["- [ ] Existing todo", "- [x] Another todo"])
+    expect(rowTexts(reactEl)).toEqual(["- [ ] Sauce", "- [ ] Cheese", "- [ ] Dough", "- [ ] Pineapple"])
+    expect(rowTexts(domEl)).toEqual(["- [ ] Sauce", "- [ ] Cheese", "- [ ] Dough", "- [ ] Pineapple"])
 
-    // Add a todo in the React panel -> DOM panel updates too.
+    // Add an item in the React panel -> DOM panel updates too.
     const reactInput = reactEl.querySelector<HTMLInputElement>('input[type="text"]')!
-    await setInputValue(reactInput, "Synced todo", true)
+    await setInputValue(reactInput, "Basil", true)
     await submitForm(reactEl.querySelector("form")!, true)
-    expect(rowTexts(reactEl)).toEqual(["- [ ] Existing todo", "- [x] Another todo", "- [ ] Synced todo"])
-    expect(rowTexts(domEl)).toEqual(["- [ ] Existing todo", "- [x] Another todo", "- [ ] Synced todo"])
+    expect(rowTexts(reactEl)).toEqual(["- [ ] Sauce", "- [ ] Cheese", "- [ ] Dough", "- [ ] Pineapple", "- [ ] Basil"])
+    expect(rowTexts(domEl)).toEqual(["- [ ] Sauce", "- [ ] Cheese", "- [ ] Dough", "- [ ] Pineapple", "- [ ] Basil"])
 
-    // Toggle a todo in the DOM panel -> React panel updates too.
+    // Check an item off in the DOM panel -> React panel updates too.
     await act(async () => {
       domEl.querySelectorAll<HTMLElement>("li label")[0]!.click()
       await flush()
     })
-    expect(rowTexts(domEl)).toEqual(["- [x] Existing todo", "- [x] Another todo", "- [ ] Synced todo"])
-    expect(rowTexts(reactEl)).toEqual(["- [x] Existing todo", "- [x] Another todo", "- [ ] Synced todo"])
+    expect(rowTexts(domEl)).toEqual(["- [x] Sauce", "- [ ] Cheese", "- [ ] Dough", "- [ ] Pineapple", "- [ ] Basil"])
+    expect(rowTexts(reactEl)).toEqual(["- [x] Sauce", "- [ ] Cheese", "- [ ] Dough", "- [ ] Pineapple", "- [ ] Basil"])
 
     // Clear completed in React panel -> DOM panel clears too.
     const reactClear = Array.from(reactEl.querySelectorAll("button")).find(
       (b) => b.textContent === "[Clear Completed]"
     )!
     await clickElement(reactClear, true)
-    expect(rowTexts(reactEl)).toEqual(["- [ ] Synced todo"])
-    expect(rowTexts(domEl)).toEqual(["- [ ] Synced todo"])
+    expect(rowTexts(reactEl)).toEqual(["- [ ] Cheese", "- [ ] Dough", "- [ ] Pineapple", "- [ ] Basil"])
+    expect(rowTexts(domEl)).toEqual(["- [ ] Cheese", "- [ ] Dough", "- [ ] Pineapple", "- [ ] Basil"])
   } finally {
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))

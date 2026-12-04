@@ -11,8 +11,8 @@ const Events = UiSchema.TaggedEnum({
   Toggled: { checked: Schema.Boolean }
 })
 
-export const TodoCheckbox = React.component({
-  name: "ReactTodoCheckbox",
+export const ItemCheckbox = React.component({
+  name: "ReactItemCheckbox",
   props: Schema.Struct({
     checked: Schema.Boolean,
     label: Schema.String

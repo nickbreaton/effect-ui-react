@@ -238,7 +238,7 @@ export function mount<
 }
 
 /**
- * Like `mountEffect`, but hydrates markup that `effect-ui-react/server`
+ * Like `mountEffect`, but hydrates markup that `effect-ui-react/dom/server`
  * rendered into `element` instead of replacing it. Pass the same props the
  * server used so the first client render matches the server HTML.
  */

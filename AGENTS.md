@@ -11,7 +11,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 # Monorepo layout and rendering conventions
 
 - Workspace packages live under `packages/`:
-  - `packages/effect-ui-react`: core library (`effect-ui-react`, `effect-ui-react/dom`, and `effect-ui-react/server`)
+  - `packages/effect-ui-react`: core library (`effect-ui-react`, `effect-ui-react/dom`, and `effect-ui-react/dom/server`)
   - `packages/effect-ui-nitro`: NitroUI convenience components and `NitroHost` (`effect-ui-nitro`), built on the public `effect-ui-react` API
   - `packages/example-comparison`: side-by-side DOM (`effect/ui/kit`) vs React (`@base-ui/react`) todo app
   - `packages/example-react-router`: React Router v7 example using `h.component` on `<Route Component={...} />`
@@ -20,7 +20,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `packages/example-cloudscape`: Cloudscape (AWS's React-only design system) dashboard with app layout, charts, table and modal driven by Effect UI components
   - `packages/example-puck`: Puck (React-only visual page builder) whose blocks are Effect UI components passed through `h.component` inside Puck's `config`, sharing Effect services across the preview iframe
   - `packages/example-expo`: minimal JS-only Expo (Expo Go) app whose root is a `ReactHost` `Root` rendering React Native components
-  - `packages/example-ssr`: Vite dev server rendering a component with `ReactServer.renderToString` and hydrating it in the browser with `ReactDomHost.hydrate`
+  - `packages/example-ssr`: Vite dev server rendering a component with `ReactDomServer.renderToString` and hydrating it in the browser with `ReactDomHost.hydrate`
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
 - Application code must render through `React.component` using intrinsic
   shorthands (`h.div`, `h.span`, ...), `h.el`, `h.event`, `h.render`, and
@@ -33,6 +33,9 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   under `packages/effect-ui-react/src/dom/` (exported as `effect-ui-react/dom`).
   React app code should import from `effect-ui-react` and `effect-ui-react/dom`,
   not directly from `effect/ui/html`.
+- Put server rendering (`react-dom/server`) under `packages/effect-ui-react/src/dom/server/`
+  (exported as `effect-ui-react/dom/server`), not re-exported from `effect-ui-react/dom`,
+  so browser bundles never pull in `react-dom/server`.
 - Put all NitroUI convenience components and helpers in `packages/effect-ui-nitro/src/`
   (exported as `effect-ui-nitro`). It imports only the public `effect-ui-react`
   API, never its `internal/` modules.

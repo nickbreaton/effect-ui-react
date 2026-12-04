@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { ReactServer } from "effect-ui-react/server"
+import { ReactDomServer } from "effect-ui-react/dom/server"
 import { App, type AppProps } from "./App"
 
 // Stands in for a database read that happens per request.
@@ -17,6 +17,6 @@ const loadProps = Effect.sync(
 export const render = () =>
   Effect.gen(function* () {
     const props = yield* loadProps
-    const html = yield* ReactServer.renderToString(App, props)
+    const html = yield* ReactDomServer.renderToString(App, props)
     return { html, props }
   }).pipe(Effect.runPromise)

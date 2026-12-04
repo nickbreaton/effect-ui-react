@@ -3,9 +3,9 @@ import { UiSchema } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { act } from "react"
 import { expect, test, vi } from "vitest"
-import { React } from "../index"
-import { ReactDomHost } from "../dom/index"
-import { ReactServer } from "./index"
+import { React } from "../../index"
+import { ReactDomHost } from "../index"
+import { ReactDomServer } from "./index"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -24,7 +24,7 @@ const Counter = React.component({
 })
 
 test("renderToString output hydrates in place and becomes interactive", async () => {
-  const html = await Effect.runPromise(ReactServer.renderToString(Counter, { start: 5 }))
+  const html = await Effect.runPromise(ReactDomServer.renderToString(Counter, { start: 5 }))
   expect(html).toBe(`<button type="button">count 5</button>`)
 
   const element = document.createElement("div")

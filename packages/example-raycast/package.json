@@ -11,8 +11,8 @@
   "commands": [
     {
       "name": "index",
-      "title": "Effect UI Todos",
-      "description": "A tiny todo list driven by an Effect UI component",
+      "title": "Effect UI Shopping List",
+      "description": "A tiny shopping list driven by an Effect UI component",
       "mode": "view"
     }
   ],

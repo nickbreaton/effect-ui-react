@@ -3,7 +3,7 @@ import { UiSchema } from "effect/ui"
 import { Action, ActionPanel, Icon, List } from "@raycast/api"
 import { React } from "effect-ui-react"
 
-const Todo = Schema.Struct({ id: Schema.Number, title: Schema.String, done: Schema.Boolean })
+const Item = Schema.Struct({ id: Schema.Number, title: Schema.String, done: Schema.Boolean })
 
 const Msg = UiSchema.TaggedEnum({
   Toggle: { id: Schema.Number },
@@ -11,50 +11,52 @@ const Msg = UiSchema.TaggedEnum({
   Search: { text: Schema.String }
 })
 
-export const Todos = React.component({
-  name: "Todos",
-  model: Schema.Struct({ search: Schema.String, todos: Schema.Array(Todo) }),
+export const ShoppingList = React.component({
+  name: "ShoppingList",
+  model: Schema.Struct({ search: Schema.String, items: Schema.Array(Item) }),
   message: Msg
 }).make({
   init: () => ({
     search: "",
-    todos: [
-      { id: 0, title: "Render Raycast with Effect UI", done: true },
-      { id: 1, title: "Toggle me with Enter", done: false }
+    items: [
+      { id: 0, title: "Sauce", done: false },
+      { id: 1, title: "Cheese", done: false },
+      { id: 2, title: "Dough", done: false },
+      { id: 3, title: "Pineapple", done: false }
     ]
   }),
   update: {
     Toggle: ($, { id }) => ({
       ...$.model,
-      todos: $.model.todos.map((todo) => (todo.id === id ? { ...todo, done: !todo.done } : todo))
+      items: $.model.items.map((item) => (item.id === id ? { ...item, done: !item.done } : item))
     }),
     Add: ($) => ({
       search: "",
-      todos: [...$.model.todos, { id: $.model.todos.length, title: $.model.search, done: false }]
+      items: [...$.model.items, { id: $.model.items.length, title: $.model.search, done: false }]
     }),
     Search: ($, { text }) => ({ ...$.model, search: text })
   },
-  view: (h, { search, todos }) =>
+  view: (h, { search, items }) =>
     h.el(List)
       .props({
         searchText: search,
         onSearchTextChange: h.event((text: string) => Msg.Search({ text })),
-        searchBarPlaceholder: "Filter or type a new todo"
+        searchBarPlaceholder: "Filter or type a new item"
       })
       .children(
-        ...todos
-          .filter((todo) => todo.title.toLowerCase().includes(search.toLowerCase()))
-          .map((todo) =>
+        ...items
+          .filter((item) => item.title.toLowerCase().includes(search.toLowerCase()))
+          .map((item) =>
             h.el(List.Item)
-              .key(String(todo.id))
+              .key(String(item.id))
               .props({
-                title: todo.title,
-                icon: todo.done ? Icon.CheckCircle : Icon.Circle,
+                title: item.title,
+                icon: item.done ? Icon.CheckCircle : Icon.Circle,
                 actions: h.render(
                   h.el(ActionPanel).children(
                     h.el(Action).props({
-                      title: todo.done ? "Mark Undone" : "Mark Done",
-                      onAction: h.event(() => Msg.Toggle({ id: todo.id }))
+                      title: item.done ? "Uncheck" : "Check Off",
+                      onAction: h.event(() => Msg.Toggle({ id: item.id }))
                     })
                   )
                 )
@@ -68,7 +70,7 @@ export const Todos = React.component({
               icon: Icon.Plus,
               actions: h.render(
                 h.el(ActionPanel).children(
-                  h.el(Action).props({ title: "Add Todo", onAction: h.event(() => Msg.Add()) })
+                  h.el(Action).props({ title: "Add Item", onAction: h.event(() => Msg.Add()) })
                 )
               )
             })

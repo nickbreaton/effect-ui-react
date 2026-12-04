@@ -231,6 +231,11 @@ test.each([
   ["callback marker", () => renderProp((value: string) => el("em").children(value)), "<em>callback</em>"],
   ["React element", () => createElement("em", null, "react"), "<em>react</em>"],
   ["mixed React array", () => [createElement("em", { key: "r" }, "react"), " tail", null], "<em>react</em> tail"],
+  [
+    "React elements among Effect views",
+    () => [createElement("em", { key: "r" }, "react", createElement("b", null, "!")), el("strong").children("effect"), " tail"],
+    "<em>react<b>!</b></em><strong>effect</strong> tail"
+  ],
   ["holes", () => [false, undefined, null, "text"], "text"]
 ] as const)("normalizes %s through children and spread", (_name, makeChild, expected) => {
   function Frame({ children }: { children?: ReactNode | ((value: string) => ReactNode) }) {

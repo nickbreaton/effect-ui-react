@@ -1732,3 +1732,53 @@ test("h.component nested in prop objects (e.g. a page builder's config.component
     element.remove()
   }
 })
+
+test("one children list mixing a library's React element with Effect UI views renders both and dispatches", async () => {
+  // A library render prop that hands over a ready-made React element.
+  function FileRow({ renderRow }: { readonly renderRow: (icon: ReactElement) => ReactNode }) {
+    return createElement("div", null, renderRow(createElement("i", { "data-icon": "file" }, "📄")))
+  }
+
+  const Msg = UiSchema.TaggedEnum({ Deleted: {} })
+  const App = React.component({
+    name: "MixedChildrenApp",
+    model: Schema.Struct({ deleted: Schema.Number }),
+    message: Msg
+  }).make({
+    init: () => ({ deleted: 0 }),
+    update: { Deleted: ($) => $.evolve({ deleted: (n) => n + 1 }) },
+    view: (h, model) =>
+      h.el(FileRow).props({
+        renderRow: h.render((icon: ReactElement) =>
+          h.p(
+            icon,
+            h.span(`notes.txt (${model.deleted})`),
+            h.button.props({ type: "button", onClick: h.event(Msg.Deleted()) }).children("Delete")
+          )
+        )
+      })
+  })
+
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  try {
+    await act(async () => {
+      await Effect.runPromise(ReactDomHost.mountEffect(App, {}, element).pipe(Scope.provide(scope)))
+      await flush()
+    })
+    expect(element.querySelector("p")?.innerHTML).toBe(
+      '<i data-icon="file">📄</i><span>notes.txt (0)</span><button type="button">Delete</button>'
+    )
+    await act(async () => {
+      element.querySelector("button")!.click()
+      await flush()
+    })
+    expect(element.querySelector("span")?.textContent).toBe("notes.txt (1)")
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})

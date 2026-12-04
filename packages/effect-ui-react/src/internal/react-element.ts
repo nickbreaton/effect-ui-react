@@ -45,6 +45,13 @@ function hasReactElement(value: unknown): boolean {
   return false
 }
 
+// React elements, text and arrays of them: children React can take as they are.
+function isPlainReactChildren(value: unknown): boolean {
+  if (isValidElement(value)) return true
+  if (Array.isArray(value)) return value.every(isPlainReactChildren)
+  return value === null || (typeof value !== "object" && typeof value !== "function")
+}
+
 function wrapEventHandler(handler: unknown): View.Handler<any, any> {
   return typeof handler === "function"
     ? (args: unknown) =>
@@ -470,13 +477,24 @@ function applyChildren(
         ? withRenderCallback(builder, only)
         : View.withContent(builder, [spec.view])
     }
-    if (hasReactElement(only)) {
+    if (hasReactElement(only) && isPlainReactChildren(only)) {
       return View.ElementBuilder.prototype.prop.call(builder, "children", only)
     }
   }
-  return inputs.some(hasReactElement)
-    ? View.ElementBuilder.prototype.prop.call(builder, "children", inputs)
-    : View.withContent(builder, inputs as ReadonlyArray<View.Input<any, any>>)
+  return View.withContent(builder, inputs.map(liftReactElements) as ReadonlyArray<View.Input<any, any>>)
+}
+
+// A React element sitting among Effect UI views becomes a node of its own
+// (same type, key and props), so the whole list converts as Effect UI content.
+function liftReactElements(input: unknown): unknown {
+  if (isValidElement(input)) {
+    const builder = reactEl(input.type) as AnyBuilder
+    return applyReactProps(
+      input.key === null ? builder : builder.key(input.key),
+      input.props as Readonly<Record<string, unknown>>
+    )
+  }
+  return Array.isArray(input) ? input.map(liftReactElements) : input
 }
 
 /**

@@ -9,13 +9,11 @@ Take full advantage of the React ecosystem without your agents tripping over the
 ## Installation
 
 ```sh
-npm install effect-ui-react effect@~4.2.0 react@^19.3.0
-# Browser rendering and SSR also require React DOM:
-npm install react-dom@^19.3.0
-```
+npm install react effect effect-ui-react
 
-React and Effect are peer dependencies. React DOM is an optional peer, needed only
-for `effect-ui-react/dom` and `effect-ui-react/dom/server`.
+# Browser rendering also requires React DOM
+npm install react-dom
+```
 
 ## Usage
 

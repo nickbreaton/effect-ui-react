@@ -241,11 +241,7 @@ const App = React.component({
 
 - **`mount`:** a scoped Layer; closing its scope unmounts the tree.
 - **`mountEffect`:** a scoped Effect returning the mounted `Renderer.Root`.
-- **`make`:** starts a tree for embedding in React. Returns `Component`, a `root` Promise, and asynchronous `dispose`.
-
-The returned `Component` uses Suspense while mounting and error boundaries for mounting failures. Every rendered instance shares one Effect tree. Call `make` outside rendering and call `dispose` when its owner ends; React unmounting alone does not dispose it.
-
-`ReactHost` is renderer-agnostic; its mounting functions take a host instance. `ReactDomHost` adds browser services and takes a DOM container. Both accept application props and mount options: `key`, `fallback`, `query`, `head`, and `onEmit`. `make` takes a service Layer instead of a container.
+- **`make`:** turns a component into a React component to embed in an existing React app.
 
 ### Refs
 

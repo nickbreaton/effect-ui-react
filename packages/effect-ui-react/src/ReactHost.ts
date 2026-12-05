@@ -2,7 +2,7 @@ import { Renderer, Subscription, type View } from "effect/ui"
 import type { Component } from "effect/ui"
 import type * as AsyncResult from "effect/reactivity/AsyncResult"
 import * as AtomRegistry from "effect/reactivity/AtomRegistry"
-import { Context, Effect, Exit, Fiber, Layer, Option, Predicate, Queue, Schema, Scope, Stream } from "effect"
+import { Cause, Context, Duration, Effect, Exit, Fiber, Layer, Option, Predicate, Queue, Schema, Scope, Stream } from "effect"
 import {
   createElement,
   Fragment,
@@ -10,6 +10,7 @@ import {
   useEffect,
   use,
   useLayoutEffect,
+  useState,
   useSyncExternalStore,
   type ComponentType,
   type ReactElement,
@@ -191,76 +192,232 @@ export function mount<
   return Layer.effectDiscard(mountEffect(component, props, renderer, options))
 }
 
-/** An Effect UI tree mounted outside React, with a component an existing React app renders. */
-export interface Embedded<Model, Msg, Props> {
-  /** Renders the tree. Suspends until it has mounted, and throws to the nearest error boundary if mounting fails. */
-  readonly Component: ComponentType
-  /** The mounted tree, for driving it from outside React (`send`, `setProps`, `model`). */
-  readonly root: Promise<Renderer.Root<Model, Msg, Props>>
-  /** Unmounts the tree and releases everything `layer` built. */
-  readonly dispose: () => Promise<void>
+/**
+ * React props for a component made with `make`: the Effect component's props,
+ * or none when it takes none.
+ */
+export type EmbeddedProps<Props> = [Props] extends [never] ? {}
+  : [Props] extends [void | undefined] ? {}
+  : Props
+
+/** Options for `make`: the mount options, plus how long an unclaimed tree lives. */
+export interface MakeOptions<V extends View.Elements, RF = never, Events = unknown>
+  extends Omit<MountOptions<V, RF, Events>, "key">
+{
+  /**
+   * How long a tree started by a render React never commits (an abandoned
+   * transition, or a boundary removed while suspended) lives before it is
+   * released; 30 seconds by default.
+   */
+  readonly releaseUnclaimedAfter?: Duration.Input | undefined
+  /** Creates the host each rendered instance mounts into; `makeHost()` by default. */
+  readonly makeHost?: (() => Instance) | undefined
 }
 
 /**
- * Starts `component` with the services `layer` builds, for an existing React
- * app (or a platform that renders one root component) to render through the
- * returned `Component`. Call it once, at module level: every rendered
- * `Component` shows this one tree, which lives until `dispose` is called.
+ * Turns `component` into a React component an existing React app renders
+ * anywhere, inside a `<Suspense>`.
+ *
+ * `key` names an instance's tree, from its props or not (`() => "sidebar"`).
+ * Give instances rendered at the same time different keys. A render that
+ * suspends before React first commits the instance loses its state, so its
+ * retries find the tree they started by this key. It is also the root's key,
+ * and an instance keeps the key it first rendered with; change React's `key`
+ * to start a new tree.
+ *
+ * Each rendered instance starts its own Effect
+ * tree with the services `layer` builds, suspends while they build and the tree
+ * mounts, and releases everything when React unmounts it. Rendered in a
+ * transition, the transition waits for the tree. React props become the
+ * component's props, and new props reach the running tree without remounting
+ * it. A failed mount throws to the nearest error boundary.
+ *
+ * Server rendering always shows the nearest `<Suspense>` fallback, and the
+ * client renders the tree.
  */
 export function make<
-  Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, E, RF = never, RP = never
+  Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, E, RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
-  props: Component.PropsInput<Props, never, RP>,
-  layer: Layer.Layer<Exclude<R | RF | RP, React.Host>, E>,
-  options?: MountOptions<V, RF, Events> & {
-    /** The host to mount into; a fresh `makeHost()` by default. */
-    readonly renderer?: Instance | undefined
-  }
-): Embedded<Model, Msg, Props> {
-  const renderer = options?.renderer ?? makeHost()
-  const scope = Scope.makeUnsafe()
-  let context: Context.Context<never> = Context.empty()
-  // This is an entry point for non-Effect callers. Effect callers use mountEffect.
-  // The Layer is built into `scope` rather than with `Effect.provide`, which
-  // would release its services as soon as mounting finished.
-  const mounting = Effect.runPromise(
-    Effect.gen(function* () {
-      const services = yield* Layer.build(layer)
-      const fullContext = Context.merge(yield* Effect.context<never>(), services)
-      context = fullContext
-      return yield* mountEffect(component, props, renderer, options).pipe(Effect.provide(fullContext))
-    }).pipe(
-      Scope.provide(scope),
-      Effect.onError(() => Scope.close(scope, Exit.void))
-    ),
-    { onFiberStart: (fiber) => { Fiber.runIn(fiber, scope) } }
-  )
-  const root: Promise<Renderer.Root<Model, Msg, Props>> & ReactPromise<Renderer.Root<Model, Msg, Props>> = Object.assign(mounting.then(
-    (value) => {
-      Object.assign(root, { status: "fulfilled", value })
-      return value
-    },
-    (reason: unknown) => {
-      Object.assign(root, { status: "rejected", reason })
-      throw reason
+  key: (props: EmbeddedProps<Props>) => string,
+  layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
+  options?: MakeOptions<V, RF, Events>
+): ComponentType<EmbeddedProps<Props>> {
+  const name = component.definition.name
+  const createHost = options?.makeHost ?? (() => makeHost())
+  const releaseUnclaimedAfter = options?.releaseUnclaimedAfter ?? Duration.seconds(30)
+  // A render that suspends before its first commit loses its state, so the
+  // tree it starts waits here, by `key`, for the retry that commits and claims
+  // it. Instances rendered at the same time with the same key share it until
+  // one claims it, and the others then start their own.
+  const unclaimed = new Map<string, MountAttempt<Model, Msg, Props>>()
+
+  function Embedded(props: EmbeddedProps<Props>): ReactNode {
+    const [instance] = useState(() => makeEmbeddedInstance(key(props), props))
+    instance.update(props)
+    const attempt = useSyncExternalStore(instance.subscribe, instance.getSnapshot, getServerSnapshot)
+    if (attempt === ServerRender) {
+      // React's way to leave a subtree to the client: the server shows the
+      // nearest Suspense fallback, and the client renders the boundary.
+      throw new Error(`<${name} /> renders only on the client; the server shows the nearest Suspense fallback.`)
     }
-  ), {
-    // React's thenable protocol also lets renderToString read an already mounted
-    // tree synchronously, without first suspending to discover its result.
-    status: "pending" as const
-  })
+    use(attempt.mounted)
+    return createElement(attempt.host.Root)
+  }
+  Object.defineProperty(Embedded, "name", { value: name })
+  Embedded.displayName = name
 
-  function Component() {
-    use(root)
-    return createElement(renderer.Root)
+  function makeEmbeddedInstance(mountKey: string, initialProps: unknown) {
+    let props = initialProps
+    let attempt: MountAttempt<Model, Msg, Props> | undefined
+    // Whether this instance has claimed `attempt` for itself.
+    let owned = false
+    const listeners = new Set<() => void>()
+    function closeIfUnused() {
+      if (listeners.size > 0 || attempt === undefined) return
+      const current = attempt
+      attempt = undefined
+      owned = false
+      current.close()
+    }
+    return {
+      update: (next: unknown) => {
+        // Effect UI skips props equal to the current ones.
+        props = next
+        attempt?.root?.setProps(next as Props)
+      },
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        if (!owned) {
+          if (attempt !== undefined && unclaimed.get(mountKey) === attempt) {
+            unclaimed.delete(mountKey)
+            attempt.claim()
+          } else {
+            // Released after an unmount React then undid (such as `<Activity>`
+            // showing it again), or another instance claimed the tree first.
+            // Start one, and React renders with it.
+            attempt = startMount(mountKey, props, () => props)
+          }
+          owned = true
+        }
+        return () => {
+          listeners.delete(listener)
+          if (listeners.size > 0) return
+          // StrictMode, and Suspense revealing content again, unsubscribe and
+          // resubscribe within one synchronous pass. Release the tree a tick
+          // later only if nothing resubscribed, so those keep the same tree.
+          Effect.runFork(Effect.yieldNow.pipe(Effect.andThen(Effect.sync(closeIfUnused))))
+        }
+      },
+      // Rendering starts the tree, so a transition suspends on it. A retry
+      // after the first render suspended picks up the tree it started.
+      getSnapshot: (): MountAttempt<Model, Msg, Props> | typeof ServerRender => {
+        if (attempt !== undefined) return attempt
+        const waiting = unclaimed.get(mountKey)
+        if (waiting !== undefined) return (attempt = waiting)
+        const started = startMount(mountKey, props, () => props)
+        unclaimed.set(mountKey, started)
+        started.releaseUnlessClaimed(() => {
+          if (unclaimed.get(mountKey) === started) unclaimed.delete(mountKey)
+        })
+        return (attempt = started)
+      }
+    }
   }
 
-  return {
-    Component,
-    root,
-    dispose: () => Effect.runPromiseWith(context)(Scope.close(scope, Exit.void))
+  function startMount(mountKey: string, props: unknown, latestProps: () => unknown): MountAttempt<Model, Msg, Props> {
+    const host = createHost()
+    const scope = Scope.makeUnsafe()
+    let context: Context.Context<never> = Context.empty()
+    let releaseTimer: Fiber.Fiber<void> | undefined
+    let settleMounted!: (exit: Exit.Exit<Renderer.Root<Model, Msg, Props>, E>) => void
+    // The Layer is built into `scope` rather than with `Effect.provide`, which
+    // would release its services as soon as mounting finished.
+    const mounting = Effect.runFork(
+      Effect.gen(function* () {
+        const services = yield* Layer.build(layer)
+        context = Context.merge(yield* Effect.context<never>(), services)
+        return yield* (mountEffect(component, props as Component.PropsInput<Props>, host, { ...options, key: mountKey }).pipe(
+          Effect.provide(context)
+        ) as Effect.Effect<Renderer.Root<Model, Msg, Props>, never, Scope.Scope>)
+      }).pipe(
+        Scope.provide(scope),
+        Effect.onError(() => Scope.close(scope, Exit.void))
+      ),
+      { onFiberStart: (fiber) => { Fiber.runIn(fiber, scope) } }
+    )
+    const close = () => {
+      if (releaseTimer !== undefined) Effect.runFork(Fiber.interrupt(releaseTimer))
+      Effect.runFork(Scope.close(scope, Exit.void).pipe(Effect.provide(context)))
+    }
+    const attempt: MountAttempt<Model, Msg, Props> = {
+      host,
+      root: undefined,
+      mounted: Object.assign(
+        new Promise<void>((resolve, reject) => {
+          settleMounted = (exit) => {
+            if (Exit.isSuccess(exit)) {
+              const root = exit.value
+              attempt.root = root
+              // React may have rendered new props while the tree was mounting.
+              const latest = latestProps()
+              if (latest !== props) root.setProps(latest as Props)
+              Object.assign(attempt.mounted, { status: "fulfilled", value: undefined })
+              resolve()
+            } else {
+              const reason = Cause.squash(exit.cause)
+              Object.assign(attempt.mounted, { status: "rejected", reason })
+              reject(reason)
+            }
+          }
+        }),
+        { status: "pending" as const }
+      ),
+      releaseUnlessClaimed: (forget) => {
+        releaseTimer = Effect.runFork(Effect.sleep(releaseUnclaimedAfter).pipe(
+          Effect.andThen(Effect.sync(() => {
+            releaseTimer = undefined
+            forget()
+            close()
+          }))
+        ))
+      },
+      claim: () => {
+        if (releaseTimer === undefined) return
+        Effect.runFork(Fiber.interrupt(releaseTimer))
+        releaseTimer = undefined
+      },
+      close
+    }
+    // A tree closed before it mounted may never be rendered, so nothing else reads its failure.
+    attempt.mounted.catch(() => {})
+    // A Layer and mount that need nothing asynchronous have already finished.
+    // Settling now lets React render the tree without suspending, so it never
+    // shows the fallback, which React keeps up for at least 300ms.
+    const exit = mounting.pollUnsafe()
+    if (exit !== undefined) settleMounted(exit)
+    else mounting.addObserver(settleMounted)
+    return attempt
   }
+
+  return Embedded as ComponentType<EmbeddedProps<Props>>
+}
+
+const ServerRender = Symbol.for("effect-ui-react/server-render")
+
+function getServerSnapshot(): typeof ServerRender {
+  return ServerRender
+}
+
+interface MountAttempt<Model, Msg, Props> {
+  readonly host: Instance
+  /** Resolves once the tree has mounted, and rejects when mounting fails. */
+  readonly mounted: Promise<void> & ReactPromise<void>
+  root: Renderer.Root<Model, Msg, Props> | undefined
+  /** Releases the tree after `releaseUnclaimedAfter` unless a committed instance claims it first. */
+  readonly releaseUnlessClaimed: (forget: () => void) => void
+  readonly claim: () => void
+  readonly close: () => void
 }
 
 function sameKeys(

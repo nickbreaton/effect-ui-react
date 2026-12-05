@@ -3,6 +3,7 @@ import { Button } from "@base-ui/react/button"
 import { Command, Component, Mount, Renderer, UiSchema } from "effect/ui"
 import { Context, Effect, Exit, Layer, Option, Queue, Schema, Scope, Stream } from "effect"
 import {
+  Component as ReactComponent,
   StrictMode,
   Suspense,
   act,
@@ -11,6 +12,8 @@ import {
   isValidElement,
   useContext,
   useImperativeHandle,
+  useState,
+  useTransition,
   type ComponentType,
   type ReactElement,
   type ReactNode,
@@ -1788,49 +1791,64 @@ const RuntimeAuditEmpty = React.component({ name: "RuntimeAuditEmpty", model: Sc
   view: (h) => h.span.children("Ready")
 })
 
-test("an embedded component mounts without errors or warnings and remains interactive", async () => {
+test("an embedded component mounts in StrictMode without errors or warnings, follows its props and releases on unmount", async () => {
   let release!: () => void
   const ready = new Promise<void>((resolve) => { release = resolve })
+  let acquired = 0
+  let released = 0
   const Message = UiSchema.TaggedEnum({ Incremented: {} })
-  const Counter = React.component({ name: "SuspendedCounter", model: Schema.Number, message: Message }).make({
+  const Counter = React.component({
+    name: "SuspendedCounter",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.Number,
+    message: Message
+  }).make({
     init: () => 0,
     update: { Incremented: ($) => $.model + 1 },
-    view: (h, count) => h.button.props({ onClick: h.event(Message.Incremented()) }).children(`Count: ${count}`)
+    view: (h, count) => h.button.props({ onClick: h.event(Message.Incremented()) }).children(`${h.props.label}: ${count}`)
   })
-  const embedded = ReactHost.make(Counter, {}, Layer.effectDiscard(Effect.promise(() => ready)))
+  const EmbeddedCounter = ReactHost.make(Counter, () => "counter", Layer.effectDiscard(Effect.acquireRelease(
+    Effect.promise(() => ready).pipe(Effect.andThen(Effect.sync(() => { acquired++ }))),
+    () => Effect.sync(() => { released++ })
+  )))
   const element = document.createElement("div")
   document.body.append(element)
   const root = createRoot(element)
   const errors = vi.spyOn(console, "error").mockImplementation(() => {})
   const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
-  const render = () => root.render(createElement(StrictMode, null,
-    createElement(Suspense, { fallback: "Loading" }, createElement(embedded.Component))))
+  const render = (label: string) => root.render(createElement(StrictMode, null,
+    createElement(Suspense, { fallback: "Loading" }, createElement(EmbeddedCounter, { label }))))
 
   try {
-    await act(async () => { render() })
+    await act(async () => { render("Count") })
     expect(element.textContent).toBe("Loading")
 
     await act(async () => {
       release()
-      await embedded.root
+      await flush()
     })
     expect(element.textContent).toBe("Count: 0")
-    await act(async () => { render() })
+    // StrictMode's simulated unmount and remount keeps the same tree.
+    expect(acquired).toBe(1)
+    expect(released).toBe(0)
     await act(async () => { element.querySelector("button")!.click() })
     expect(element.textContent).toBe("Count: 1")
+    await act(async () => {
+      render("Clicks")
+      await flush()
+    })
+    expect(element.textContent).toBe("Clicks: 1")
+    await act(async () => {
+      root.unmount()
+      await flush()
+    })
+    expect(released).toBe(1)
     expect(errors).not.toHaveBeenCalled()
     expect(warnings).not.toHaveBeenCalled()
   } finally {
-    try {
-      await act(async () => {
-        root.unmount()
-        await embedded.dispose()
-      })
-    } finally {
-      errors.mockRestore()
-      warnings.mockRestore()
-      element.remove()
-    }
+    errors.mockRestore()
+    warnings.mockRestore()
+    element.remove()
   }
 })
 
@@ -1840,14 +1858,40 @@ test("make releases acquired services when mounting fails", async () => {
     yield* Effect.acquireRelease(Effect.void, () => Effect.sync(() => { released++ }))
     return yield* Effect.fail("build failed")
   }))
-  const embedded = ReactHost.make(RuntimeAuditEmpty, {}, layer)
-  await expect(embedded.root).rejects.toBeDefined()
-  expect(released).toBe(1)
-  await embedded.dispose()
+  const Embedded = ReactHost.make(RuntimeAuditEmpty, () => "empty", layer)
+  const element = document.createElement("div")
+  const caught: Array<unknown> = []
+  class Boundary extends ReactComponent<{ readonly children: ReactNode }, { readonly failed: boolean }> {
+    override state = { failed: false }
+    static getDerivedStateFromError() {
+      return { failed: true }
+    }
+    override componentDidCatch(error: unknown) {
+      caught.push(error)
+    }
+    override render() {
+      return this.state.failed ? "Failed" : this.props.children
+    }
+  }
+  const root = createRoot(element)
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    await act(async () => {
+      root.render(createElement(Boundary, null,
+        createElement(Suspense, { fallback: "Loading" }, createElement(Embedded))))
+      await flush()
+    })
+    expect(element.textContent).toBe("Failed")
+    expect(caught).toHaveLength(1)
+    expect(released).toBe(1)
+  } finally {
+    errors.mockRestore()
+    await act(async () => root.unmount())
+  }
   expect(released).toBe(1)
 })
 
-test("disposing make interrupts pending layer construction and releases its resources", async () => {
+test("a tree whose render never commits is released after releaseUnclaimedAfter", async () => {
   let acquired = 0
   let released = 0
   const layer = Layer.effectDiscard(Effect.gen(function* () {
@@ -1857,10 +1901,72 @@ test("disposing make interrupts pending layer construction and releases its reso
     )
     yield* Effect.never
   }))
-  const embedded = ReactHost.make(RuntimeAuditEmpty, {}, layer)
-  const rejected = expect(embedded.root).rejects.toBeDefined()
+  const Embedded = ReactHost.make(RuntimeAuditEmpty, () => "empty", layer, { releaseUnclaimedAfter: "30 millis" })
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  await act(async () => {
+    root.render(createElement(Suspense, { fallback: "Loading" }, createElement(Embedded)))
+    await flush()
+  })
+  expect(element.textContent).toBe("Loading")
   expect(acquired).toBe(1)
-  await embedded.dispose()
-  await rejected
+  await act(async () => { root.unmount() })
+  expect(released).toBe(0)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
   expect(released).toBe(1)
+})
+
+test("a transition that renders an embedded component waits for its tree to mount", async () => {
+  let release!: () => void
+  const ready = new Promise<void>((resolve) => { release = resolve })
+  const Embedded = ReactHost.make(RuntimeAuditEmpty, () => "empty", Layer.effectDiscard(Effect.promise(() => ready)))
+  let show!: () => void
+  function App() {
+    const [visible, setVisible] = useState(false)
+    const [isPending, startTransition] = useTransition()
+    show = () => startTransition(() => setVisible(true))
+    return [
+      isPending ? "Pending " : "",
+      createElement(Suspense, { key: "content", fallback: "Loading" }, visible ? createElement(Embedded) : "Before")
+    ]
+  }
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  try {
+    await act(async () => { root.render(createElement(App)) })
+    expect(element.textContent).toBe("Before")
+
+    await act(async () => {
+      show()
+      await flush()
+    })
+    expect(element.textContent).toBe("Pending Before")
+
+    await act(async () => {
+      release()
+      await flush()
+    })
+    expect(element.textContent).toBe("Ready")
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+test("an embedded component whose Layer needs nothing asynchronous renders without showing the fallback", async () => {
+  const Embedded = ReactHost.make(RuntimeAuditEmpty, () => "empty", Layer.empty)
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  const shown: Array<string> = []
+  const observer = new MutationObserver(() => { shown.push(element.textContent ?? "") })
+  observer.observe(element, { subtree: true, childList: true, characterData: true })
+  try {
+    await act(async () => {
+      root.render(createElement(Suspense, { fallback: "Loading" }, createElement(Embedded)))
+    })
+    expect(element.textContent).toBe("Ready")
+    expect(shown).not.toContain("Loading")
+  } finally {
+    observer.disconnect()
+    await act(async () => root.unmount())
+  }
 })

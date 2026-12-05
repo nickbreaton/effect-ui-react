@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Component, UiSchema } from "effect/ui"
 import { Effect, Layer, Schema } from "effect"
-import { act, createElement, type ComponentType } from "react"
+import { act, createElement, Suspense, type ComponentType } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test } from "vitest"
 import { React, ReactHost } from "./index.js"
@@ -9,6 +9,8 @@ import { ReactDomHost } from "./dom/index.js"
 import { ReactDomServer } from "./dom/server/index.js"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
 
 const Message = UiSchema.TaggedEnum({ Incremented: {} })
 const CounterLogic = Component.define({
@@ -48,13 +50,15 @@ test("host fields and messages extend shared logic and shared handlers run befor
     )
   })
   expect(Schema.is(Counter.message)(HostMessage.ToggledEnabled())).toBe(true)
-  const embedded = ReactDomHost.make(Counter, { start: 4 }, Layer.empty)
+  const EmbeddedCounter = ReactDomHost.make(Counter, () => "counter", Layer.empty)
   const element = document.createElement("div")
   document.body.append(element)
   const root = createRoot(element)
   try {
-    await embedded.root
-    await act(async () => { root.render(createElement(embedded.Component)) })
+    await act(async () => {
+      root.render(createElement(Suspense, null, createElement(EmbeddedCounter, { start: 4 })))
+      await flush()
+    })
     expect(element.textContent).toBe("Count: 4Enabled: trueLast: -1")
     await act(async () => { element.querySelectorAll("button")[0]!.click() })
     expect(element.textContent).toBe("Count: 5Enabled: trueLast: 5")
@@ -63,7 +67,7 @@ test("host fields and messages extend shared logic and shared handlers run befor
     await act(async () => { element.querySelectorAll("button")[0]!.click() })
     expect(element.textContent).toBe("Count: 6Enabled: falseLast: 6")
   } finally {
-    await act(async () => { root.unmount(); await embedded.dispose() })
+    await act(async () => { root.unmount() })
     element.remove()
   }
 })
@@ -80,18 +84,20 @@ test("a React view of shared logic owns children placed through React component 
   const Parent = React.component(CounterLogic).make({
     view: (h) => h.el(Slot).props({ Component: h.component(Child) })
   })
-  const embedded = ReactHost.make(Parent, { start: 0 }, Layer.empty)
+  const EmbeddedParent = ReactHost.make(Parent, () => "parent", Layer.empty)
   const element = document.createElement("div")
   document.body.append(element)
   const root = createRoot(element)
   try {
-    await embedded.root
-    await act(async () => { root.render(createElement(embedded.Component)) })
+    await act(async () => {
+      root.render(createElement(Suspense, null, createElement(EmbeddedParent, { start: 0 })))
+      await flush()
+    })
     expect(element.textContent).toBe("Child: 0")
     await act(async () => { element.querySelector("button")!.click() })
     expect(element.textContent).toBe("Child: 1")
   } finally {
-    await act(async () => { root.unmount(); await embedded.dispose() })
+    await act(async () => { root.unmount() })
     element.remove()
   }
   expect(CounterLogic.definition.reads).toBeUndefined()

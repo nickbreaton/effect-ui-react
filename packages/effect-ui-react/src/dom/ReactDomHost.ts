@@ -1,7 +1,7 @@
 import { type Component, Renderer, type View } from "effect/ui"
 import { BrowserHost, Html } from "effect/ui/html"
 import { Context, Effect, Layer, Predicate, type Scope } from "effect"
-import { createElement } from "react"
+import { createElement, type ComponentType } from "react"
 import { createRoot, hydrateRoot } from "react-dom/client"
 import type * as React from "../React.js"
 import * as ReactHost from "../ReactHost.js"
@@ -238,12 +238,13 @@ export function mount<
 }
 
 /**
- * Mounts `component` with the services `layer` builds, for an existing React
- * app to render through the returned `Component` (inside a `<Suspense>`). Call
- * it once, at module level: every rendered `Component` shows this one tree,
- * which lives until `dispose` is called. When the surrounding app hydrates
- * server markup, `Component` hydrates with it, so there is no separate
- * hydrating version.
+ * Turns `component` into a React component an existing React app renders
+ * anywhere, inside a `<Suspense>`. Each rendered instance starts its own Effect
+ * tree, with browser services and the services `layer` builds, suspends while
+ * they build and the tree mounts, and releases everything when React unmounts
+ * it. `key` names each instance's tree; see `ReactHost.make`. React props
+ * become the component's props. Server rendering always shows
+ * the nearest `<Suspense>` fallback, and the client renders the tree.
  */
 export function make<
   Name extends string,
@@ -254,15 +255,14 @@ export function make<
   R,
   V extends View.Elements,
   E,
-  RF = never,
-  RP = never
+  RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
-  props: Component.PropsInput<Props, never, RP>,
-  layer: Layer.Layer<Exclude<R | RF | RP, React.Host>, E>,
-  options?: MountOptions<V, RF, Events>
-): ReactHost.Embedded<Model, Msg, Props> {
-  return ReactHost.make(component, props, layer, { ...options, renderer: makeHost() })
+  key: (props: ReactHost.EmbeddedProps<Props>) => string,
+  layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
+  options?: Omit<ReactHost.MakeOptions<V, RF, Events>, "makeHost">
+): ComponentType<ReactHost.EmbeddedProps<Props>> {
+  return ReactHost.make(component, key, layer, { ...options, makeHost: () => makeHost() })
 }
 
 /**

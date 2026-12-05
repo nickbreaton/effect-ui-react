@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { Renderer } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { act, createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -141,13 +140,9 @@ test("SSR renderToStaticMarkup renders matched React Router Effect UI route", as
   const scope = Effect.runSync(Scope.make())
 
   try {
-    const fullLayer = Layer.mergeAll(host.layer, NotesHandlersLayer)
-    const ctx = await Effect.runPromise(Layer.buildWithScope(fullLayer, scope))
-    host.setContext(ctx)
-
     await Effect.runPromise(
-      Renderer.mount(MemoryRouterApp, { initialEntry: "/about" }, host.container).pipe(
-        Effect.provide(ctx),
+      ReactHost.mountEffect(MemoryRouterApp, { initialEntry: "/about" }, host).pipe(
+        Effect.provide(NotesHandlersLayer),
         Effect.provideService(Scope.Scope, scope)
       )
     )

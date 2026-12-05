@@ -20,6 +20,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `packages/example-cloudscape`: Cloudscape (AWS's React-only design system) dashboard with app layout, charts, table and modal driven by Effect UI components
   - `packages/example-expo`: minimal JS-only Expo (Expo Go) app whose root is a `ReactHost` `Root` rendering React Native components
   - `packages/example-ssr`: Vite dev server rendering a component with `ReactDomServer.renderToString` and hydrating it in the browser with `ReactDomHost.hydrate`
+  - `packages/example-embedded`: an existing plain React app (client-rendered only) that shows and hides a ticking Effect UI component made with `ReactDomHost.make`. Its host React app (`src/main.tsx`) is the one place application code uses `.tsx` and JSX, since it stands in for an app that knows nothing about Effect UI; its Effect UI component stays in `.ts`
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
 - The example apps share a pizzeria theme, but documentation (READMEs, guides, doc comments)
   does not: keep its examples neutral (products, counters, lists), never pizza-themed.
@@ -54,7 +55,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 # End-to-end tests
 
 - Each web example (`example-comparison`, `example-react-router`, `example-cloudscape`,
-  `example-ssr`) has one Playwright file at `packages/<example>/e2e/*.e2e.ts`.
+  `example-ssr`, `example-embedded`) has one Playwright file at `packages/<example>/e2e/*.e2e.ts`.
   The root `playwright.config.ts` has one project per example and starts that example's
   Vite dev server on its own port. Run them all with `pnpm test:e2e`, or one with
   `pnpm test:e2e --project <name>` (e.g. `cloudscape`).

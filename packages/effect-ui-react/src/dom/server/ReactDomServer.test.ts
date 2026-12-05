@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { UiSchema } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
-import { act, createElement, Suspense, type ComponentType } from "react"
+import { act, createElement, Suspense } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString as renderReactToString } from "react-dom/server"
 import { expect, test, vi } from "vitest"
@@ -50,44 +50,47 @@ test("renderToString output hydrates in place and becomes interactive", async ()
   }
 })
 
-test("a tree started with make renders on the server and hydrates with the app around it", async () => {
-  const page = (Component: ComponentType) =>
-    createElement(
-      "main",
-      null,
-      createElement("h1", null, "Existing app"),
-      createElement(Suspense, { fallback: createElement("p", null, "Loading") }, createElement(Component))
-    )
+test("a made component shows its Suspense fallback on the server and renders on the client after hydration", async () => {
+  const EmbeddedCounter = ReactDomHost.make(Counter, () => "counter", Layer.empty)
+  const page = createElement(
+    "main",
+    null,
+    createElement("h1", null, "Existing app"),
+    createElement(Suspense, { fallback: createElement("p", null, "Loading") }, createElement(EmbeddedCounter, { start: 5 }))
+  )
 
-  const server = ReactDomHost.make(Counter, { start: 5 }, Layer.empty)
-  await server.root
-  const html = renderReactToString(page(server.Component))
-  await server.dispose()
-  expect(html).toBe(`<main><h1>Existing app</h1><!--$--><button type="button">count 5</button><!--/$--></main>`)
+  const html = renderReactToString(page)
+  expect(html).toContain("<h1>Existing app</h1>")
+  expect(html).toContain("<p>Loading</p>")
+  expect(html).not.toContain("<button")
 
   const element = document.createElement("div")
   element.innerHTML = html
   document.body.append(element)
-  const serverButton = element.querySelector("button")!
+  const heading = element.querySelector("h1")!
 
   const errors = vi.spyOn(console, "error").mockImplementation(() => {})
-  const client = ReactDomHost.make(Counter, { start: 5 }, Layer.empty)
+  const recoverable: Array<string> = []
   let reactRoot: ReturnType<typeof hydrateRoot> | undefined
   try {
     await act(async () => {
-      reactRoot = hydrateRoot(element, page(client.Component))
-      await client.root
+      reactRoot = hydrateRoot(element, page, {
+        onRecoverableError: (error) => { recoverable.push(String(error)) }
+      })
+      await new Promise((resolve) => setTimeout(resolve, 10))
     })
-    expect(element.querySelector("button")).toBe(serverButton)
-    expect(errors).not.toHaveBeenCalled()
+    expect(element.querySelector("h1")).toBe(heading)
+    expect(element.querySelector("button")?.textContent).toBe("count 5")
 
-    await act(async () => serverButton.click())
-    expect(serverButton.textContent).toBe("count 6")
+    await act(async () => element.querySelector("button")!.click())
+    expect(element.querySelector("button")?.textContent).toBe("count 6")
+    // React reports the server's client-only boundary as recoverable and renders it on the client.
+    expect(recoverable).toHaveLength(1)
+    expect(recoverable[0]).toContain("<Counter /> renders only on the client")
+    expect(errors).not.toHaveBeenCalled()
   } finally {
     errors.mockRestore()
     await act(async () => reactRoot?.unmount())
-    await client.dispose()
     element.remove()
   }
 })
-

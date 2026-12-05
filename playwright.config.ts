@@ -7,7 +7,8 @@ const examples = [
   { name: "comparison", port: 4101 },
   { name: "react-router", port: 4102 },
   { name: "cloudscape", port: 4103 },
-  { name: "ssr", port: 4104 }
+  { name: "ssr", port: 4104 },
+  { name: "embedded", port: 4105 }
 ] as const
 
 export default defineConfig({

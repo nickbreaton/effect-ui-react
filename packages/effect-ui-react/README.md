@@ -1,6 +1,6 @@
 # effect-ui-react
 
-A React host for [Effect UI](https://ui.effect.website/). Write Effect UI, render as React.
+A React host for [Effect UI](https://ui.effect.website/). Write Effect UI, render React.
 
 Take full advantage of the React ecosystem without your agents tripping over the rules and idiosyncrasies of hooks on every prompt.
 

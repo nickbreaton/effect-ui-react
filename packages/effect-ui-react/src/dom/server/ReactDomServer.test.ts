@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { UiSchema } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
-import { act } from "react"
+import { act, createElement, Suspense, type ComponentType } from "react"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString as renderReactToString } from "react-dom/server"
 import { expect, test, vi } from "vitest"
 import { React } from "../../index"
 import { ReactDomHost } from "../index"
@@ -47,3 +49,45 @@ test("renderToString output hydrates in place and becomes interactive", async ()
     element.remove()
   }
 })
+
+test("a tree started with make renders on the server and hydrates with the app around it", async () => {
+  const page = (Component: ComponentType) =>
+    createElement(
+      "main",
+      null,
+      createElement("h1", null, "Existing app"),
+      createElement(Suspense, { fallback: createElement("p", null, "Loading") }, createElement(Component))
+    )
+
+  const server = ReactDomHost.make(Counter, { start: 5 }, Layer.empty)
+  await server.root
+  const html = renderReactToString(page(server.Component))
+  await server.dispose()
+  expect(html).toBe(`<main><h1>Existing app</h1><!--$--><button type="button">count 5</button><!--/$--></main>`)
+
+  const element = document.createElement("div")
+  element.innerHTML = html
+  document.body.append(element)
+  const serverButton = element.querySelector("button")!
+
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  const client = ReactDomHost.make(Counter, { start: 5 }, Layer.empty)
+  let reactRoot: ReturnType<typeof hydrateRoot> | undefined
+  try {
+    await act(async () => {
+      reactRoot = hydrateRoot(element, page(client.Component))
+      await client.root
+    })
+    expect(element.querySelector("button")).toBe(serverButton)
+    expect(errors).not.toHaveBeenCalled()
+
+    await act(async () => serverButton.click())
+    expect(serverButton.textContent).toBe("count 6")
+  } finally {
+    errors.mockRestore()
+    await act(async () => reactRoot?.unmount())
+    await client.dispose()
+    element.remove()
+  }
+})
+

@@ -120,7 +120,7 @@ test("HtmlCommand refs work on HTML elements, React components, keyed lists, and
     toJSON: () => ({})
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -194,7 +194,7 @@ test("ReactDomCommand.focus focuses a newly mounted element in the same update, 
       )
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -274,7 +274,7 @@ test("ReactDomCommand.measure works on a newly mounted element in the same updat
     toJSON: () => ({})
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -342,7 +342,7 @@ test("updating props and running ReactDomCommand.Select on an already-mounted in
       )
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)

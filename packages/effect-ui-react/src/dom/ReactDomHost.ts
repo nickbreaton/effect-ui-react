@@ -129,15 +129,15 @@ function browserServicesLayer(doc: Document | undefined): Layer.Layer<never> {
 }
 
 /**
- * Creates a DOM-backed React host instance layered over `ReactHost.make`,
+ * Creates a DOM-backed React host instance layered over `ReactHost.makeHost`,
  * adding `react-dom/client` mounting, controlled input caret restoration,
  * and scoped browser document services.
  */
-export function make(options?: Options): Instance {
+export function makeHost(options?: Options): Instance {
   const doc = options?.document ?? (typeof document !== "undefined" ? document : undefined)
   const caret = createCaretPreserver(doc)
 
-  const base = ReactHost.make({
+  const base = ReactHost.makeHost({
     ...options,
     onBeforeDispatch: (payload) => {
       caret.capture(payload)
@@ -202,7 +202,7 @@ export function mountEffect<
   Exclude<R | RF | RP, React.Host> | Scope.Scope
 > {
   return Effect.gen(function* () {
-    const renderer = make({ document: element.ownerDocument ?? undefined })
+    const renderer = makeHost({ document: element.ownerDocument ?? undefined })
     const root = yield* ReactHost.mountEffect(component, props, renderer, options)
     const unmount = renderer.renderInto(element)
     yield* Effect.addFinalizer(() => Effect.sync(unmount))
@@ -238,6 +238,34 @@ export function mount<
 }
 
 /**
+ * Mounts `component` with the services `layer` builds, for an existing React
+ * app to render through the returned `Component` (inside a `<Suspense>`). Call
+ * it once, at module level: every rendered `Component` shows this one tree,
+ * which lives until `dispose` is called. When the surrounding app hydrates
+ * server markup, `Component` hydrates with it, so there is no separate
+ * hydrating version.
+ */
+export function make<
+  Name extends string,
+  Props,
+  Model,
+  Msg,
+  Events,
+  R,
+  V extends View.Elements,
+  E,
+  RF = never,
+  RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>,
+  layer: Layer.Layer<Exclude<R | RF | RP, React.Host>, E>,
+  options?: MountOptions<V, RF, Events>
+): ReactHost.Embedded<Model, Msg, Props> {
+  return ReactHost.make(component, props, layer, { ...options, renderer: makeHost() })
+}
+
+/**
  * Like `mountEffect`, but hydrates markup that `effect-ui-react/dom/server`
  * rendered into `element` instead of replacing it. Pass the same props the
  * server used so the first client render matches the server HTML.
@@ -264,7 +292,7 @@ export function hydrateEffect<
 > {
   return Effect.gen(function* () {
     const doc = "documentElement" in element ? element : element.ownerDocument
-    const renderer = make({ document: doc ?? undefined })
+    const renderer = makeHost({ document: doc ?? undefined })
     const root = yield* ReactHost.mountEffect(component, props, renderer, options)
     const unmount = renderer.hydrateInto(element)
     yield* Effect.addFinalizer(() => Effect.sync(unmount))

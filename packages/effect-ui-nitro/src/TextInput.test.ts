@@ -99,7 +99,7 @@ test("TextInput preserves defaultValue/onBeforeTextChange and bridges events, re
       )
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)

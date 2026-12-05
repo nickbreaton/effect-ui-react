@@ -549,7 +549,7 @@ test("SSR renderToStaticMarkup renders bridged h.component and internal componen
       )
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   try {
     await Effect.runPromise(
@@ -588,7 +588,7 @@ test.each(["component", "render"] as const)("direct root %s bridges update props
   const Wrapper = kind === "component"
     ? createBridgedEffectComponent(Counter)
     : createRenderBridgeEntry((h, props) => Counter(h, { props })).Wrapper
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   const root = createRoot(element)

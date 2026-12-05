@@ -8,6 +8,7 @@ import {
   Fragment,
   isValidElement,
   useEffect,
+  use,
   useLayoutEffect,
   useSyncExternalStore,
   type ComponentType,
@@ -189,6 +190,60 @@ export function mount<
   return Layer.effectDiscard(mountEffect(component, props, renderer, options))
 }
 
+/** An Effect UI tree mounted outside React, with a component an existing React app renders. */
+export interface Embedded<Model, Msg, Props> {
+  /** Renders the tree. Suspends until it has mounted, and throws to the nearest error boundary if mounting fails. */
+  readonly Component: ComponentType
+  /** The mounted tree, for driving it from outside React (`send`, `setProps`, `model`). */
+  readonly root: Promise<Renderer.Root<Model, Msg, Props>>
+  /** Unmounts the tree and releases everything `layer` built. */
+  readonly dispose: () => Promise<void>
+}
+
+/**
+ * Starts `component` with the services `layer` builds, for an existing React
+ * app (or a platform that renders one root component) to render through the
+ * returned `Component`. Call it once, at module level: every rendered
+ * `Component` shows this one tree, which lives until `dispose` is called.
+ */
+export function make<
+  Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, E, RF = never, RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>,
+  layer: Layer.Layer<Exclude<R | RF | RP, React.Host>, E>,
+  options?: MountOptions<V, RF, Events> & {
+    /** The host to mount into; a fresh `makeHost()` by default. */
+    readonly renderer?: Instance | undefined
+  }
+): Embedded<Model, Msg, Props> {
+  const renderer = options?.renderer ?? makeHost()
+  const scope = Effect.runSync(Scope.make())
+  let mounted = false
+  // The Layer is built into `scope` rather than with `Effect.provide`, which
+  // would release its services as soon as mounting finished.
+  const root = Effect.runPromise(
+    Effect.gen(function* () {
+      const context = yield* Layer.build(layer)
+      return yield* mountEffect(component, props, renderer, options).pipe(Effect.provide(context))
+    }).pipe(Scope.provide(scope))
+  ).then((root) => {
+    mounted = true
+    return root as Renderer.Root<Model, Msg, Props>
+  })
+
+  function Component() {
+    if (!mounted) use(root)
+    return createElement(renderer.Root)
+  }
+
+  return {
+    Component,
+    root,
+    dispose: () => Effect.runPromise(Scope.close(scope, Exit.void))
+  }
+}
+
 function sameKeys(
   a: Readonly<Record<string, unknown>> | undefined,
   b: Readonly<Record<string, unknown>> | undefined
@@ -325,7 +380,7 @@ const PlacementShell = React.component({
  * Creates a renderer-agnostic React host for `effect/ui`.
  * Depends only on `effect`, `effect/ui`, and `react` (no `react-dom` or DOM globals).
  */
-export function make(options?: Options): Instance {
+export function makeHost(options?: Options): Instance {
   let nextId = 0
   const dirtyBoundaries = new Set<HostNode>()
   const dirtyBridges = new Set<RenderBridgeCacheEntry>()

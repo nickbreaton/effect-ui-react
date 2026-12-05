@@ -29,7 +29,7 @@ export function renderToString<
 ): Effect.Effect<string, never, Exclude<R | RF | RP, React.Host>> {
   return Effect.scoped(
     Effect.gen(function* () {
-      const host = ReactHost.make()
+      const host = ReactHost.makeHost()
       yield* ReactHost.mountEffect(component, props, host, options)
       return renderReactToString(createElement(host.Root))
     })

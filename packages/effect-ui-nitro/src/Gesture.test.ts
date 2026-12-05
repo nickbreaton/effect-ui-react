@@ -312,7 +312,7 @@ test("View gestureRecognizers reconciles in-place, disposes removed/unmounted re
       )
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -469,7 +469,7 @@ test("View with empty or falsy gestureRecognizers attaches no mount", async () =
       })
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -592,7 +592,7 @@ test("Gesture.pan axis lock wires, updates, and clears gestureRecognizerShouldBe
       )
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)

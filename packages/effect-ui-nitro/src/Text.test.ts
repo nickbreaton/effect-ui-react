@@ -79,7 +79,7 @@ test("Text, ScrollView, ScrollViewContent, and SafeAreaInset render props, child
       )
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)

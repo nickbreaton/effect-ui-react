@@ -74,7 +74,7 @@ test("untouched React subtrees bail out and keep stable handler references acros
       )
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -128,7 +128,7 @@ test("untouched React subtrees bail out and keep stable handler references acros
 })
 
 test("host supports moving and removing existing nodes", () => {
-  const { host, container } = ReactHost.make()
+  const { host, container } = ReactHost.makeHost()
   const a = host.createElement("div", {})
   const b = host.createElement("span", {})
   host.insertBefore(container, a, undefined)
@@ -154,7 +154,7 @@ test.each([
   ["c", "b", "acb"],
   ["c", undefined, "abc"]
 ])("moves %s before %s without duplicating children", (name, before, expected) => {
-  const { host, container } = ReactHost.make()
+  const { host, container } = ReactHost.makeHost()
   const nodes = Object.fromEntries(["a", "b", "c"].map((tag) => [tag, host.createElement(tag, {})]))
   for (const child of Object.values(nodes)) host.insertBefore(container, child, undefined)
   host.insertBefore(container, nodes[name!], before === undefined ? undefined : nodes[before])
@@ -163,7 +163,7 @@ test.each([
 })
 
 test("moves children between parents and rejects a foreign reference before detaching", () => {
-  const { host, container } = ReactHost.make()
+  const { host, container } = ReactHost.makeHost()
   const parent = host.createElement("section", {})
   const child = host.createElement("button", {})
   const sibling = host.createElement("span", {})
@@ -243,7 +243,7 @@ test("per-component React boundaries isolate updates, preserve names, and pass R
         )
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -357,7 +357,7 @@ test("Effect UI slots update cleanly across per-component React boundaries", asy
       })
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -399,7 +399,7 @@ test("Effect UI slots update cleanly across per-component React boundaries", asy
 })
 
 test("detached keepAlive boundaries do not notify while hidden and render fresh state on re-attach", async () => {
-  const { host, container, renderInto } = ReactDomHost.make()
+  const { host, container, renderInto } = ReactDomHost.makeHost()
   const element = document.createElement("div")
   document.body.append(element)
   let unmount!: () => void
@@ -656,7 +656,7 @@ test("onMount supports Mount.makeStream with repeated messages and cleanup under
       )
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -787,7 +787,7 @@ test("onMount works with useImperativeHandle, composed refs, bridged h.component
   })
 
   // 1. SSR renders markup without ever executing `onMount` bodies.
-  const ssrRenderer = ReactHost.make()
+  const ssrRenderer = ReactHost.makeHost()
   const ssrScope = Effect.runSync(Scope.make())
   try {
     await Effect.runPromise(
@@ -1185,7 +1185,7 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
   })
 
   // 1. SSR renders Base UI render callback, nested Effect child, function-as-child, and list items without running onMount.
-  const ssrRenderer = ReactHost.make()
+  const ssrRenderer = ReactHost.makeHost()
   const ssrScope = Effect.runSync(Scope.make())
   try {
     await Effect.runPromise(
@@ -1208,7 +1208,7 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
 
   // 2. Live DOM mount under StrictMode: verify events, Base UI cloneElement, child preservation, onMount changes, and zero React errors.
   const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -1305,7 +1305,7 @@ test("dynamic render callbacks reject Effect UI refs with an actionable error", 
     view: (h) => h.el(Box).children(() => h.div.ref(BadRef))
   })
 
-  const renderer = ReactHost.make()
+  const renderer = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   try {
     Effect.runSync(

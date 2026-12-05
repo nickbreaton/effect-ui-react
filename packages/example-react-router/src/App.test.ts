@@ -137,7 +137,7 @@ test("React Router mounts nested Effect UI routes via h.component, navigates via
 })
 
 test("SSR renderToStaticMarkup renders matched React Router Effect UI route", async () => {
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
 
   try {

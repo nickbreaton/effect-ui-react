@@ -3,7 +3,7 @@ import { Schema, type Layer } from "effect"
 import { React, ReactHost } from "effect-ui-react"
 import { ColorSchemeProvider, type ColorSchemeRequirement } from "./ColorScheme"
 
-export const make = ReactHost.make
+export const makeHost = ReactHost.makeHost
 export type Instance = ReactHost.Instance
 export type Options = ReactHost.Options
 

@@ -22,7 +22,7 @@ const AppLayer = Layer.mergeAll(
   PushPizza.layer
 ).pipe(Layer.provide(BaseServicesLayer))
 
-const host = NitroHost.make()
+const host = NitroHost.makeHost()
 registerApp(host.Root)
 
 NitroHost.mount(App, {}, host).pipe(

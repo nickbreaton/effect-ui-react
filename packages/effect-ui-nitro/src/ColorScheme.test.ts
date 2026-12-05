@@ -106,7 +106,7 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
     update: ($) => $.model,
     view: (h) => ColorSchemeProvider(h, { view: () => RootApp(h, {}) })
   })
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
 
   const container = document.createElement("div")
@@ -181,7 +181,7 @@ test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees
       })
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)

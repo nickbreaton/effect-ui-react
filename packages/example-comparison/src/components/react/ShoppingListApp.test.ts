@@ -113,7 +113,7 @@ async function verifyShoppingListPanel(root: HTMLElement, isReact: boolean) {
 }
 
 test("React renderer panel (Base UI) supports full shopping list workflow", async () => {
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)

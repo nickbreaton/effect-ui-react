@@ -112,7 +112,7 @@ test.each([false, true].flatMap((strict) =>
       )
     })
   })
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -270,7 +270,7 @@ test("user-defined shares owner preserves reads and $.send across h.component an
       })
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -388,7 +388,7 @@ test("nested user-defined shares owner overrides its bridged subtree without aff
       })
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)

@@ -128,7 +128,7 @@ test("nitro-ui View supports fluent props, nested children, refs, and onMount me
         )
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)

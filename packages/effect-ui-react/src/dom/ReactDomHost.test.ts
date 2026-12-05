@@ -2,7 +2,8 @@
 import { Input } from "@base-ui/react/input"
 import { Renderer, UiSchema } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
-import { act } from "react"
+import { act, createElement, Suspense } from "react"
+import { createRoot } from "react-dom/client"
 import { expect, test } from "vitest"
 import { React } from "../index"
 import { ReactDomHost } from "./index"
@@ -55,7 +56,7 @@ test("preserves caret position when editing in the middle of a controlled React 
         )
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -143,7 +144,7 @@ test("preserves caret position when controlled input transforms text (e.g. upper
       })
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -209,3 +210,87 @@ test("preserves caret position when controlled input transforms text (e.g. upper
     element.remove()
   }
 })
+
+test("make renders a tree inside a plain React app, keeps its Layer alive until dispose, and shares one tree", async () => {
+  const lifecycle: Array<string> = []
+  const Services = Layer.effectDiscard(
+    Effect.acquireRelease(
+      Effect.sync(() => lifecycle.push("acquired")),
+      () => Effect.sync(() => lifecycle.push("released"))
+    )
+  )
+  const Msg = UiSchema.TaggedEnum({ Clicked: {} })
+  const Counter = React.component({
+    name: "EmbeddedCounter",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.Number,
+    message: Msg
+  }).make({
+    init: () => 0,
+    update: { Clicked: ($) => $.model + 1 },
+    view: (h, count) =>
+      h.button.props({ type: "button", onClick: h.event(Msg.Clicked()) }).children(`${h.props.label} ${count}`)
+  })
+
+  const embedded = ReactDomHost.make(Counter, { label: "Clicks" }, Services)
+  const app = createElement(
+    "main",
+    null,
+    createElement("h1", null, "Existing app"),
+    createElement(
+      Suspense,
+      { fallback: createElement("p", null, "Loading") },
+      createElement(embedded.Component),
+      createElement(embedded.Component)
+    )
+  )
+
+  const element = document.createElement("div")
+  document.body.append(element)
+  const reactRoot = createRoot(element)
+  const buttons = () => Array.from(element.querySelectorAll("button"), (button) => button.textContent)
+  try {
+    await act(async () => {
+      reactRoot.render(app)
+      await embedded.root
+      await flush()
+    })
+    expect(element.querySelector("h1")?.textContent).toBe("Existing app")
+    expect(buttons()).toEqual(["Clicks 0", "Clicks 0"])
+    // Building the Layer for the mount did not release it.
+    expect(lifecycle).toEqual(["acquired"])
+
+    await act(async () => {
+      element.querySelector("button")!.click()
+      await flush()
+    })
+    expect(buttons()).toEqual(["Clicks 1", "Clicks 1"])
+
+    const root = await embedded.root
+    await act(async () => {
+      root.send(Msg.Clicked())
+      root.setProps({ label: "Taps" })
+      await flush()
+    })
+    expect(buttons()).toEqual(["Taps 2", "Taps 2"])
+
+    await act(() => embedded.dispose())
+    expect(lifecycle).toEqual(["acquired", "released"])
+  } finally {
+    await act(async () => reactRoot.unmount())
+    element.remove()
+  }
+})
+
+test("make sends a failed Layer to the root promise", async () => {
+  const Failing = Layer.effectDiscard(Effect.fail("no services"))
+  const Empty = React.component({ name: "EmbeddedEmpty", model: Schema.Void, message: Schema.Never }).make({
+    init: () => undefined,
+    update: {},
+    view: (h) => h.div
+  })
+  const embedded = ReactDomHost.make(Empty, {}, Failing)
+  await expect(embedded.root).rejects.toBeDefined()
+  await embedded.dispose()
+})
+

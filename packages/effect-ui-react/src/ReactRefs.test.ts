@@ -55,7 +55,7 @@ test("ReactRefs.lookup in a custom Command returns the real mounted DOM Element"
       )
   })
 
-  const renderer = ReactDomHost.make()
+  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)

@@ -187,7 +187,7 @@ test("nitro-ui List bridges Effect UI child components, elements, static rendere
       )
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -290,7 +290,7 @@ test("nitro-ui List bridges refreshControl.onRefresh into Effect UI messages wit
       )
   })
 
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)

@@ -19,7 +19,7 @@ export function checkColorSchemeRequirements() {
     update: ($) => $.model,
     view: (h) => h.span(h.reads.scheme)
   })
-  const host = ReactHost.make()
+  const host = ReactHost.makeHost()
   const missingProvider = ReactHost.mount(Reader, {}, host)
   expectTypeOf<Layer.Services<typeof missingProvider>>().toEqualTypeOf<ColorSchemeRequirement>()
 

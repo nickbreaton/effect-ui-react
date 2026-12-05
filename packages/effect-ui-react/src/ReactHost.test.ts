@@ -1788,7 +1788,7 @@ const RuntimeAuditEmpty = React.component({ name: "RuntimeAuditEmpty", model: Sc
   view: (h) => h.span.children("Ready")
 })
 
-test("make retries suspended mounting without skipping use and remains interactive", async () => {
+test("an embedded component mounts without errors or warnings and remains interactive", async () => {
   let release!: () => void
   const ready = new Promise<void>((resolve) => { release = resolve })
   const Message = UiSchema.TaggedEnum({ Incremented: {} })
@@ -1802,6 +1802,7 @@ test("make retries suspended mounting without skipping use and remains interacti
   document.body.append(element)
   const root = createRoot(element)
   const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
   const render = () => root.render(createElement(StrictMode, null,
     createElement(Suspense, { fallback: "Loading" }, createElement(embedded.Component))))
 
@@ -1818,6 +1819,7 @@ test("make retries suspended mounting without skipping use and remains interacti
     await act(async () => { element.querySelector("button")!.click() })
     expect(element.textContent).toBe("Count: 1")
     expect(errors).not.toHaveBeenCalled()
+    expect(warnings).not.toHaveBeenCalled()
   } finally {
     try {
       await act(async () => {
@@ -1826,6 +1828,7 @@ test("make retries suspended mounting without skipping use and remains interacti
       })
     } finally {
       errors.mockRestore()
+      warnings.mockRestore()
       element.remove()
     }
   }

@@ -1,4 +1,4 @@
-import { createIntrinsicRoot } from "./react-element"
+import { createIntrinsicRoot } from "./react-element.js"
 
 const intrinsicRoots = new Map<string, unknown>()
 

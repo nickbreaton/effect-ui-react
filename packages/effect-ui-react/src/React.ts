@@ -1,6 +1,6 @@
 import { Component, View } from "effect/ui"
 import { Context, type Effect, type Option } from "effect"
-import type { IntrinsicElements } from "./Intrinsics"
+import type { IntrinsicElements } from "./Intrinsics.js"
 import {
   componentProp,
   eventHandler,
@@ -11,9 +11,9 @@ import {
   type EventHelper,
   type IntrinsicBuilder,
   type RenderHelper
-} from "./internal/react-element"
-import { wrapHelper } from "./internal/wrap-helper"
-import { boundaryView, placementsRead, placementsReadKey } from "./internal/child-placement"
+} from "./internal/react-element.js"
+import { wrapHelper } from "./internal/wrap-helper.js"
+import { boundaryView, placementsRead, placementsReadKey } from "./internal/child-placement.js"
 
 export interface HostService {
   /** Completes once any pending React commit has finished. */

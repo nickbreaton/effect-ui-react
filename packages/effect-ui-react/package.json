@@ -1,7 +1,6 @@
 {
   "name": "effect-ui-react",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -11,21 +10,81 @@
     "./internal/*": "./src/internal/*.ts"
   },
   "scripts": {
-    "build": "tsc --noEmit",
-    "test": "vitest run"
-  },
-  "dependencies": {
-    "effect": "4.2.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "prepack": "pnpm run build",
+    "prepublishOnly": "pnpm run check && pnpm test"
   },
   "devDependencies": {
     "@base-ui/react": "^1.9.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "effect": "4.2.0",
     "happy-dom": "^21.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "description": "A renderer-agnostic React host for Effect UI.",
+  "license": "MIT",
+  "author": "Nick Breaton",
+  "homepage": "https://github.com/nickbreaton/effect-ui-react#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nickbreaton/effect-ui-react.git",
+    "directory": "packages/effect-ui-react"
+  },
+  "bugs": {
+    "url": "https://github.com/nickbreaton/effect-ui-react/issues"
+  },
+  "keywords": [
+    "effect",
+    "effect-ui",
+    "react",
+    "typescript"
+  ],
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./dom": {
+        "types": "./dist/dom/index.d.ts",
+        "default": "./dist/dom/index.js"
+      },
+      "./dom/server": {
+        "types": "./dist/dom/server/index.d.ts",
+        "default": "./dist/dom/server/index.js"
+      },
+      "./intrinsics": {
+        "types": "./dist/Intrinsics.d.ts",
+        "default": "./dist/Intrinsics.js"
+      },
+      "./internal/*": {
+        "types": "./dist/internal/*.d.ts",
+        "default": "./dist/internal/*.js"
+      }
+    }
+  },
+  "peerDependencies": {
+    "effect": "~4.2.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "peerDependenciesMeta": {
+    "react-dom": {
+      "optional": true
+    }
   }
 }

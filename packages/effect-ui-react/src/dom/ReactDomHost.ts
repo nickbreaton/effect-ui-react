@@ -3,8 +3,8 @@ import { BrowserHost, Html } from "effect/ui/html"
 import { Context, Effect, Layer, Predicate, type Scope } from "effect"
 import { createElement } from "react"
 import { createRoot, hydrateRoot } from "react-dom/client"
-import type * as React from "../React"
-import * as ReactHost from "../ReactHost"
+import type * as React from "../React.js"
+import * as ReactHost from "../ReactHost.js"
 
 interface PendingSelection {
   readonly element: HTMLInputElement | HTMLTextAreaElement

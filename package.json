@@ -13,7 +13,8 @@
     "dev:raycast": "pnpm --filter example-raycast dev",
     "dev:cloudscape": "pnpm --filter example-cloudscape dev",
     "dev:expo": "pnpm --filter example-expo start",
-    "dev:ssr": "pnpm --filter example-ssr dev"
+    "dev:ssr": "pnpm --filter example-ssr dev",
+    "pack": "pnpm --filter effect-ui-react pack --pack-destination dist"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

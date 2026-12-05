@@ -8,7 +8,7 @@ import {
   type HostBridgeContext,
   type RenderSource,
   type SubtreeHandle
-} from "./react-component-bridge"
+} from "./react-component-bridge.js"
 
 export interface PlacementHandle extends SubtreeHandle {
   readonly attach: (store: BoundaryStore | undefined) => void

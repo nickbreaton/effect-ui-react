@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type Ref as ReactRef
 } from "react"
-import type { IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics"
+import type { IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics.js"
 import {
   ComponentRequirementsSymbol,
   ComponentSymbol,
@@ -23,7 +23,7 @@ import {
   isRenderMarker,
   type BridgedComponent,
   type ComponentPropMarker
-} from "./react-component-bridge"
+} from "./react-component-bridge.js"
 
 function isEffectRef(value: unknown): value is Renderer.Ref<unknown> {
   return (

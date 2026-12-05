@@ -1,7 +1,7 @@
 import { Command, Renderer } from "effect/ui"
 import { BrowserHost, type Html, HtmlCommand } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
-import * as ReactRefs from "../ReactRefs"
+import * as ReactRefs from "../ReactRefs.js"
 
 export type FocusOptions = Html.FocusOptions
 export type ScrollOptions = Html.ScrollOptions

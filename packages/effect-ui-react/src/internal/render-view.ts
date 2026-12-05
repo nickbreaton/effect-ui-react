@@ -1,7 +1,7 @@
 import { type Renderer, View } from "effect/ui"
 import { createElement, Fragment, type Key, type ReactElement, type ReactNode } from "react"
-import { containsComponentMarker, DynamicNodeBridge } from "./react-component-bridge"
-import { toReactElement } from "./to-react-element"
+import { containsComponentMarker, DynamicNodeBridge } from "./react-component-bridge.js"
+import { toReactElement } from "./to-react-element.js"
 
 /**
  * Runtime callbacks supplied by an owning `ReactHost` when rendering dynamic

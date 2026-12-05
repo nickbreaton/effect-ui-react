@@ -15,7 +15,7 @@ import {
   type ReactElement,
   type ReactNode
 } from "react"
-import * as React from "./React"
+import * as React from "./React.js"
 import {
   containsComponentMarker,
   ReactHostContext,
@@ -28,10 +28,10 @@ import {
   type RenderSource,
   type Source,
   type SubtreeHandle
-} from "./internal/react-component-bridge"
-import { makePlacementBridge, type PlacementHandle, type PlacementTarget } from "./internal/child-placement"
-import { renderView } from "./internal/render-view"
-import { type EventHandlerCache, toReactElement } from "./internal/to-react-element"
+} from "./internal/react-component-bridge.js"
+import { makePlacementBridge, type PlacementHandle, type PlacementTarget } from "./internal/child-placement.js"
+import { renderView } from "./internal/render-view.js"
+import { type EventHandlerCache, toReactElement } from "./internal/to-react-element.js"
 
 const useIsomorphicLayoutEffect =
   typeof globalThis !== "undefined" && "document" in globalThis ? useLayoutEffect : useEffect

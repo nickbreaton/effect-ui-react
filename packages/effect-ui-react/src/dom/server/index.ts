@@ -1,1 +1,1 @@
-export * as ReactDomServer from "./ReactDomServer"
+export * as ReactDomServer from "./ReactDomServer.js"

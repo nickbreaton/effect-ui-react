@@ -6,6 +6,17 @@ Take full advantage of the React ecosystem without your agents tripping over the
 
 **Note: This library is still experimental.**
 
+## Installation
+
+```sh
+npm install effect-ui-react effect@~4.2.0 react@^19.3.0
+# Browser rendering and SSR also require React DOM:
+npm install react-dom@^19.3.0
+```
+
+React and Effect are peer dependencies. React DOM is an optional peer, needed only
+for `effect-ui-react/dom` and `effect-ui-react/dom/server`.
+
 ## Usage
 
 Build components similar to Effect UI HTML, but targeting a React virtual DOM instead:
@@ -274,3 +285,22 @@ Match initial component output and props on both sides. Provide services separat
 - **`React.Host.afterCommit`:** waits for pending React commits before imperative work.
 
 Host options include `onBeforeDispatch`, `onAfterCommit`, `head`, and `controlled`; DOM hosts also accept `document`.
+
+## Package preparation
+
+From the repository root:
+
+```sh
+pnpm --filter effect-ui-react check
+pnpm --filter effect-ui-react test
+pnpm pack:react
+```
+
+`pack:react` builds and creates `dist/effect-ui-react-<version>.tgz` locally; it does
+not publish. The archive contains compiled ESM, TypeScript declarations, the
+README and the MIT license. Tests and typecheck fixtures are excluded.
+
+Workspace exports target source files for development. Use **pnpm** to pack or
+publish: `publishConfig.exports` switches the archive's exports to compiled
+files, including the separate DOM and server entry points. `prepack` rebuilds
+the package, and `prepublishOnly` runs typechecking and unit tests.

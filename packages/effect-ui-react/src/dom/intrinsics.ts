@@ -1,6 +1,6 @@
 import type { JSX } from "react"
 
-declare module "../Intrinsics" {
+declare module "../Intrinsics.js" {
   interface IntrinsicElements extends JSX.IntrinsicElements {}
 
   interface VoidIntrinsicElements {

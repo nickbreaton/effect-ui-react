@@ -1,4 +1,4 @@
-> [!WARN]
+> [!WARNING]
 > This package should only be a source for inspiration at the moment, both upstream projects are too unstable to support.
 
 # effect-ui-nitro

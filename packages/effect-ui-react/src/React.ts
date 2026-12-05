@@ -111,15 +111,26 @@ const defineBase = Component.withElements<Elements>(vocabulary)
  * shared owners, collected reports and locally provided services.
  */
 export const component: Component.Define<Elements> = ((
-  options: Parameters<Component.Define<Elements>>[0]
+  options: Parameters<Component.Define<Elements>>[0] | Component.Any,
+  extra?: object
 ) => {
+  const isLogic = Component.isComponent(options) && "~logic" in options
+  const definition = isLogic ? options.definition : options as Parameters<Component.Define<Elements>>[0]
+  const name = definition.name
   // Every component reads the placements React descendants registered for it,
   // so it can declare them as its own children without a wrapper component.
   const withPlacements = {
-    ...options,
-    reads: { ...options.reads, [placementsReadKey]: placementsRead(options.name) }
-  } as unknown as typeof options
-  const def = defineBase(withPlacements)
+    ...definition,
+    reads: { ...definition.reads, [placementsReadKey]: placementsRead(name) }
+  }
+  // Logic carries non-enumerable markers. Inherit them without changing the
+  // original component, which other hosts can still finish independently.
+  const input = isLogic
+    ? Object.create(options, { definition: { value: withPlacements } })
+    : withPlacements
+  const def = (defineBase as unknown as (options: unknown, extra?: object) => {
+    make: (rest: Record<string, unknown>) => unknown
+  })(input, extra)
   const makeBase = def.make as (rest: Record<string, unknown>) => unknown
   ;(def as { make: unknown }).make = (rest: Record<string, unknown>) => {
     if (typeof rest.view !== "function") {
@@ -130,7 +141,7 @@ export const component: Component.Define<Elements> = ((
     return makeBase({
       ...rest,
       view: (h: unknown, model: unknown) =>
-        boundaryView(def.name, h as View.Helper<any, any>, userView(wrapHelper(h as object), model))
+        boundaryView(name, h as View.Helper<any, any>, userView(wrapHelper(h as object), model))
     })
   }
   return def

@@ -32,6 +32,10 @@ export function isEventMarker(value: unknown): value is EventMarker {
 // `items\0` + `0\0onDismiss`. Top-level prop names never contain it.
 export const PROP_PATH_SEPARATOR = "\u0000"
 
+// Markers may be nested through at most five prop containers. Besides bounding
+// the work, this keeps circular plain objects from overflowing the stack.
+export const MAX_NESTED_PROP_DEPTH = 5
+
 export type RenderSpec =
   | { readonly kind: "view"; readonly view: View.Input<any, any> }
   | {
@@ -47,11 +51,11 @@ export function isRenderMarker(value: unknown): value is RenderMarker {
   return Predicate.isObject(value) && RenderSymbol in value
 }
 
-// Arrays and object literals, never class instances or React elements, so
-// prop data such as Dates or library objects is left alone.
+// Arrays and object literals, never class instances or React objects (including
+// forwardRef and memo component types, which may carry circular metadata).
 export function isNestedPropsContainer(value: unknown): value is object {
   if (Array.isArray(value)) return true
-  if (!Predicate.isObject(value) || isValidElement(value)) return false
+  if (!Predicate.isObject(value) || "$$typeof" in value || isValidElement(value)) return false
   const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
 }
@@ -95,10 +99,14 @@ export function isComponentMarker(value: unknown): value is ComponentMarker {
 
 /** Whether a prop value is, or nests inside arrays and object literals, an `h.component(...)` marker. */
 export function containsComponentMarker(value: unknown): boolean {
+  return containsComponentMarkerAtDepth(value, 0)
+}
+
+function containsComponentMarkerAtDepth(value: unknown, depth: number): boolean {
   if (isComponentMarker(value)) return true
-  if (!isNestedPropsContainer(value)) return false
+  if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return false
   for (const entry of Object.values(value)) {
-    if (containsComponentMarker(entry)) return true
+    if (containsComponentMarkerAtDepth(entry, depth + 1)) return true
   }
   return false
 }

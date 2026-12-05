@@ -12,11 +12,32 @@ import {
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
-import { createBridgedEffectComponent, createRenderBridgeEntry } from "./react-component-bridge"
+import {
+  ComponentSymbol,
+  containsComponentMarker,
+  createBridgedEffectComponent,
+  createRenderBridgeEntry
+} from "./react-component-bridge"
 import { React, ReactHost } from "../index"
 import { ReactDomCommand, ReactDomHost } from "../dom/index"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+test("component marker scans leave React objects opaque and stop after five levels", () => {
+  const marker = { [ComponentSymbol]: {} }
+  const styled: Record<string, unknown> = { $$typeof: Symbol.for("react.forward_ref"), marker }
+  styled.__emotion_real = styled
+  expect(containsComponentMarker(styled)).toBe(false)
+
+  const circular: Record<string, unknown> = {}
+  circular.self = circular
+  expect(containsComponentMarker(circular)).toBe(false)
+
+  let nested: unknown = marker
+  for (let depth = 0; depth < 5; depth++) nested = [nested]
+  expect(containsComponentMarker(nested)).toBe(true)
+  expect(containsComponentMarker([nested])).toBe(false)
+})
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
 

@@ -14,6 +14,7 @@ import {
   ComponentRequirementsSymbol,
   ComponentSymbol,
   EventSymbol,
+  MAX_NESTED_PROP_DEPTH,
   PROP_PATH_SEPARATOR,
   RenderSymbol,
   isEffectComponent,
@@ -410,10 +411,10 @@ const renderDispatchIdentity = (msg: unknown) => msg
 
 // Markers can sit anywhere in a prop's object literals and arrays, such as
 // `columnDefinitions: [{ cell: h.render((item) => ...) }]`.
-function hasNestedRenderMarkers(value: unknown): boolean {
-  if (!isNestedPropsContainer(value)) return false
+function hasNestedRenderMarkers(value: unknown, depth = 0): boolean {
+  if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return false
   for (const entry of Object.values(value)) {
-    if (isRenderMarker(entry) || hasNestedRenderMarkers(entry)) return true
+    if (isRenderMarker(entry) || hasNestedRenderMarkers(entry, depth + 1)) return true
   }
   return false
 }
@@ -421,8 +422,8 @@ function hasNestedRenderMarkers(value: unknown): boolean {
 // Event handlers can sit there too, such as
 // `items: [{ onDismiss: h.event(...) }]`. Each one is registered under its
 // path, and the React element gets a stable callback at that path.
-function onNestedEvents(builder: AnyBuilder, value: unknown, path: string): AnyBuilder {
-  if (!isNestedPropsContainer(value)) return builder
+function onNestedEvents(builder: AnyBuilder, value: unknown, path: string, depth = 0): AnyBuilder {
+  if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return builder
   let current = builder
   for (const [key, entry] of Object.entries(value)) {
     const entryPath = `${path}${PROP_PATH_SEPARATOR}${key}`
@@ -430,7 +431,7 @@ function onNestedEvents(builder: AnyBuilder, value: unknown, path: string): AnyB
       const { handler, options } = entry[EventSymbol]
       current = View.ElementBuilder.prototype.on.call(current, entryPath, wrapEventHandler(handler), options)
     } else {
-      current = onNestedEvents(current, entry, entryPath)
+      current = onNestedEvents(current, entry, entryPath, depth + 1)
     }
   }
   return current

@@ -14,6 +14,7 @@ import {
   isComponentMarker,
   isEventMarker,
   isNestedPropsContainer,
+  MAX_NESTED_PROP_DEPTH,
   PROP_PATH_SEPARATOR,
   isRenderMarker,
   RenderSymbol,
@@ -72,18 +73,19 @@ function resolveMarkers(
   path: string,
   renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined,
   resolveComponent: (path: string, marker: ComponentMarker) => unknown,
-  resolveEvent: (path: string) => unknown
+  resolveEvent: (path: string) => unknown,
+  depth = 0
 ): unknown {
   if (isRenderMarker(value)) return resolveRenderMarker(value, renderDynamic)
   if (isComponentMarker(value)) return resolveComponent(path, value)
   // Only nested markers reach here: top-level ones became handlers already.
   if (isEventMarker(value)) return resolveEvent(path)
-  if (!isNestedPropsContainer(value)) return value
+  if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return value
   // Copy only the containers on the path to a marker; untouched data keeps
   // its identity.
   let resolved: Record<string, unknown> | Array<unknown> | undefined
   for (const [key, entry] of Object.entries(value)) {
-    const next = resolveMarkers(entry, `${path}${PROP_PATH_SEPARATOR}${key}`, renderDynamic, resolveComponent, resolveEvent)
+    const next = resolveMarkers(entry, `${path}${PROP_PATH_SEPARATOR}${key}`, renderDynamic, resolveComponent, resolveEvent, depth + 1)
     if (next === entry) continue
     resolved ??= Array.isArray(value) ? [...value] : { ...(value as Record<string, unknown>) }
     ;(resolved as Record<string, unknown>)[key] = next

@@ -2,7 +2,7 @@
 import { Button } from "@base-ui/react/button"
 import { Component, Mount, Renderer, View } from "effect/ui"
 import { Effect, Schema } from "effect"
-import { act, createElement, Fragment, useState, type ComponentType, type ReactNode } from "react"
+import { act, createElement, forwardRef, Fragment, useState, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
@@ -31,6 +31,18 @@ test("can return an ordinary React component and preserve its children prop", ()
   }
   const content = renderView((reactEl(Label) as any).props({ value: 40 }).children("complete"))
   expect(renderToStaticMarkup(content)).toBe("<strong>40% complete</strong>")
+})
+
+test("renders a styled component with circular metadata and circular prop data", () => {
+  const Styled = forwardRef<HTMLDivElement, { config: object }>(({ config }, ref) => {
+    expect(config).toBe(circular)
+    return createElement("div", { ref }, "styled")
+  })
+  Object.assign(Styled, { __emotion_real: Styled })
+  const circular: Record<string, unknown> = {}
+  circular.self = circular
+  const content = renderView((reactEl(Styled) as any).props({ config: circular }))
+  expect(renderToStaticMarkup(content)).toBe("<div>styled</div>")
 })
 
 test("rejects runtime-dependent content, including nested handlers", () => {

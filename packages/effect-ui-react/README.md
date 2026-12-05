@@ -274,31 +274,8 @@ These expose the corresponding Effect UI browser facilities for the React host.
 - **`ReactDomHost.hydrate`:** a scoped Layer attaching to server-rendered markup.
 - **`ReactDomHost.hydrateEffect`:** the scoped Effect form, returning the root.
 
-Match initial component output and props on both sides. Provide services separately; server Models and resources are not transferred to the client.
-
 ### Advanced host integration
 
 - **`ReactHost.makeHost`:** creates a host with a React `Root`, virtual `container`, and renderer `layer` for manual mounting.
 - **`ReactDomHost.makeHost`:** adds browser services and `renderInto` / `hydrateInto`. Manage both React unmounting and the Effect scope.
 - **`React.Host.afterCommit`:** waits for pending React commits before imperative work.
-
-Host options include `onBeforeDispatch`, `onAfterCommit`, `head`, and `controlled`; DOM hosts also accept `document`.
-
-## Package preparation
-
-From the repository root:
-
-```sh
-pnpm --filter effect-ui-react check
-pnpm --filter effect-ui-react test
-pnpm pack:react
-```
-
-`pack:react` builds and creates `dist/effect-ui-react-<version>.tgz` locally; it does
-not publish. The archive contains compiled ESM, TypeScript declarations, the
-README and the MIT license. Tests and typecheck fixtures are excluded.
-
-Workspace exports target source files for development. Use **pnpm** to pack or
-publish: `publishConfig.exports` switches the archive's exports to compiled
-files, including the separate DOM and server entry points. `prepack` rebuilds
-the package, and `prepublishOnly` runs typechecking and unit tests.

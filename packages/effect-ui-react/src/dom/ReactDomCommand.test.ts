@@ -375,3 +375,45 @@ test("updating props and running ReactDomCommand.Select on an already-mounted in
     element.remove()
   }
 })
+
+test("ReactDomCommand.waitForPaint sends its message once the browser has painted", async () => {
+  const Msg = UiSchema.TaggedEnum({ Opened: {}, Painted: {} })
+  const PaintApp = React.component({
+    name: "PaintApp",
+    model: Schema.Literals(["closed", "opening", "open"]),
+    message: Msg
+  }).make({
+    init: () => "closed" as const,
+    update: {
+      Opened: ($) => $.set("opening").run(ReactDomCommand.waitForPaint(() => Msg.Painted())),
+      Painted: ($) => $.set("open")
+    },
+    view: (h, state) =>
+      h.div(
+        h.button.props({ "data-open": "true", onClick: h.event(Msg.Opened()) }).children("Open"),
+        h.span.props({ "data-state": "true" }).children(state)
+      )
+  })
+
+  const frames = vi.spyOn(globalThis, "requestAnimationFrame")
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  try {
+    await act(async () => {
+      await Effect.runPromise(ReactDomHost.mountEffect(PaintApp, {}, element).pipe(Scope.provide(scope)))
+      await flush()
+    })
+    const before = frames.mock.calls.length
+    await clickElement(element.querySelector<HTMLButtonElement>('[data-open="true"]')!, true)
+    await act(flush)
+    expect(element.querySelector('[data-state="true"]')?.textContent).toBe("open")
+    expect(frames.mock.calls.length - before).toBeGreaterThanOrEqual(2)
+  } finally {
+    frames.mockRestore()
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})

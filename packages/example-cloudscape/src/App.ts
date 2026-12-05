@@ -10,6 +10,7 @@ import Container from "@cloudscape-design/components/container"
 import ContentLayout from "@cloudscape-design/components/content-layout"
 import Flashbar from "@cloudscape-design/components/flashbar"
 import Header from "@cloudscape-design/components/header"
+import Link from "@cloudscape-design/components/link"
 import SideNavigation from "@cloudscape-design/components/side-navigation"
 import SpaceBetween from "@cloudscape-design/components/space-between"
 import { Charts } from "./Charts"
@@ -76,15 +77,14 @@ export const App = React.component({
     href: Schema.String,
     orders: Schema.Array(Order),
     ordering: Schema.Boolean,
-    liveCount: Schema.Number,
     flashes: Schema.Array(Flash),
     nextId: Schema.Number
   }),
   message: AppMessage
 }).make({
-  init: () => ({ href: "#/dashboard", orders: initialOrders, ordering: false, liveCount: 0, flashes: [], nextId: 1 }),
+  init: () => ({ href: "#/dashboard", orders: initialOrders, ordering: false, flashes: [], nextId: 1 }),
   subscriptions: () => [
-    Subscription.make("incoming-orders", Stream.tick("3 seconds").pipe(
+    Subscription.make("incoming-orders", Stream.tick("5 seconds").pipe(
       Stream.drop(1),
       Stream.zipWithIndex,
       Stream.map(([, index]) => AppMessage.ReceivedOrder({
@@ -98,7 +98,6 @@ export const App = React.component({
   update: {
     ReceivedOrder: ($, details) => ({
       ...$.model,
-      liveCount: $.model.liveCount + 1,
       orders: [receivedOrder(`#${1001 + $.model.orders.length}`, details), ...$.model.orders]
     }),
     FollowedLink: ($, { href }) => ({ ...$.model, href }),
@@ -195,7 +194,7 @@ export const App = React.component({
               h.el(Header)
                 .props({
                   variant: "h1",
-                  description: `Simulated online orders arrive every 3 seconds. ${model.liveCount} received live.`
+                  description: h.render(h.span.children("Built with ", h.el(Link).props({ href: "https://cloudscape.design" }).children("Cloudscape"), " (", h.code.children("@cloudscape-design/components"), ")."))
                 })
                 .children("Dashboard")
             )

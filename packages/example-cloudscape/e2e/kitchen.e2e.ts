@@ -96,7 +96,7 @@ test("online orders arrive while a manual order is being entered", async ({ page
   const dialog = page.getByRole("dialog")
   await dialog.getByPlaceholder("Ada").fill("Hopper")
 
-  await page.clock.fastForward(3_000)
+  await page.clock.fastForward(5_000)
   await expect(totals(page)).toContainText("Orders43")
   await expect(dialog.getByPlaceholder("Ada")).toHaveValue("Hopper")
   await expect(dialog).toBeVisible()
@@ -109,7 +109,7 @@ test("online orders arrive while a manual order is being entered", async ({ page
   await expect(row(page, "#1043")).toContainText("received")
   await expect(row(page, "#1043")).toContainText("Margherita")
 
-  await page.clock.fastForward(3_000)
+  await page.clock.fastForward(5_000)
   await expect(totals(page)).toContainText("Orders45")
   await expect(row(page, "#1045")).toContainText("Online customer 2")
   await search.fill("Hopper")

@@ -211,3 +211,66 @@ const App = React.component({
 ```
 
 ## API
+
+### React.component and view helpers
+
+- **`React.component`:** normal Effect UI components with a React vocabulary.
+- **`h.el`:** imported React components with inferred props.
+- **`h.event`:** fixed messages or callbacks mapping arguments to messages; supports default prevention. Return `undefined` to send nothing.
+- **`h.render`:** element props and render callbacks. Function-as-child callbacks are adapted automatically.
+- **`h.component`:** component props with stable wrapper identity and forwarded React props.
+
+### Intrinsic elements
+
+- **Shorthands:** `h.div`, `h.input`, `h.svg`, and other tags render intrinsic React elements. `h.el("div")` is the explicit form.
+- **`.props()`:** accepts standard React props, including `className`, `htmlFor`, `style`, and event callbacks adapted with `h.event`.
+- **`.children()`:** supplies text, elements, or Effect UI child components. Void elements such as `input` do not accept children.
+- **`.key()` / `.ref()`:** identify an element and attach a ref.
+- **Custom tags:** import `effect-ui-react/intrinsics` and augment its `IntrinsicElements` interface with your tag names and prop types. Add tags without children to `VoidIntrinsicElements`. The tags must be supported by your React renderer.
+
+### Mounting and embedding
+
+- **`mount`:** a scoped Layer; closing its scope unmounts the tree.
+- **`mountEffect`:** a scoped Effect returning the mounted `Renderer.Root`.
+- **`make`:** starts a tree for embedding in React. Returns `Component`, a `root` Promise, and asynchronous `dispose`.
+
+The returned `Component` uses Suspense while mounting and error boundaries for mounting failures. Every rendered instance shares one Effect tree. Call `make` outside rendering and call `dispose` when its owner ends; React unmounting alone does not dispose it.
+
+`ReactHost` is renderer-agnostic; its mounting functions take a host instance. `ReactDomHost` adds browser services and takes a DOM container. Both accept application props and mount options: `key`, `fallback`, `query`, `head`, and `onEmit`. `make` takes a service Layer instead of a container.
+
+### Refs
+
+- **`ReactRefs.lookup`:** resolves a ref to an `Option` of its mounted target after Effect UI and React commit.
+- **`ReactRefs.withRef`:** applies a callback when that target exists, returning an `Option` of its result.
+
+Declare refs with `Renderer.ref`. Targets can be DOM elements or imperative handles; missing targets return `Option.none`.
+
+### Browser APIs
+
+Import these from `effect-ui-react/dom`:
+
+- **`ReactDomCommand`:** focus, scrolling, measurement, and other DOM actions.
+- **`ReactDomSubscription`:** browser events, media queries, visibility, and connectivity.
+- **`ReactDomKeyboard`:** keyboard helpers.
+- **`ReactDomRouter`:** Effect UI browser routing, separate from React Router.
+- **`ReactDomHead`:** document head entries.
+- **`ReactDomFiles` / `ReactDomImages`:** files and image loading.
+- **`ReactDomScheduler`:** browser scheduling.
+
+These expose the corresponding Effect UI browser facilities for the React host.
+
+### SSR and hydration
+
+- **`ReactDomServer.renderToString`:** renders the first committed tree to HTML and closes its temporary scope. Import from `effect-ui-react/dom/server`.
+- **`ReactDomHost.hydrate`:** a scoped Layer attaching to server-rendered markup.
+- **`ReactDomHost.hydrateEffect`:** the scoped Effect form, returning the root.
+
+Match initial component output and props on both sides. Provide services separately; server Models and resources are not transferred to the client.
+
+### Advanced host integration
+
+- **`ReactHost.makeHost`:** creates a host with a React `Root`, virtual `container`, and renderer `layer` for manual mounting.
+- **`ReactDomHost.makeHost`:** adds browser services and `renderInto` / `hydrateInto`. Manage both React unmounting and the Effect scope.
+- **`React.Host.afterCommit`:** waits for pending React commits before imperative work.
+
+Host options include `onBeforeDispatch`, `onAfterCommit`, `head`, and `controlled`; DOM hosts also accept `document`.

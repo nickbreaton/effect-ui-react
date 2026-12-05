@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
   type ComponentType,
   type ReactElement,
+  type ReactPromise,
   type ReactNode
 } from "react"
 import * as React from "./React.js"
@@ -219,12 +220,11 @@ export function make<
 ): Embedded<Model, Msg, Props> {
   const renderer = options?.renderer ?? makeHost()
   const scope = Scope.makeUnsafe()
-  let mounted = false
   let context: Context.Context<never> = Context.empty()
   // This is an entry point for non-Effect callers. Effect callers use mountEffect.
   // The Layer is built into `scope` rather than with `Effect.provide`, which
   // would release its services as soon as mounting finished.
-  const root = Effect.runPromise(
+  const mounting = Effect.runPromise(
     Effect.gen(function* () {
       const services = yield* Layer.build(layer)
       const fullContext = Context.merge(yield* Effect.context<never>(), services)
@@ -235,13 +235,24 @@ export function make<
       Effect.onError(() => Scope.close(scope, Exit.void))
     ),
     { onFiberStart: (fiber) => { Fiber.runIn(fiber, scope) } }
-  ).then((root) => {
-    mounted = true
-    return root as Renderer.Root<Model, Msg, Props>
+  )
+  const root: Promise<Renderer.Root<Model, Msg, Props>> & ReactPromise<Renderer.Root<Model, Msg, Props>> = Object.assign(mounting.then(
+    (value) => {
+      Object.assign(root, { status: "fulfilled", value })
+      return value
+    },
+    (reason: unknown) => {
+      Object.assign(root, { status: "rejected", reason })
+      throw reason
+    }
+  ), {
+    // React's thenable protocol also lets renderToString read an already mounted
+    // tree synchronously, without first suspending to discover its result.
+    status: "pending" as const
   })
 
   function Component() {
-    if (!mounted) use(root)
+    use(root)
     return createElement(renderer.Root)
   }
 

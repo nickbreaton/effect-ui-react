@@ -4,6 +4,7 @@ import { Command, Component, Mount, Renderer, UiSchema } from "effect/ui"
 import { Context, Effect, Exit, Layer, Option, Queue, Schema, Scope, Stream } from "effect"
 import {
   StrictMode,
+  Suspense,
   act,
   createContext,
   createElement,
@@ -1785,6 +1786,49 @@ const RuntimeAuditEmpty = React.component({ name: "RuntimeAuditEmpty", model: Sc
   init: () => null,
   update: ($) => $.model,
   view: (h) => h.span.children("Ready")
+})
+
+test("make retries suspended mounting without skipping use and remains interactive", async () => {
+  let release!: () => void
+  const ready = new Promise<void>((resolve) => { release = resolve })
+  const Message = UiSchema.TaggedEnum({ Incremented: {} })
+  const Counter = React.component({ name: "SuspendedCounter", model: Schema.Number, message: Message }).make({
+    init: () => 0,
+    update: { Incremented: ($) => $.model + 1 },
+    view: (h, count) => h.button.props({ onClick: h.event(Message.Incremented()) }).children(`Count: ${count}`)
+  })
+  const embedded = ReactHost.make(Counter, {}, Layer.effectDiscard(Effect.promise(() => ready)))
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  const render = () => root.render(createElement(StrictMode, null,
+    createElement(Suspense, { fallback: "Loading" }, createElement(embedded.Component))))
+
+  try {
+    await act(async () => { render() })
+    expect(element.textContent).toBe("Loading")
+
+    await act(async () => {
+      release()
+      await embedded.root
+    })
+    expect(element.textContent).toBe("Count: 0")
+    await act(async () => { render() })
+    await act(async () => { element.querySelector("button")!.click() })
+    expect(element.textContent).toBe("Count: 1")
+    expect(errors).not.toHaveBeenCalled()
+  } finally {
+    try {
+      await act(async () => {
+        root.unmount()
+        await embedded.dispose()
+      })
+    } finally {
+      errors.mockRestore()
+      element.remove()
+    }
+  }
 })
 
 test("make releases acquired services when mounting fails", async () => {

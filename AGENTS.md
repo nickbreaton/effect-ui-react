@@ -21,6 +21,8 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `packages/example-expo`: minimal JS-only Expo (Expo Go) app whose root is a `ReactHost` `Root` rendering React Native components
   - `packages/example-ssr`: Vite dev server rendering a component with `ReactDomServer.renderToString` and hydrating it in the browser with `ReactDomHost.hydrate`
 - Use `.ts` files, not `.tsx`. JSX is disabled in TypeScript.
+- The example apps share a pizzeria theme, but documentation (READMEs, guides, doc comments)
+  does not: keep its examples neutral (products, counters, lists), never pizza-themed.
 - Application code must render through `React.component` using intrinsic
   shorthands (`h.div`, `h.span`, ...), `h.el`, `h.event`, `h.render`, and
   `h.component`; never use JSX or React `createElement` in application code.

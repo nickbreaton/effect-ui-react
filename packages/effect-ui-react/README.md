@@ -4,9 +4,11 @@ A React host for [Effect UI](https://ui.effect.website/). Write Effect UI, rende
 
 Take full advantage of the React ecosystem without your agents tripping over the rules and idiosyncrasies of hooks on every prompt.
 
+**Note: This library is still experimental.**
+
 ## Usage
 
-Build components similar to Effect UI HTML, but targeting a React virtual DOM rather than the DOM directly:
+Build components similar to Effect UI HTML, but targeting a React virtual DOM instead:
 
 ```ts
 import { Effect, Layer, Schema } from "effect"
@@ -99,7 +101,7 @@ const App = React.component({
 })
 ```
 
-However, it's common within the React ecosystem for components to expose additional targets via render props. The `h.render` helper can bridge that into Effect UI:
+However, it's common within the React ecosystem for components to expose additional targets via [render props](https://react.dev/reference/react/cloneElement#passing-data-with-a-render-prop). The `h.render` helper can bridge that into Effect UI:
 
 ```ts
 import { Button } from "@base-ui/react/button"
@@ -148,3 +150,64 @@ const App = React.component({
 ```
 
 Under the hood, this is all still constructed as a React element tree, with Effect UI acting as an external state store.
+
+### Refs
+
+Create a typed ref with `Renderer.ref` and attach it with `.ref`. Use `ReactRefs.withRef` inside a command to access the mounted DOM element or imperative handle:
+
+```ts
+import { Input } from "@base-ui/react/input"
+import { Schema } from "effect"
+import { Command, Renderer } from "effect/ui"
+import { React, ReactRefs } from "effect-ui-react"
+
+const InputRef = Renderer.ref<HTMLInputElement>("Input")
+
+const FocusInput = Command.make("FocusInput", {}, () =>
+  ReactRefs.withRef(InputRef, (input) => input.focus())
+)
+
+const App = React.component({
+  name: "App",
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: ($) => $.set(null).run(FocusInput.make({}).pipe(Command.asNoop)),
+  update: ($) => $.model,
+  view: (h) => h.el(Input).ref(InputRef).props({ "aria-label": "Name" })
+})
+```
+
+### Hooks Compatibility
+
+Ideally, state is handled via Effect UI primitives. However, third-party libraries can still expose hooks in their APIs.
+
+Wrap the hook in a small React component that passes its value to a render prop. Call the hook inside that React component, not inside the Effect UI view:
+
+```ts
+import { useDirection } from "@base-ui/react"
+import { Schema } from "effect"
+import { React } from "effect-ui-react"
+import type { ReactNode } from "react"
+
+function TextDirection(props: { children: (direction: "ltr" | "rtl") => ReactNode }) {
+  return props.children(useDirection())
+}
+
+const App = React.component({
+  name: "App",
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    h.el(TextDirection).children((direction) =>
+      h.p.props({ dir: direction }).children(
+        direction === "ltr" ? "Left to right →" : "← Right to left"
+      )
+    )
+})
+```
+
+## API

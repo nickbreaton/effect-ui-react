@@ -488,7 +488,8 @@ function applyChildren(
 // (same type, key and props), so the whole list converts as Effect UI content.
 function liftReactElements(input: unknown): unknown {
   if (isValidElement(input)) {
-    const builder = reactEl(input.type) as AnyBuilder
+    // Any tag a React element carries is one `reactEl` can build, intrinsic or not.
+    const builder = reactEl(input.type as ElementType) as AnyBuilder
     return applyReactProps(
       input.key === null ? builder : builder.key(input.key),
       input.props as Readonly<Record<string, unknown>>

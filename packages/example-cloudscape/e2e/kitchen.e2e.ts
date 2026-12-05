@@ -5,6 +5,8 @@ const row = (page: Page, id: string) => table(page).getByRole("row").filter({ ha
 const totals = (page: Page) => page.getByText(/^Orders\s*\d+\s*In the oven/)
 
 test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-05T12:00:00Z") })
+  await page.clock.pauseAt(new Date("2026-12-05T12:00:01Z"))
   await page.goto("/")
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible()
 })
@@ -59,6 +61,7 @@ test("notifications can be dismissed", async ({ page }) => {
   await expect(flash).toBeVisible()
 
   await page.getByRole("button", { name: /dismiss/i }).click()
+  await page.clock.runFor(500)
   await expect(flash).toBeHidden()
 })
 
@@ -85,4 +88,30 @@ test.describe("new order", () => {
     await expect(row(page, "#1043")).toContainText("received")
     await expect(totals(page)).toContainText("Orders43")
   })
+})
+
+
+test("online orders arrive while a manual order is being entered", async ({ page }) => {
+  await page.getByRole("button", { name: "New order" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByPlaceholder("Ada").fill("Hopper")
+
+  await page.clock.fastForward(3_000)
+  await expect(totals(page)).toContainText("Orders43")
+  await expect(dialog.getByPlaceholder("Ada")).toHaveValue("Hopper")
+  await expect(dialog).toBeVisible()
+
+  await dialog.getByRole("button", { name: /^Record order/ }).click()
+  await expect(page.getByText("Order #1044 for Hopper sent to Downtown.")).toBeVisible()
+  await expect(totals(page)).toContainText("Orders44")
+  const search = page.getByRole("searchbox", { name: "Find orders" })
+  await search.fill("Online customer")
+  await expect(row(page, "#1043")).toContainText("received")
+  await expect(row(page, "#1043")).toContainText("Margherita")
+
+  await page.clock.fastForward(3_000)
+  await expect(totals(page)).toContainText("Orders45")
+  await expect(row(page, "#1045")).toContainText("Online customer 2")
+  await search.fill("Hopper")
+  await expect(row(page, "#1044")).toContainText("Hopper")
 })

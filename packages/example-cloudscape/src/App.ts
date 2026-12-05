@@ -1,5 +1,5 @@
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Schema, Stream } from "effect"
+import { Subscription, UiSchema } from "effect/ui"
 import { React } from "effect-ui-react"
 import "effect-ui-react/dom"
 import AppLayout from "@cloudscape-design/components/app-layout"
@@ -13,7 +13,7 @@ import Header from "@cloudscape-design/components/header"
 import SideNavigation from "@cloudscape-design/components/side-navigation"
 import SpaceBetween from "@cloudscape-design/components/space-between"
 import { Charts } from "./Charts"
-import { formatPrice, initialOrders, Order, priceOf } from "./data"
+import { formatPrice, initialOrders, LOCATIONS, Order, PIZZAS, priceOf, SIZES } from "./data"
 import { NewOrderModal } from "./NewOrderModal"
 import { OrdersTable } from "./OrdersTable"
 
@@ -23,13 +23,25 @@ const Flash = Schema.Struct({
   content: Schema.String
 })
 
+const OrderDetails = Schema.Struct({
+  customer: Schema.String,
+  pizza: Schema.String,
+  size: Schema.String,
+  location: Schema.String
+})
+
+const receivedOrder = (id: string, details: typeof OrderDetails.Type): Order => ({
+  ...details, id, status: "received", progress: 0, total: priceOf(details.pizza, details.size)
+})
+
 const AppMessage = UiSchema.TaggedEnum({
   FollowedLink: { href: Schema.String },
   RequestedBake: { ids: Schema.Array(Schema.String) },
   RequestedDeliver: { ids: Schema.Array(Schema.String) },
   OpenedNewOrder: {},
   ClosedNewOrder: {},
-  RecordedOrder: { customer: Schema.String, pizza: Schema.String, size: Schema.String, location: Schema.String },
+  RecordedOrder: OrderDetails.fields,
+  ReceivedOrder: OrderDetails.fields,
   DismissedFlash: { id: Schema.String }
 })
 
@@ -64,13 +76,31 @@ export const App = React.component({
     href: Schema.String,
     orders: Schema.Array(Order),
     ordering: Schema.Boolean,
+    liveCount: Schema.Number,
     flashes: Schema.Array(Flash),
     nextId: Schema.Number
   }),
   message: AppMessage
 }).make({
-  init: () => ({ href: "#/dashboard", orders: initialOrders, ordering: false, flashes: [], nextId: 1 }),
+  init: () => ({ href: "#/dashboard", orders: initialOrders, ordering: false, liveCount: 0, flashes: [], nextId: 1 }),
+  subscriptions: () => [
+    Subscription.make("incoming-orders", Stream.tick("3 seconds").pipe(
+      Stream.drop(1),
+      Stream.zipWithIndex,
+      Stream.map(([, index]) => AppMessage.ReceivedOrder({
+        customer: `Online customer ${index + 1}`,
+        pizza: PIZZAS[index % PIZZAS.length]!,
+        size: SIZES[index % SIZES.length]!,
+        location: LOCATIONS[index % LOCATIONS.length]!
+      }))
+    ))
+  ],
   update: {
+    ReceivedOrder: ($, details) => ({
+      ...$.model,
+      liveCount: $.model.liveCount + 1,
+      orders: [receivedOrder(`#${1001 + $.model.orders.length}`, details), ...$.model.orders]
+    }),
     FollowedLink: ($, { href }) => ({ ...$.model, href }),
     RequestedBake: ($, { ids }) => {
       const baking = $.model.orders.filter((order) => ids.includes(order.id) && order.status === "received")
@@ -108,7 +138,7 @@ export const App = React.component({
         ...$.model,
         ordering: false,
         orders: [
-          { id, customer, pizza, size, location, status: "received" as const, progress: 0, total: priceOf(pizza, size) },
+          receivedOrder(id, { customer, pizza, size, location }),
           ...$.model.orders
         ],
         flashes: [
@@ -163,7 +193,10 @@ export const App = React.component({
           .props({
             header: h.render(
               h.el(Header)
-                .props({ variant: "h1", description: "A Cloudscape page rendered by Effect UI components." })
+                .props({
+                  variant: "h1",
+                  description: `Simulated online orders arrive every 3 seconds. ${model.liveCount} received live.`
+                })
                 .children("Dashboard")
             )
           })

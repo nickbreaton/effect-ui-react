@@ -146,10 +146,11 @@ function pizzaBars(range: TimeRange): ReadonlyArray<SizeBar> {
     return {
       title: size,
       type: "bar" as const,
-      data: PIZZAS.map((pizza) => ({
-        x: pizza,
-        y: Math.round(120 * POPULARITY[pizza]! * scale * share * (0.9 + next() * 0.2))
-      }))
+      data: PIZZAS.map((pizza) => {
+        const variation = 0.9 + next() * 0.2
+        const dailyTotal = pizza === "Hawaiian" ? 200 : 120 * POPULARITY[pizza]! * variation
+        return { x: pizza, y: Math.round(dailyTotal * scale * share) }
+      })
     }
   })
 }

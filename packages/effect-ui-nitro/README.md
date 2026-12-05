@@ -1,3 +1,6 @@
+> [!NOTE]
+> This package should only be a source for inspiration at the moment, both projects are too much in flux at the moment.
+
 # effect-ui-nitro
 
 Effect UI component adapters that bridge `effect-ui-react` with [NitroUI](https://nitro-ui.com/).

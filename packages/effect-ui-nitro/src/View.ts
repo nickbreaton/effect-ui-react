@@ -4,12 +4,12 @@ import {
   type ViewRef
 } from "nitro-ui-renderer"
 import type { RefAttributes } from "react"
-import type { React } from "effect-ui-react"
+import type { ElHelper, ReactBuilder, ReactProps } from "effect-ui-react/internal/react-element"
 import * as Gesture from "./Gesture"
 
 type BaseViewProps = Omit<NitroViewProps, "gestureRecognizers">
 
-export type ViewProps<Msg = never> = React.ReactProps<BaseViewProps> & {
+export type ViewProps<Msg = never> = ReactProps<BaseViewProps> & {
   readonly gestureRecognizers?: ReadonlyArray<Gesture.RecognizerInput<Msg>> | undefined
 }
 
@@ -17,7 +17,7 @@ export interface ViewOptions<Msg = never> {
   readonly props?: ViewProps<Msg> | undefined
 }
 
-export type ViewElement<Msg, R = never> = React.ReactBuilder<
+export type ViewElement<Msg, R = never> = ReactBuilder<
   BaseViewProps & RefAttributes<ViewRef>,
   Msg,
   R,
@@ -31,7 +31,7 @@ export type ViewElement<Msg, R = never> = React.ReactBuilder<
  * `.ref(...)`, `.onMount(...)`, and `.children(...)` directly.
  */
 export function View<Msg>(
-  h: { readonly el: React.ElHelper<Msg> },
+  h: { readonly el: ElHelper<Msg> },
   options?: ViewOptions<NoInfer<Msg>>
 ): ViewElement<Msg> {
   let builder: ViewElement<Msg> = h.el(NitroView) as ViewElement<Msg>

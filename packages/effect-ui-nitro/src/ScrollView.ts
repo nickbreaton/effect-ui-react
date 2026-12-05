@@ -4,14 +4,14 @@ import {
   type ViewDefinitionMap
 } from "nitro-ui-renderer"
 import type { RefAttributes } from "react"
-import type { React } from "effect-ui-react"
+import type { ElHelper, ReactBuilder, ReactProps } from "effect-ui-react/internal/react-element"
 import * as Gesture from "./Gesture"
 
 export type ScrollViewRef = ViewDefinitionMap["ScrollView"]["view"]
 
 type BaseScrollViewProps = Omit<NitroScrollViewProps, "gestureRecognizers">
 
-export type ScrollViewProps<Msg = never> = React.ReactProps<BaseScrollViewProps> & {
+export type ScrollViewProps<Msg = never> = ReactProps<BaseScrollViewProps> & {
   readonly gestureRecognizers?: ReadonlyArray<Gesture.RecognizerInput<Msg>> | undefined
 }
 
@@ -19,7 +19,7 @@ export interface ScrollViewOptions<Msg = never> {
   readonly props?: ScrollViewProps<Msg> | undefined
 }
 
-export type ScrollViewElement<Msg, R = never> = React.ReactBuilder<
+export type ScrollViewElement<Msg, R = never> = ReactBuilder<
   BaseScrollViewProps & RefAttributes<ScrollViewRef>,
   Msg,
   R,
@@ -32,7 +32,7 @@ export type ScrollViewElement<Msg, R = never> = React.ReactBuilder<
  * returns a fluent `ReactBuilder` for `.children(...)`, `.props(...)`, `.key(...)`, etc.
  */
 export function ScrollView<Msg>(
-  h: { readonly el: React.ElHelper<Msg> },
+  h: { readonly el: ElHelper<Msg> },
   options?: ScrollViewOptions<NoInfer<Msg>>
 ): ScrollViewElement<Msg> {
   let builder: ScrollViewElement<Msg> = h.el(NitroScrollView) as ScrollViewElement<Msg>

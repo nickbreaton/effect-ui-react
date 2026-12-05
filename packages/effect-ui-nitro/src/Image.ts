@@ -4,14 +4,14 @@ import {
   type ViewDefinitionMap
 } from "nitro-ui-renderer"
 import type { RefAttributes } from "react"
-import type { React } from "effect-ui-react"
+import type { ElHelper, ReactBuilder, ReactProps } from "effect-ui-react/internal/react-element"
 import * as Gesture from "./Gesture"
 
 export type ImageRef = ViewDefinitionMap["Image"]["view"]
 
 type BaseImageProps = Omit<NitroImageProps, "gestureRecognizers">
 
-export type ImageProps<Msg = never> = React.ReactProps<BaseImageProps> & {
+export type ImageProps<Msg = never> = ReactProps<BaseImageProps> & {
   readonly gestureRecognizers?: ReadonlyArray<Gesture.RecognizerInput<Msg>> | undefined
 }
 
@@ -19,7 +19,7 @@ export interface ImageOptions<Msg = never> {
   readonly props?: ImageProps<Msg> | undefined
 }
 
-export type ImageElement<Msg, R = never> = React.ReactBuilder<
+export type ImageElement<Msg, R = never> = ReactBuilder<
   BaseImageProps & RefAttributes<ImageRef>,
   Msg,
   R,
@@ -32,7 +32,7 @@ export type ImageElement<Msg, R = never> = React.ReactBuilder<
  * returns a fluent `ReactBuilder` for `.props(...)`, `.key(...)`, `.ref(...)`, `.onMount(...)`, etc.
  */
 export function Image<Msg>(
-  h: { readonly el: React.ElHelper<Msg> },
+  h: { readonly el: ElHelper<Msg> },
   options?: ImageOptions<NoInfer<Msg>>
 ): ImageElement<Msg> {
   let builder: ImageElement<Msg> = h.el(NitroImage) as ImageElement<Msg>

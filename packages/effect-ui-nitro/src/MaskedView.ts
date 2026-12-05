@@ -5,7 +5,8 @@ import {
   type ViewDefinitionMap
 } from "nitro-ui-renderer"
 import type { ComponentType, RefAttributes } from "react"
-import { React } from "effect-ui-react"
+import { isRenderMarker } from "effect-ui-react/internal/react-component-bridge"
+import type { ChildRequirements, ElHelper, ReactBuilder, ReactProps, RenderHelper } from "effect-ui-react/internal/react-element"
 import * as Gesture from "./Gesture"
 
 export type MaskedViewRef = ViewDefinitionMap["MaskedView"]["view"]
@@ -15,7 +16,7 @@ type BaseMaskedViewProps = Omit<NitroMaskedViewProps, "gestureRecognizers" | "ma
 export type MaskedViewProps<
   Msg = never,
   Mask extends UiView.Input<Msg, unknown> = UiView.Input<Msg, unknown>
-> = React.ReactProps<BaseMaskedViewProps> & {
+> = ReactProps<BaseMaskedViewProps> & {
   /** Effect UI view whose alpha controls content visibility. */
   readonly maskElement: Mask
   readonly gestureRecognizers?: ReadonlyArray<Gesture.RecognizerInput<Msg>> | undefined
@@ -28,7 +29,7 @@ export interface MaskedViewOptions<
   readonly props: MaskedViewProps<Msg, Mask>
 }
 
-export type MaskedViewElement<Msg, R = never> = React.ReactBuilder<
+export type MaskedViewElement<Msg, R = never> = ReactBuilder<
   BaseMaskedViewProps & RefAttributes<MaskedViewRef>,
   Msg,
   R,
@@ -46,18 +47,18 @@ export function MaskedView<
   const Mask extends UiView.Input<NoInfer<Msg>, unknown> = never
 >(
   h: {
-    readonly el: React.ElHelper<Msg>
-    readonly render: React.RenderHelper<Msg>
+    readonly el: ElHelper<Msg>
+    readonly render: RenderHelper<Msg>
   },
   options: MaskedViewOptions<NoInfer<Msg>, Mask>
-): MaskedViewElement<Msg, React.ChildRequirements<Mask>> {
+): MaskedViewElement<Msg, ChildRequirements<Mask>> {
   const { maskElement, gestureRecognizers, ...restProps } = options.props
   let builder: any = h
     .el(NitroMaskedView as unknown as ComponentType<Record<string, unknown>>)
     .props({
       ...restProps,
-      maskElement: React.isRenderMarker(maskElement) ? maskElement : h.render(maskElement)
+      maskElement: isRenderMarker(maskElement) ? maskElement : h.render(maskElement)
     })
   builder = Gesture.applyGestureRecognizers(builder, gestureRecognizers)
-  return builder as MaskedViewElement<Msg, React.ChildRequirements<Mask>>
+  return builder as MaskedViewElement<Msg, ChildRequirements<Mask>>
 }

@@ -6,6 +6,8 @@ import {
 } from "nitro-ui-navigation"
 import type { ComponentProps, ComponentType, ReactNode } from "react"
 import { React } from "effect-ui-react"
+import { type BridgedComponent, type ComponentPropMarker, isEffectComponent } from "effect-ui-react/internal/react-component-bridge"
+import type { ComponentHelper, ElHelper, ReactBuilder } from "effect-ui-react/internal/react-element"
 
 export type ParamListBase = Record<string, object | undefined>
 export type InitialState = ComponentProps<typeof NitroNavigationContainer>["initialState"]
@@ -18,7 +20,7 @@ export interface NavigationContainerOptions {
   readonly props?: NavigationContainerProps | undefined
 }
 
-export type NavigationContainerElement<Msg, R = never> = React.ReactBuilder<
+export type NavigationContainerElement<Msg, R = never> = ReactBuilder<
   { readonly children?: ReactNode },
   Msg,
   R,
@@ -31,7 +33,7 @@ export type NavigationContainerElement<Msg, R = never> = React.ReactBuilder<
  * `ReactBuilder` for `.children(...)`.
  */
 export function NavigationContainer<Msg>(
-  h: { readonly el: React.ElHelper<Msg> },
+  h: { readonly el: ElHelper<Msg> },
   options?: NavigationContainerOptions
 ): NavigationContainerElement<Msg> {
   const builder = h.el(
@@ -59,7 +61,7 @@ export interface StackNavigatorOptions<ParamList extends ParamListBase> {
   readonly props?: StackNavigatorProps<ParamList> | undefined
 }
 
-export type StackNavigatorElement<Msg, R = never> = React.ReactBuilder<
+export type StackNavigatorElement<Msg, R = never> = ReactBuilder<
   { readonly children?: ReactNode },
   Msg,
   R,
@@ -79,16 +81,16 @@ export type EffectScreenComponent<R = any> = Component.Members<
 
 export type StackScreenComponent<R = never> =
   | EffectScreenComponent<R>
-  | React.ComponentPropMarker<any, R>
-  | React.BridgedComponent<any, R>
+  | ComponentPropMarker<any, R>
+  | BridgedComponent<any, R>
   | ComponentType<any>
 
 type ScreenComponentRequirements<C> =
   C extends Component.Members<any, any, any, any, any, infer R, any, any>
     ? R
-    : C extends React.ComponentPropMarker<any, infer R>
+    : C extends ComponentPropMarker<any, infer R>
       ? R
-      : C extends React.BridgedComponent<any, infer R>
+      : C extends BridgedComponent<any, infer R>
         ? R
         : never
 
@@ -112,11 +114,11 @@ export interface StackScreenOptionsArg<
   readonly props: StackScreenProps<ParamList, RouteName, Comp>
 }
 
-export type StackScreenElement<Msg, R = never> = React.ReactBuilder<{}, Msg, R, "$react">
+export type StackScreenElement<Msg, R = never> = ReactBuilder<{}, Msg, R, "$react">
 
 export interface StackNavigator<ParamList extends ParamListBase> {
   readonly Navigator: <Msg>(
-    h: { readonly el: React.ElHelper<Msg> },
+    h: { readonly el: ElHelper<Msg> },
     options?: StackNavigatorOptions<ParamList>
   ) => StackNavigatorElement<Msg>
   readonly Screen: <
@@ -125,8 +127,8 @@ export interface StackNavigator<ParamList extends ParamListBase> {
     const Comp extends StackScreenComponent<any>
   >(
     h: {
-      readonly el: React.ElHelper<Msg>
-      readonly component: React.ComponentHelper<React.Host, React.H<never>>
+      readonly el: ElHelper<Msg>
+      readonly component: ComponentHelper<React.Host, React.H<never>>
     },
     options: StackScreenOptionsArg<ParamList, RouteName, Comp>
   ) => StackScreenElement<Msg, ScreenComponentRequirements<Comp>>
@@ -145,7 +147,7 @@ export function createStackNavigator<
 
   return {
     Navigator<Msg>(
-      h: { readonly el: React.ElHelper<Msg> },
+      h: { readonly el: ElHelper<Msg> },
       options?: StackNavigatorOptions<ParamList>
     ): StackNavigatorElement<Msg> {
       const builder = h.el(
@@ -165,13 +167,13 @@ export function createStackNavigator<
       const Comp extends StackScreenComponent<any>
     >(
       h: {
-        readonly el: React.ElHelper<Msg>
-        readonly component: React.ComponentHelper<React.Host, React.H<never>>
+        readonly el: ElHelper<Msg>
+        readonly component: ComponentHelper<React.Host, React.H<never>>
       },
       options: StackScreenOptionsArg<ParamList, RouteName, Comp>
     ): StackScreenElement<Msg, ScreenComponentRequirements<Comp>> {
       const { component, ...rest } = options.props
-      const bridgedComponent = React.isEffectComponent(component)
+      const bridgedComponent = isEffectComponent(component)
         ? h.component(component as any)
         : component
       return h

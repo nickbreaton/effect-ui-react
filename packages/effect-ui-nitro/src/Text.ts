@@ -4,14 +4,14 @@ import {
   type ViewDefinitionMap
 } from "nitro-ui-renderer"
 import type { RefAttributes } from "react"
-import type { React } from "effect-ui-react"
+import type { ElHelper, ReactBuilder, ReactProps } from "effect-ui-react/internal/react-element"
 import * as Gesture from "./Gesture"
 
 export type TextRef = ViewDefinitionMap["Text"]["view"]
 
 type BaseTextProps = Omit<NitroTextProps, "gestureRecognizers">
 
-export type TextProps<Msg = never> = React.ReactProps<BaseTextProps> & {
+export type TextProps<Msg = never> = ReactProps<BaseTextProps> & {
   readonly gestureRecognizers?: ReadonlyArray<Gesture.RecognizerInput<Msg>> | undefined
 }
 
@@ -19,7 +19,7 @@ export interface TextOptions<Msg = never> {
   readonly props?: TextProps<Msg> | undefined
 }
 
-export type TextElement<Msg, R = never> = React.ReactBuilder<
+export type TextElement<Msg, R = never> = ReactBuilder<
   BaseTextProps & RefAttributes<TextRef>,
   Msg,
   R,
@@ -32,7 +32,7 @@ export type TextElement<Msg, R = never> = React.ReactBuilder<
  * returns a fluent `ReactBuilder` for `.children(...)`, `.props(...)`, `.key(...)`, etc.
  */
 export function Text<Msg>(
-  h: { readonly el: React.ElHelper<Msg> },
+  h: { readonly el: ElHelper<Msg> },
   options?: TextOptions<NoInfer<Msg>>
 ): TextElement<Msg> {
   let builder: TextElement<Msg> = h.el(NitroText) as TextElement<Msg>

@@ -1,57 +1,19 @@
 import { Component, Renderer, View } from "effect/ui"
 import { Context, type Effect, type Option } from "effect"
-import type { IntrinsicElements, VoidIntrinsicElements } from "./Intrinsics"
+import type { IntrinsicElements } from "./Intrinsics"
 import {
   componentProp,
   eventHandler,
   reactEl,
-  ReactElementBuilder,
   renderProp,
-  type ChildRequirements,
   type ComponentHelper,
-  type DataAttributes,
   type ElHelper,
   type EventHelper,
   type IntrinsicBuilder,
-  type IntrinsicElementBuilder,
-  type ReactBuilder,
-  type ReactEventHandler,
-  type ReactProps,
-  type RenderHelper,
-  type VoidIntrinsicTag
+  type RenderHelper
 } from "./internal/react-element"
-import { renderView } from "./internal/render-view"
 import { wrapHelper } from "./internal/wrap-helper"
 import { boundaryView, placementsRead, placementsReadKey } from "./internal/child-placement"
-import {
-  isEffectComponent,
-  isRenderMarker,
-  type BridgedComponent,
-  type ComponentPropMarker
-} from "./internal/react-component-bridge"
-
-export { ReactElementBuilder, renderView }
-// For renderer adapters (such as `effect-ui-nitro`) that wrap component and
-// render-prop markers.
-export { isEffectComponent, isRenderMarker }
-export type {
-  BridgedComponent,
-  ChildRequirements,
-  ComponentPropMarker,
-  ComponentHelper,
-  DataAttributes,
-  ElHelper,
-  EventHelper,
-  IntrinsicBuilder,
-  IntrinsicElementBuilder,
-  IntrinsicElements,
-  ReactBuilder,
-  ReactEventHandler,
-  ReactProps,
-  RenderHelper,
-  VoidIntrinsicElements,
-  VoidIntrinsicTag
-}
 
 export interface HostService {
   /** Completes once any pending React commit has finished. */

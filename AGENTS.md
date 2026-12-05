@@ -12,7 +12,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 
 - Workspace packages live under `packages/`:
   - `packages/effect-ui-react`: core library (`effect-ui-react`, `effect-ui-react/dom`, and `effect-ui-react/dom/server`)
-  - `packages/effect-ui-nitro`: NitroUI convenience components and `NitroHost` (`effect-ui-nitro`), built on the public `effect-ui-react` API
+  - `packages/effect-ui-nitro`: NitroUI convenience components and `NitroHost` (`effect-ui-nitro`), a renderer adapter built on `effect-ui-react`
   - `packages/example-comparison`: side-by-side DOM (`effect/ui/kit`) vs React (`@base-ui/react`) shopping list app
   - `packages/example-react-router`: React Router v7 example using `h.component` on `<Route Component={...} />`
   - `packages/example-nitro-ui`: NitroUI iOS app (`EffectPizza`) driven by renderer-agnostic `effect-ui-react` (zero `react-dom`, zero React components)
@@ -39,8 +39,12 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   (exported as `effect-ui-react/dom/server`), not re-exported from `effect-ui-react/dom`,
   so browser bundles never pull in `react-dom/server`.
 - Put all NitroUI convenience components and helpers in `packages/effect-ui-nitro/src/`
-  (exported as `effect-ui-nitro`). It imports only the public `effect-ui-react`
-  API, never its `internal/` modules.
+  (exported as `effect-ui-nitro`).
+- Keep `effect-ui-react`'s public modules (`React`, `ReactHost`, `ReactRefs`, the `dom`
+  modules) to what applications use. Builder and helper types, marker guards and other
+  pieces only renderer adapters need stay in `internal/`, reached through the
+  `effect-ui-react/internal/*` package export. Only renderer adapters (such as
+  `effect-ui-nitro`) may import from it, never application code or examples.
 
 # End-to-end tests
 

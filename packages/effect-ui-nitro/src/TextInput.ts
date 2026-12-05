@@ -4,7 +4,7 @@ import {
   type TextInputProps as NitroTextInputProps
 } from "nitro-ui-renderer"
 import type { ComponentType } from "react"
-import type { React } from "effect-ui-react"
+import type { ElHelper, EventHelper, ReactBuilder, ReactEventHandler, ReactProps } from "effect-ui-react/internal/react-element"
 import * as Gesture from "./Gesture"
 
 type BaseTextInputProps = Omit<
@@ -12,19 +12,19 @@ type BaseTextInputProps = Omit<
   "gestureRecognizers" | "onTextChanged" | "onSelectionChanged"
 >
 
-export type TextInputProps<Msg = never> = React.ReactProps<BaseTextInputProps> & {
+export type TextInputProps<Msg = never> = ReactProps<BaseTextInputProps> & {
   readonly gestureRecognizers?: ReadonlyArray<Gesture.RecognizerInput<Msg>> | undefined
   /** Message or callback dispatched when native text or marked-text changes. */
-  readonly onTextChanged?: React.ReactEventHandler<Msg, [TextInputChange]> | undefined
+  readonly onTextChanged?: ReactEventHandler<Msg, [TextInputChange]> | undefined
   /** Message or callback dispatched when native selection or marked-text changes. */
-  readonly onSelectionChanged?: React.ReactEventHandler<Msg, [TextInputChange]> | undefined
+  readonly onSelectionChanged?: ReactEventHandler<Msg, [TextInputChange]> | undefined
 }
 
 export interface TextInputOptions<Msg = never> {
   readonly props?: TextInputProps<Msg> | undefined
 }
 
-export type TextInputElement<Msg, R = never> = React.ReactBuilder<
+export type TextInputElement<Msg, R = never> = ReactBuilder<
   BaseTextInputProps,
   Msg,
   R,
@@ -39,8 +39,8 @@ export type TextInputElement<Msg, R = never> = React.ReactBuilder<
  */
 export function TextInput<Msg>(
   h: {
-    readonly el: React.ElHelper<Msg>
-    readonly event: React.EventHelper<Msg>
+    readonly el: ElHelper<Msg>
+    readonly event: EventHelper<Msg>
   },
   options?: TextInputOptions<NoInfer<Msg>>
 ): TextInputElement<Msg> {

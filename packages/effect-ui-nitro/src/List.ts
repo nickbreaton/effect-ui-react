@@ -7,7 +7,8 @@ import {
   type ListProps as NitroListProps,
   type RefreshControl as NitroRefreshControl
 } from "nitro-ui-renderer"
-import { React } from "effect-ui-react"
+import { isRenderMarker } from "effect-ui-react/internal/react-component-bridge"
+import type { ChildRequirements, ElHelper, EventHelper, ReactBuilder, RenderHelper } from "effect-ui-react/internal/react-element"
 
 export type ListRendererInfo<Types, Type extends keyof Types & string> = {
   readonly item: ListItem<Types, Type>
@@ -24,8 +25,8 @@ export type ListRenderers<Types, Msg> = {
 }
 
 type ListRendererRequirements<T> = T extends (...args: ReadonlyArray<any>) => infer Out
-  ? React.ChildRequirements<Out>
-  : React.ChildRequirements<T>
+  ? ChildRequirements<Out>
+  : ChildRequirements<T>
 
 type ListRenderersRequirements<Renderers> = {
   [K in keyof Renderers]: ListRendererRequirements<Renderers[K]>
@@ -65,7 +66,7 @@ export interface ListOptions<
   readonly renderers: Renderers
 }
 
-export type ListElement<Types, Msg, R = never> = React.ReactBuilder<
+export type ListElement<Types, Msg, R = never> = ReactBuilder<
   BaseListProps<Types>,
   Msg,
   R,
@@ -99,15 +100,15 @@ export function List<
   const Renderers extends ListRenderers<NoInfer<Types>, Msg>
 >(
   h: {
-    readonly el: React.ElHelper<Msg>
-    readonly event: React.EventHelper<Msg>
-    readonly render: React.RenderHelper<Msg>
+    readonly el: ElHelper<Msg>
+    readonly event: EventHelper<Msg>
+    readonly render: RenderHelper<Msg>
   },
   options: ListOptions<Types, Msg, Renderers & RejectExcessRenderers<NoInfer<Renderers>, Types>>
 ): ListElement<Types, Msg, ListRenderersRequirements<Renderers>> {
   const bridgedRenderers: Record<string, unknown> = {}
   for (const [type, entry] of Object.entries(options.renderers)) {
-    if (React.isRenderMarker(entry)) {
+    if (isRenderMarker(entry)) {
       bridgedRenderers[type] = entry
     } else if (typeof entry === "function") {
       bridgedRenderers[type] = h.render(

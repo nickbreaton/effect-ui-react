@@ -18,12 +18,10 @@
 
 8. **Re-evaluate the `ReactDom*` re-exports**: `ReactDomHead`, `ReactDomFiles`, `ReactDomImages`, `ReactDomKeyboard`, `ReactDomScheduler`, `ReactDomSubscription` and `ReactDomRouter` are each `export * from` an `effect/ui/html` module under a new name. For each, check whether it works unchanged under a React host or needs React-specific behaviour (for example `HtmlHead` with no `document.head` syncing, the head-syncing task above, or `BrowserRouter`'s link handling). Keep a `ReactDom*` module only where it adds or changes something; otherwise decide how apps should reach it, given that React apps never import `effect/ui/html`.
 
-9. **Audit `Effect.run*` calls and `ManagedRuntime`**: Find every `Effect.runSync` / `runPromise` / `runFork` / `runCallback` (and `Runtime.run*`) in the library, `effect-ui-nitro` and the examples that is not at an application's top-level entry point, and replace each with an Effect that runs inside the caller's fiber or with the captured `Context`. Evaluate whether `ManagedRuntime` should be used anywhere at all. The goal: services, `Scope`s, fiber refs and memoized Layers built by the app are never lost or rebuilt because some code started a fresh run with an empty or stale context.
+9. **Audit and support Story, Scene and Play testing**: Audit the three Effect UI testing levels against React components and implement any missing support:
 
-10. **Audit and support Story, Scene and Play testing**: Audit the three Effect UI testing levels against React components and implement any missing support:
+   - **Story**: Drive `update` with messages and resolve Commands by hand, without a runtime or view; cover headless parts with `Story.parts`.
+   - **Scene**: Drive the rendered view with controlled inputs for queries, child events and slots; support finding elements by role, label and text and interacting through React event handlers.
+   - **Play**: Mount the real component tree with Commands and test Layers; support commit synchronization, refs and test-clock control, plus SSR/hydration helpers where applicable.
 
-    - **Story**: Drive `update` with messages and resolve Commands by hand, without a runtime or view; cover headless parts with `Story.parts`.
-    - **Scene**: Drive the rendered view with controlled inputs for queries, child events and slots; support finding elements by role, label and text and interacting through React event handlers.
-    - **Play**: Mount the real component tree with Commands and test Layers; support commit synchronization, refs and test-clock control, plus SSR/hydration helpers where applicable.
-
-    Reuse existing internal tests and NitroUI’s renderer mock. Audit both DOM and renderer-agnostic adapters (such as NitroUI and Raycast), and document what already works, what requires React-specific helpers, and when to use each testing level versus Playwright e2e.
+   Reuse existing internal tests and NitroUI’s renderer mock. Audit both DOM and renderer-agnostic adapters (such as NitroUI and Raycast), and document what already works, what requires React-specific helpers, and when to use each testing level versus Playwright e2e.

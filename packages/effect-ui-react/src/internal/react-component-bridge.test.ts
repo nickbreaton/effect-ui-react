@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Command, Renderer, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Renderer, Subscription, UiSchema } from "effect/ui"
 import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
 import {
   StrictMode,
@@ -574,8 +574,7 @@ test("SSR renderToStaticMarkup renders bridged h.component and internal componen
   const scope = Effect.runSync(Scope.make())
   try {
     await Effect.runPromise(
-      Renderer.mount(SsrApp, {}, host.container).pipe(
-        Effect.provide(host.layer),
+      ReactHost.mountEffect(SsrApp, {}, host).pipe(
         Effect.provideService(Scope.Scope, scope)
       )
     )
@@ -635,4 +634,54 @@ test.each(["component", "render"] as const)("direct root %s bridges update props
     })
   }
   expect(active).toBe(0)
+})
+
+test("standalone React bridges inherit app services and references and close with the host scope", async () => {
+  class Service extends Context.Service<Service, { readonly identity: object }>()("audit/Service") {}
+  const Reference = Context.Reference<string>("audit/Reference", { defaultValue: () => "default" })
+  const identity = {}
+  let builds = 0
+  let releases = 0
+  const observed: Array<readonly [object, string]> = []
+  const layer = Layer.effect(Service, Effect.sync(() => {
+    builds++
+    return { identity }
+  }))
+  const Child = React.component({ name: "ContextAuditChild", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    subscriptions: () => [Subscription.make("audit", Stream.callback<never, never, Service>(() => Effect.acquireRelease(
+      Effect.gen(function* () {
+        const service = yield* Service
+        const reference = yield* Reference
+        observed.push([service.identity, reference])
+      }),
+      () => Effect.sync(() => { releases++ })
+    )))],
+    view: (h) => h.span.children("Child")
+  }).pipe(Component.provide(layer))
+  const host = ReactHost.makeHost()
+  const scope = Scope.makeUnsafe()
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  try {
+    await Effect.runPromise(Layer.buildWithScope(host.layer.pipe(Layer.provide(layer)), scope).pipe(
+      Effect.provideService(Reference, "app reference")
+    ))
+    const BridgedChild = createBridgedEffectComponent(Child)
+    await act(async () => {
+      root.render(createElement(host.Root, null, createElement(BridgedChild), createElement(BridgedChild)))
+    })
+    expect(element.textContent).toBe("ChildChild")
+    expect(builds).toBe(1)
+    expect(observed).toEqual([[identity, "app reference"], [identity, "app reference"]])
+    // The owning scope must release the children even while React remains mounted.
+    await act(() => Effect.runPromise(Scope.close(scope, Exit.void)))
+    expect(releases).toBe(2)
+    await act(async () => root.unmount())
+    expect(releases).toBe(2)
+  } finally {
+    await act(async () => root.unmount())
+    await Effect.runPromise(Scope.close(scope, Exit.void))
+  }
 })

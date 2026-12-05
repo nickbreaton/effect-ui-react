@@ -791,8 +791,7 @@ test("onMount works with useImperativeHandle, composed refs, bridged h.component
   const ssrScope = Effect.runSync(Scope.make())
   try {
     await Effect.runPromise(
-      Renderer.mount(Shell, {}, ssrRenderer.container).pipe(
-        Effect.provide(ssrRenderer.layer),
+      ReactHost.mountEffect(Shell, {}, ssrRenderer).pipe(
         Scope.provide(ssrScope)
       )
     )
@@ -1189,8 +1188,7 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
   const ssrScope = Effect.runSync(Scope.make())
   try {
     await Effect.runPromise(
-      Renderer.mount(App, {}, ssrRenderer.container).pipe(
-        Effect.provide(ssrRenderer.layer),
+      ReactHost.mountEffect(App, {}, ssrRenderer).pipe(
         Scope.provide(ssrScope)
       )
     )
@@ -1781,4 +1779,41 @@ test("one children list mixing a library's React element with Effect UI views re
     })
     element.remove()
   }
+})
+
+const RuntimeAuditEmpty = React.component({ name: "RuntimeAuditEmpty", model: Schema.Null, message: Schema.Never }).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => h.span.children("Ready")
+})
+
+test("make releases acquired services when mounting fails", async () => {
+  let released = 0
+  const layer = Layer.effectDiscard(Effect.gen(function* () {
+    yield* Effect.acquireRelease(Effect.void, () => Effect.sync(() => { released++ }))
+    return yield* Effect.fail("build failed")
+  }))
+  const embedded = ReactHost.make(RuntimeAuditEmpty, {}, layer)
+  await expect(embedded.root).rejects.toBeDefined()
+  expect(released).toBe(1)
+  await embedded.dispose()
+  expect(released).toBe(1)
+})
+
+test("disposing make interrupts pending layer construction and releases its resources", async () => {
+  let acquired = 0
+  let released = 0
+  const layer = Layer.effectDiscard(Effect.gen(function* () {
+    yield* Effect.acquireRelease(
+      Effect.sync(() => { acquired++ }),
+      () => Effect.sync(() => { released++ })
+    )
+    yield* Effect.never
+  }))
+  const embedded = ReactHost.make(RuntimeAuditEmpty, {}, layer)
+  const rejected = expect(embedded.root).rejects.toBeDefined()
+  expect(acquired).toBe(1)
+  await embedded.dispose()
+  await rejected
+  expect(released).toBe(1)
 })

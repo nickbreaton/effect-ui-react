@@ -2,7 +2,7 @@ import { Renderer, Subscription, type View } from "effect/ui"
 import type { Component } from "effect/ui"
 import type * as AsyncResult from "effect/reactivity/AsyncResult"
 import * as AtomRegistry from "effect/reactivity/AtomRegistry"
-import { Context, Effect, Exit, Layer, Option, Predicate, Queue, Schema, Scope, Stream } from "effect"
+import { Context, Effect, Exit, Fiber, Layer, Option, Predicate, Queue, Schema, Scope, Stream } from "effect"
 import {
   createElement,
   Fragment,
@@ -218,15 +218,23 @@ export function make<
   }
 ): Embedded<Model, Msg, Props> {
   const renderer = options?.renderer ?? makeHost()
-  const scope = Effect.runSync(Scope.make())
+  const scope = Scope.makeUnsafe()
   let mounted = false
+  let context: Context.Context<never> = Context.empty()
+  // This is an entry point for non-Effect callers. Effect callers use mountEffect.
   // The Layer is built into `scope` rather than with `Effect.provide`, which
   // would release its services as soon as mounting finished.
   const root = Effect.runPromise(
     Effect.gen(function* () {
-      const context = yield* Layer.build(layer)
-      return yield* mountEffect(component, props, renderer, options).pipe(Effect.provide(context))
-    }).pipe(Scope.provide(scope))
+      const services = yield* Layer.build(layer)
+      const fullContext = Context.merge(yield* Effect.context<never>(), services)
+      context = fullContext
+      return yield* mountEffect(component, props, renderer, options).pipe(Effect.provide(fullContext))
+    }).pipe(
+      Scope.provide(scope),
+      Effect.onError(() => Scope.close(scope, Exit.void))
+    ),
+    { onFiberStart: (fiber) => { Fiber.runIn(fiber, scope) } }
   ).then((root) => {
     mounted = true
     return root as Renderer.Root<Model, Msg, Props>
@@ -240,7 +248,7 @@ export function make<
   return {
     Component,
     root,
-    dispose: () => Effect.runPromise(Scope.close(scope, Exit.void))
+    dispose: () => Effect.runPromiseWith(context)(Scope.close(scope, Exit.void))
   }
 }
 
@@ -868,6 +876,7 @@ export function makeHost(options?: Options): Instance {
 
   const layer: Layer.Layer<Renderer.Renderer | React.Host> = Layer.effectContext(
     Effect.gen(function* () {
+      const outerContext = yield* Effect.context<never>()
       const rendering = yield* Layer.build(rawLayer)
       // Every React.component reads its placements through an Atom, so make
       // sure some AtomRegistry exists without replacing an app-provided one.
@@ -876,30 +885,32 @@ export function makeHost(options?: Options): Instance {
       const built = Option.isSome(existing)
         ? rendering
         : Context.add(rendering, AtomRegistry.AtomRegistry, hostRegistry)
-      attachedContext =
-        attachedContext === undefined ? built : Context.merge(attachedContext, built)
+      attachedContext = Context.merge(outerContext, built)
       return built
     })
   )
 
   function setContext(context: Context.Context<any>) {
-    attachedContext =
-      attachedContext === undefined ? context : Context.merge(attachedContext, context)
+    attachedContext = context
   }
 
   function mountComponent(
     component: EffectComponentAny,
     initialProps: unknown
   ): SubtreeHandle {
+    if (attachedContext === undefined) {
+      throw new Error("Build the React host layer before rendering bridged components")
+    }
+    const parentScope = Context.get(attachedContext, Scope.Scope)
+    const childScope = Scope.forkUnsafe(parentScope)
     const subContainer = node("$root")
     activeRoots.add(subContainer)
-    const childScope = Effect.runSync(Scope.make())
     let mountedRoot: Renderer.Root<any, any, any> | undefined
     let pendingProps: { readonly value: unknown } | undefined
     let closed = false
 
     const ctx = Context.merge(
-      attachedContext ?? Context.empty(),
+      attachedContext,
       Context.make(Scope.Scope, childScope)
     )
 
@@ -921,7 +932,9 @@ export function makeHost(options?: Options): Instance {
       )
     )
 
-    Effect.runFork(mountEffect as Effect.Effect<any, never, never>)
+    // React invokes this outside a fiber. Re-enter with the captured services
+    // and references, and bind suspended mounting to the subtree lifetime.
+    Fiber.runIn(Effect.runForkWith(ctx)(mountEffect), childScope)
 
     return {
       boundary: subContainer.boundary!.store,
@@ -940,7 +953,7 @@ export function makeHost(options?: Options): Instance {
         activeRoots.delete(subContainer)
         flushFirstCommitWaiters(subContainer.boundary!)
         markBoundarySettled(subContainer.boundary!)
-        Effect.runFork(Scope.close(childScope, Exit.void))
+        Effect.runForkWith(ctx)(Scope.close(childScope, Exit.void))
       }
     }
   }

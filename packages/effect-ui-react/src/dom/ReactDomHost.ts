@@ -153,7 +153,7 @@ export function makeHost(options?: Options): Instance {
   const layer = Layer.effectContext(
     Effect.gen(function* () {
       const built = yield* Layer.build(rawLayer)
-      base.setContext(built)
+      base.setContext(Context.merge(yield* Effect.context<never>(), built))
       return built
     })
   )

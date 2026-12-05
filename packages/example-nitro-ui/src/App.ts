@@ -1,4 +1,4 @@
-import { Command, UiSchema } from "effect/ui"
+import { Command, UiSchema, Renderer } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { React, ReactRefs } from "effect-ui-react"
 import {
@@ -224,7 +224,7 @@ const sizes = [
 const dismissKeyboard = () => DismissKeyboard.make().pipe(Command.asNoop)
 
 // The address field keeps its own text, so clearing it goes through its ref.
-const addressInput = React.ref<TextInputRef>("address-input")
+const addressInput = Renderer.ref<TextInputRef>("address-input")
 
 const ClearAddress = Command.make("ClearAddress", {}, () =>
   ReactRefs.lookup(addressInput).pipe(

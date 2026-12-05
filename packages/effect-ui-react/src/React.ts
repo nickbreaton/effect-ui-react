@@ -1,4 +1,4 @@
-import { Component, Renderer, View } from "effect/ui"
+import { Component, View } from "effect/ui"
 import { Context, type Effect, type Option } from "effect"
 import type { IntrinsicElements } from "./Intrinsics"
 import {
@@ -40,12 +40,6 @@ declare module "effect/ui/Command" {
     readonly ReactHost: Host
   }
 }
-
-/**
- * Declares a renderer-agnostic React ref (for intrinsic elements or `useImperativeHandle`).
- */
-export const ref = <Node = unknown>(name: string): Renderer.Ref<Node> =>
-  Renderer.ref<Node>(name)
 
 type ReservedHelperKeys =
   | "props"

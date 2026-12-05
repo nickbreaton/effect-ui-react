@@ -66,10 +66,10 @@ test("React Router mounts nested Effect UI routes via h.component, navigates via
     expect(element.querySelector('[data-page="home"]')).toBeNull()
     expect(element.querySelector('[data-page="notes"]')).not.toBeNull()
     const input = element.querySelector<HTMLInputElement>('[data-input="note"]')!
-    // Navigating to /notes auto-focuses the note input via React.ref + init command.
+    // Navigating to /notes auto-focuses the note input via Renderer.ref + init command.
     expect(document.activeElement).toBe(input)
 
-    // Blur and use the [Focus Input] button to re-focus via React.ref.
+    // Blur and use the [Focus Input] button to re-focus via Renderer.ref.
     input.blur()
     expect(document.activeElement).not.toBe(input)
     await act(async () => {
@@ -102,7 +102,7 @@ test("React Router mounts nested Effect UI routes via h.component, navigates via
       await flush()
     })
 
-    // Submitting re-focuses NoteInput via React.ref.
+    // Submitting re-focuses NoteInput via Renderer.ref.
     expect(document.activeElement).toBe(input)
 
     const updatedNotes = Array.from(element.querySelectorAll('[data-note="true"]')).map(

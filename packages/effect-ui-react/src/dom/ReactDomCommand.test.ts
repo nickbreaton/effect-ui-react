@@ -22,11 +22,11 @@ async function clickElement(target: HTMLElement, isReact: boolean) {
 }
 
 test("HtmlCommand refs work on HTML elements, React components, keyed lists, and missing refs", async () => {
-  const HtmlInput = React.ref<HTMLInputElement>("HtmlInput")
-  const ReactInput = React.ref<HTMLInputElement>("ReactInput")
-  const FormRef = React.ref<HTMLFormElement>("FormRef")
-  const RowButton = React.ref<HTMLButtonElement>("RowButton")
-  const MissingEl = React.ref<HTMLDivElement>("MissingEl")
+  const HtmlInput = Renderer.ref<HTMLInputElement>("HtmlInput")
+  const ReactInput = Renderer.ref<HTMLInputElement>("ReactInput")
+  const FormRef = Renderer.ref<HTMLFormElement>("FormRef")
+  const RowButton = Renderer.ref<HTMLButtonElement>("RowButton")
+  const MissingEl = Renderer.ref<HTMLDivElement>("MissingEl")
 
   const Msg = UiSchema.TaggedEnum({
     FocusReact: {},
@@ -172,7 +172,7 @@ test("HtmlCommand refs work on HTML elements, React components, keyed lists, and
 })
 
 test("ReactDomCommand.focus focuses a newly mounted element in the same update, including under StrictMode", async () => {
-  const RevealInput = React.ref<HTMLInputElement>("RevealInput")
+  const RevealInput = Renderer.ref<HTMLInputElement>("RevealInput")
   const Msg = UiSchema.TaggedEnum({ Open: {} })
 
   const RevealApp = React.component({
@@ -230,7 +230,7 @@ test("ReactDomCommand.focus focuses a newly mounted element in the same update, 
 })
 
 test("ReactDomCommand.measure works on a newly mounted element in the same update", async () => {
-  const Panel = React.ref<HTMLDivElement>("Panel")
+  const Panel = Renderer.ref<HTMLDivElement>("Panel")
   const Msg = UiSchema.TaggedEnum({
     Open: {},
     Measured: { width: Schema.Number, height: Schema.Number }
@@ -307,7 +307,7 @@ test("ReactDomCommand.measure works on a newly mounted element in the same updat
 })
 
 test("updating props and running ReactDomCommand.Select on an already-mounted input in the same update", async () => {
-  const EmailInput = React.ref<HTMLInputElement>("EmailInput")
+  const EmailInput = Renderer.ref<HTMLInputElement>("EmailInput")
   const Msg = UiSchema.TaggedEnum({
     PopulateAndSelect: {},
     Changed: { value: Schema.String }

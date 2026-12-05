@@ -147,8 +147,8 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   expectTypeOf<View.Requirements<typeof withDivShorthandService>>().toEqualTypeOf<"ExampleService">()
 
   // Intrinsic JSX tag shorthands via Proxy (h.div, h.form, h.input, h.hr) + h.el("custom-tag").
-  const inputRef = React.ref<HTMLInputElement>("Draft")
-  const divRef = React.ref<HTMLDivElement>("Box")
+  const inputRef = Renderer.ref<HTMLInputElement>("Draft")
+  const divRef = Renderer.ref<HTMLDivElement>("Box")
   const numRef = Renderer.ref<number>("Num")
 
   h.div

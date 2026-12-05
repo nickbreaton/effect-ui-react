@@ -719,7 +719,7 @@ test("onMount works with useImperativeHandle, composed refs, bridged h.component
   const MountWithRef = Mount.make("MountWithRef", {}, (el: HTMLInputElement) =>
     Effect.sync(() => `mount:${el.tagName}`)
   )
-  const InputRef = React.ref<HTMLInputElement>("MountInputRef")
+  const InputRef = Renderer.ref<HTMLInputElement>("MountInputRef")
   const ReadRefTag = Command.make("ReadRefTag", { args: { ref: Renderer.Ref } }, ({ ref }) =>
     ReactRefs.withRef(ref, (el) => `ref:${(el as HTMLInputElement).tagName}`)
   )
@@ -803,7 +803,7 @@ test("onMount works with useImperativeHandle, composed refs, bridged h.component
     await Effect.runPromise(Scope.close(ssrScope, Exit.void))
   }
 
-  // 2. Live DOM mount runs `onMount` on both HandleBox (with user callback ref) and input (with React.ref).
+  // 2. Live DOM mount runs `onMount` on both HandleBox (with user callback ref) and input (with Renderer.ref).
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -830,7 +830,7 @@ test("onMount works with useImperativeHandle, composed refs, bridged h.component
 })
 
 test("static h.render(view) lifts into $prop with full Effect UI events, refs, onMount, child components, and Base UI cloneElement", async () => {
-  const LinkRef = React.ref<HTMLAnchorElement>("RenderLinkRef")
+  const LinkRef = Renderer.ref<HTMLAnchorElement>("RenderLinkRef")
   const mountLog: Array<string> = []
 
   const TrackLink = Mount.make(
@@ -1011,7 +1011,7 @@ test("static h.render(view) lifts into $prop with full Effect UI events, refs, o
 })
 
 test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneElement + nested Effect children, onMount, StrictMode, and SSR", async () => {
-  const OuterLinkRef = React.ref<HTMLAnchorElement>("OuterBaseUiLink")
+  const OuterLinkRef = Renderer.ref<HTMLAnchorElement>("OuterBaseUiLink")
   const itemMountLog: Array<string> = []
   let ssrMountCalls = 0
 
@@ -1293,7 +1293,7 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
 })
 
 test("dynamic render callbacks reject Effect UI refs with an actionable error", () => {
-  const BadRef = React.ref<HTMLDivElement>("BadDynamicRef")
+  const BadRef = Renderer.ref<HTMLDivElement>("BadDynamicRef")
   const Box = ({ children }: { readonly children: () => ReactNode }) => createElement("div", null, children())
   const App = React.component({
     name: "BadDynamicRefApp",

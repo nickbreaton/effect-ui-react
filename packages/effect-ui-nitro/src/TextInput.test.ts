@@ -31,7 +31,7 @@ beforeEach(() => {
 })
 
 test("TextInput preserves defaultValue/onBeforeTextChange and bridges events, ref, and Gesture recognizers", async () => {
-  const inputRef = React.ref<TextInputRef>("search-input")
+  const inputRef = Renderer.ref<TextInputRef>("search-input")
 
   const ClearInput = Command.make("ClearInput", {}, () =>
     Effect.gen(function* () {

@@ -20,7 +20,7 @@ async function clickElement(target: HTMLElement, isReact: boolean) {
 }
 
 test("ReactRefs.lookup in a custom Command returns the real mounted DOM Element", async () => {
-  const TargetInput = React.ref<HTMLInputElement>("TargetInput")
+  const TargetInput = Renderer.ref<HTMLInputElement>("TargetInput")
   let lookedUp: unknown
 
   const InspectRef = Command.make(
@@ -98,7 +98,7 @@ test("ReactRefs.lookup resolves renderer-agnostic useImperativeHandle refs on cu
     return createElement("output", null, String(value))
   }
 
-  const MeterRef = React.ref<MeterHandle>("Meter")
+  const MeterRef = Renderer.ref<MeterHandle>("Meter")
   const ReadMeter = Command.make(
     "ReadMeter",
     { args: { ref: Renderer.Ref } },
@@ -165,7 +165,7 @@ test("ReactRefs.lookup resolves renderer-agnostic useImperativeHandle refs on cu
 })
 
 test("ReactRefs.withRef resolves a ref issued from root init once React commits", async () => {
-  const AutoInput = React.ref<HTMLInputElement>("AutoInput")
+  const AutoInput = Renderer.ref<HTMLInputElement>("AutoInput")
   let focusedTag = ""
 
   const FocusAndReadTag = Command.make(

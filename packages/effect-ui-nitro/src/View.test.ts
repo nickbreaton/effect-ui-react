@@ -85,7 +85,7 @@ test("nitro-ui View supports fluent props, nested children, refs, and onMount me
     )
   )
 
-  const boxRef = React.ref<MockViewHandle>("box")
+  const boxRef = Renderer.ref<MockViewHandle>("box")
   const resolvedKinds: Array<string> = []
 
   const InspectRef = Command.make("InspectRef", {}, () =>

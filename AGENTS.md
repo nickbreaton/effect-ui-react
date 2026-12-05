@@ -33,8 +33,11 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   zero imports from `react-dom`, `effect/ui/html`, or browser globals.
 - Put all React DOM / browser host code, DOM commands, and browser services
   under `packages/effect-ui-react/src/dom/` (exported as `effect-ui-react/dom`).
-  React app code should import from `effect-ui-react` and `effect-ui-react/dom`,
-  not directly from `effect/ui/html`.
+- React app code imports from these, and nothing else from Effect UI:
+  - `effect/ui` (and `effect/ui/testing`) ✅: components, commands, queries, refs (`Renderer.ref`) and the rest of base Effect UI
+  - `effect-ui-react` ✅: `React.component`, the hosts, `ReactRefs`
+  - `effect-ui-react/dom` ✅ only in a browser environment
+  - `effect/ui/html` and `effect/ui/kit` ❌: these build DOM through Effect UI's own HTML host, not React
 - Put server rendering (`react-dom/server`) under `packages/effect-ui-react/src/dom/server/`
   (exported as `effect-ui-react/dom/server`), not re-exported from `effect-ui-react/dom`,
   so browser bundles never pull in `react-dom/server`.

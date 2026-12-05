@@ -80,7 +80,7 @@ test("React component taking a Component prop mounts Effect UI components via h.
     )
   }
 
-  const PageInput = React.ref<HTMLInputElement>("PageInput")
+  const PageInput = Renderer.ref<HTMLInputElement>("PageInput")
   const PageMsg = UiSchema.TaggedEnum({
     Increment: {},
     Load: {},

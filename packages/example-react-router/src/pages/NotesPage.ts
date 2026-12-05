@@ -1,11 +1,11 @@
-import { Command, UiSchema } from "effect/ui"
+import { Command, UiSchema, Renderer } from "effect/ui"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { React } from "effect-ui-react"
 import { ReactDomCommand } from "effect-ui-react/dom"
 import { AddNote, WatchNotes } from "../notes-store"
 
-const NoteInput = React.ref<HTMLInputElement>("NoteInput")
+const NoteInput = Renderer.ref<HTMLInputElement>("NoteInput")
 
 const Message = UiSchema.TaggedEnum({
   DraftChanged: { value: Schema.String },

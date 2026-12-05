@@ -28,7 +28,7 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
-  "description": "A renderer-agnostic React host for Effect UI.",
+  "description": "A React host for Effect UI. Write Effect UI, render React.",
   "license": "MIT",
   "author": "Nick Breaton",
   "homepage": "https://github.com/nickbreaton/effect-ui-react#readme",

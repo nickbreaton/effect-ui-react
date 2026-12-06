@@ -1,3 +1,5 @@
+Use Conventional Commits (`type: description`, without a scope) for all commit messages.
+
 # Learning more about Effect
 
 This repository uses the Effect Typescript library.

@@ -34,6 +34,7 @@ import {
 import { makePlacementBridge, type PlacementHandle, type PlacementTarget } from "./internal/child-placement.js"
 import { renderView } from "./internal/render-view.js"
 import { type EventHandlerCache, toReactElement } from "./internal/to-react-element.js"
+import { batchReplacedChildren } from "./internal/child-batch.js"
 
 const useIsomorphicLayoutEffect =
   typeof globalThis !== "undefined" && "document" in globalThis ? useLayoutEffect : useEffect
@@ -115,6 +116,8 @@ export interface HostNode {
   renderDispatch?: (msg: unknown) => void
   /** @internal */
   placementBridge?: HostBridgeContext
+  /** @internal Stable insertion group for completely replaced intrinsic children. */
+  childBatchKey?: number
 }
 
 export interface RootProps {
@@ -788,7 +791,14 @@ export function makeHost(options?: Options): Instance {
       normalChildren.push(toReact(child))
     }
     const attachRef = target.props.$hasRef === true
-    return toReactElement(target, normalChildren, {
+    // React searches past every later pending sibling for each placement.
+    // A fresh group avoids that quadratic search on full replacements. Only
+    // intrinsic parents are eligible: React components may inspect children.
+    const batch = target.tag !== "$react" && isValidElement<{ children?: ReactNode }>(target.cached)
+      ? batchReplacedChildren(target.cached.props.children, normalChildren, target.childBatchKey)
+      : undefined
+    if (batch !== undefined) target.childBatchKey = batch.key
+    return toReactElement(target, batch?.children ?? normalChildren, {
       key: target.id,
       binding: target.events,
       getBinding: () => target.events,

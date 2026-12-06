@@ -42,7 +42,8 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `effect/ui` (and `effect/ui/testing`) ✅: components, commands, queries, refs (`Renderer.ref`) and the rest of base Effect UI
   - `effect-ui-react` ✅: `React.component`, the hosts, `ReactRefs`
   - `effect-ui-react/dom` ✅ only in a browser environment
-  - `effect/ui/html` and `effect/ui/kit` ❌: these build DOM through Effect UI's own HTML host, not React
+  - `effect/ui/html` ✅ for browser utilities outside rendering, such as `HtmlKeyboard`; use `ReactDomCommand` from `effect-ui-react/dom` for element actions that need React refs and commits
+  - `effect/ui/html` rendering APIs and `effect/ui/kit` ❌: these build DOM through Effect UI's own HTML host, not React
 - Put server rendering (`react-dom/server`) under `packages/effect-ui-react/src/dom/server/`
   (exported as `effect-ui-react/dom/server`), not re-exported from `effect-ui-react/dom`,
   so browser bundles never pull in `react-dom/server`.

@@ -1,5 +1,5 @@
 import { Command, Renderer } from "effect/ui"
-import { BrowserHost, type Html, HtmlCommand } from "effect/ui/html"
+import { BrowserHost, type Html } from "effect/ui/html"
 import { Effect, Option, Schema } from "effect"
 import * as ReactRefs from "../ReactRefs.js"
 
@@ -203,12 +203,3 @@ export const waitForAnimations = <N extends Element, Msg>(
   ref: Renderer.Ref<N>,
   f: (result: Found) => Msg
 ) => Command.map(WaitForAnimations.make({ ref }), f)
-
-/**
- * Waits two animation frames after the render commit. It needs no element,
- * only the browser's animation frames, which `ReactDomHost` provides, so this
- * is `effect/ui/html`'s own command.
- */
-export const WaitForPaint = HtmlCommand.WaitForPaint
-
-export const waitForPaint = HtmlCommand.waitForPaint

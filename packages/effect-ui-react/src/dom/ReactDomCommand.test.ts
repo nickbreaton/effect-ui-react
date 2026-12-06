@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { Input } from "@base-ui/react/input"
 import { Command, Renderer, UiSchema } from "effect/ui"
+import { HtmlCommand } from "effect/ui/html"
 import { Effect, Exit, Layer, Option, Schema, Scope } from "effect"
 import { StrictMode, act, createElement } from "react"
 import { createRoot } from "react-dom/client"
@@ -376,7 +377,7 @@ test("updating props and running ReactDomCommand.Select on an already-mounted in
   }
 })
 
-test("ReactDomCommand.waitForPaint sends its message once the browser has painted", async () => {
+test("HtmlCommand.waitForPaint sends its message once the browser has painted", async () => {
   const Msg = UiSchema.TaggedEnum({ Opened: {}, Painted: {} })
   const PaintApp = React.component({
     name: "PaintApp",
@@ -385,7 +386,7 @@ test("ReactDomCommand.waitForPaint sends its message once the browser has painte
   }).make({
     init: () => "closed" as const,
     update: {
-      Opened: ($) => $.set("opening").run(ReactDomCommand.waitForPaint(() => Msg.Painted())),
+      Opened: ($) => $.set("opening").run(HtmlCommand.waitForPaint(() => Msg.Painted())),
       Painted: ($) => $.set("open")
     },
     view: (h, state) =>

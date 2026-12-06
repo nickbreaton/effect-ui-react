@@ -252,17 +252,9 @@ Declare refs with `Renderer.ref`. Targets can be DOM elements or imperative hand
 
 ### Browser APIs
 
-Import these from `effect-ui-react/dom`:
+Import `ReactDomCommand` from `effect-ui-react/dom` for focus, scrolling, measurement, and other element actions; it resolves React refs and waits for React to commit before accessing the DOM.
 
-- **`ReactDomCommand`:** focus, scrolling, measurement, and other DOM actions.
-- **`ReactDomSubscription`:** browser events, media queries, visibility, and connectivity.
-- **`ReactDomKeyboard`:** keyboard helpers.
-- **`ReactDomRouter`:** Effect UI browser routing, separate from React Router.
-- **`ReactDomHead`:** document head entries.
-- **`ReactDomFiles` / `ReactDomImages`:** files and image loading.
-- **`ReactDomScheduler`:** browser scheduling.
-
-These expose the corresponding Effect UI browser facilities for the React host.
+For browser utilities outside rendering, import directly from `effect/ui/html`, such as `HtmlKeyboard` for keyboard shortcuts.
 
 ### SSR and hydration
 

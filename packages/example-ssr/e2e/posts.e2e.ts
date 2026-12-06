@@ -96,6 +96,38 @@ test.describe("with JavaScript", () => {
     await expect(like).toHaveText("♥ 8")
   })
 
+  test("number shortcuts toggle likes on visible posts and ignore typing", async ({ page }) => {
+    await page.goto("/")
+    const posts = page.getByRole("listitem")
+    // An initial click also confirms the page is ready for interaction.
+    await posts.nth(0).getByRole("button").click()
+    await expect(posts.nth(0).getByRole("button")).toHaveText("♥ 413")
+
+    for (let index = 0; index < 3; index++) {
+      const like = posts.nth(index).getByRole("button")
+      const pressed = await like.getAttribute("aria-pressed")
+      await page.keyboard.press(`Shift+Digit${index + 1}`)
+      await expect(like).toHaveAttribute("aria-pressed", pressed === "true" ? "false" : "true")
+      await page.keyboard.press(`Shift+Digit${index + 1}`)
+      await expect(like).toHaveAttribute("aria-pressed", pressed!)
+    }
+
+    const filter = page.getByPlaceholder("Filter posts")
+    await filter.fill("oven")
+    await filter.press("Shift+Digit1")
+    await expect(filter).toHaveValue("oven!")
+    await filter.fill("oven")
+    await expect(posts.getByRole("button")).toHaveText("♥ 8")
+
+    await filter.blur()
+    await page.keyboard.press("1")
+    await expect(posts.getByRole("button")).toHaveText("♥ 8")
+    await page.keyboard.press("Shift+Digit1")
+    await expect(posts.getByRole("button")).toHaveText("♥ 9")
+    await page.keyboard.press("Shift+Digit2")
+    await expect(posts.getByRole("button")).toHaveText("♥ 9")
+  })
+
   test("the filter narrows the list and shows an empty state", async ({ page }) => {
     await page.goto("/")
     const filter = page.getByPlaceholder("Filter posts")

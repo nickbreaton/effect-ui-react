@@ -1,9 +1,15 @@
 import { UiSchema } from "effect/ui"
+import { HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { Schema } from "effect"
 import { React } from "effect-ui-react"
 import "effect-ui-react/dom"
 
 const Post = Schema.Struct({ id: Schema.String, title: Schema.String, likes: Schema.Number })
+
+const visiblePosts = (posts: ReadonlyArray<typeof Post.Type>, filter: string) => {
+  const query = filter.trim().toLowerCase()
+  return posts.filter((post) => post.title.toLowerCase().includes(query))
+}
 
 export const AppProps = Schema.Struct({
   renderedAt: Schema.String,
@@ -35,8 +41,7 @@ export const App = React.component({
     ChangedFilter: ($, { filter }) => ({ ...$.model, filter })
   },
   view: (h, model) => {
-    const query = model.filter.trim().toLowerCase()
-    const posts = h.props.posts.filter((post) => post.title.toLowerCase().includes(query))
+    const posts = visiblePosts(h.props.posts, model.filter)
     return h.main.props({ className: "app" }).children(
       h.h1("Server-rendered posts"),
       h.p.props({ className: "meta" }).children(`Rendered on the server at ${h.props.renderedAt}`),
@@ -59,5 +64,19 @@ export const App = React.component({
       ),
       posts.length === 0 ? h.p.props({ className: "meta" }).children("No posts match.") : null
     )
-  }
+  },
+  subscriptions: ({ props, model }) => [
+    HtmlSubscription.onDocument(
+      "keydown",
+      // Match physical number keys: Shift changes event.key to symbols on many layouts.
+      (payload) => HtmlKeyboard.shortcuts(
+        visiblePosts(props.posts, model.filter).slice(0, 9).map((post, index) => ({
+          key: `Digit${index + 1}`,
+          shift: true,
+          message: AppMessage.Liked({ id: post.id })
+        }))
+      )({ ...payload, key: payload.code }),
+      { preventDefault: true }
+    )
+  ]
 })

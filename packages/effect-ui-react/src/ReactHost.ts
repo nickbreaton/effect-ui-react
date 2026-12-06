@@ -778,8 +778,21 @@ export function makeHost(options?: Options): Instance {
     return target.renderDispatch
   }
 
-  function renderPropNode(propNode: HostNode): ReactElement {
+  function hasPropContent(target: HostNode): boolean {
+    if (target.tag === "$text") return target.text !== ""
+    if (target.tag === "$placementScope") return target.children.some(hasPropContent)
+    return true
+  }
+
+  function renderPropNode(propNode: HostNode): ReactElement | undefined {
+    if (!propNode.dirty) return propNode.cached as ReactElement | undefined
+    // Settle descendants even when empty, so later changes can dirty this prop again.
     const children = propNode.children.map(toReact)
+    if (!propNode.children.some(hasPropContent)) {
+      propNode.cached = undefined
+      propNode.dirty = false
+      return undefined
+    }
     const result = children.length === 1 && isValidElement(children[0])
       ? children[0]
       : createElement(Fragment, null, ...children)

@@ -1,5 +1,7 @@
 Use Conventional Commits (`type: description`, without a scope) for all commit messages.
 
+Each unit test file must sit beside and exactly match its source file (`Foo.ts` → `Foo.test.ts`); add cases to that file instead of creating standalone test files for individual behaviors.
+
 # Learning more about Effect
 
 This repository uses the Effect Typescript library.

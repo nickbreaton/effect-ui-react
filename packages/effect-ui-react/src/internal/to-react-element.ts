@@ -86,8 +86,10 @@ function resolveMarkers(
   renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined,
   resolveComponent: (path: string, marker: ComponentMarker) => unknown,
   resolveEvent: (path: string) => unknown,
+  propOverrides: Readonly<Record<string, ReactNode>> | undefined,
   depth = 0
 ): unknown {
+  if (propOverrides !== undefined && Object.hasOwn(propOverrides, path)) return propOverrides[path]
   if (isRenderMarker(value)) return resolveRenderMarker(value, renderDynamic)
   if (isComponentMarker(value)) return resolveComponent(path, value)
   // Only nested markers reach here: top-level ones became handlers already.
@@ -97,7 +99,7 @@ function resolveMarkers(
   // its identity.
   let resolved: Record<string, unknown> | Array<unknown> | undefined
   for (const [key, entry] of Object.entries(value)) {
-    const next = resolveMarkers(entry, `${path}${PROP_PATH_SEPARATOR}${key}`, renderDynamic, resolveComponent, resolveEvent, depth + 1)
+    const next = resolveMarkers(entry, `${path}${PROP_PATH_SEPARATOR}${key}`, renderDynamic, resolveComponent, resolveEvent, propOverrides, depth + 1)
     if (next === entry) continue
     resolved ??= Array.isArray(value) ? [...value] : { ...(value as Record<string, unknown>) }
     ;(resolved as Record<string, unknown>)[key] = next
@@ -184,7 +186,7 @@ export function toReactElement(
 
   for (const [name, value] of Object.entries(node.props)) {
     if (name.startsWith("$")) continue
-    props[name] = resolveMarkers(value, name, renderDynamic, resolveComponent, handlerFor)
+    props[name] = resolveMarkers(value, name, renderDynamic, resolveComponent, handlerFor, propOverrides)
   }
 
   if (componentCache !== undefined) {
@@ -195,7 +197,9 @@ export function toReactElement(
     }
   }
 
-  Object.assign(props, propOverrides)
+  for (const [path, value] of Object.entries(propOverrides ?? {})) {
+    if (!path.includes(PROP_PATH_SEPARATOR)) props[path] = value
+  }
 
   if (key !== undefined) {
     props.key = key

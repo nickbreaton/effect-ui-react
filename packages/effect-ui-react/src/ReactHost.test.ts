@@ -1970,3 +1970,237 @@ test("an embedded component whose Layer needs nothing asynchronous renders witho
     await act(async () => root.unmount())
   }
 })
+
+function Content({ content }: { content?: ReactNode }) {
+  return createElement("section", null, content ? content : "Fallback")
+}
+
+function NestedContent({ options }: { options: { content?: ReactNode } }) {
+  return createElement(Content, { content: options.content })
+}
+
+const DirectSlot = React.component({
+  name: "DirectSlot",
+  model: Schema.Void,
+  message: Schema.Never,
+  slots: ["content"]
+}).make({
+  init: () => undefined,
+  update: {},
+  view: (h) => h.el(Content).props({ content: h.render(h.slots.content) })
+})
+
+const NestedSlot = React.component({
+  name: "NestedSlot",
+  model: Schema.Void,
+  message: Schema.Never,
+  slots: ["content"]
+}).make({
+  init: () => undefined,
+  update: {},
+  view: (h) => h.el(NestedContent).props({ options: { content: h.render(h.slots.content) } })
+})
+
+test.each([
+  { path: "top-level", component: DirectSlot },
+  { path: "nested", component: NestedSlot }
+].flatMap(({ path, component }) => [
+  { path, component, supplied: true },
+  { path, component, supplied: false }
+]))("slot render props support $path content (supplied=$supplied)", async ({ component: Slot, supplied }) => {
+  const App = React.component({
+    name: "SlotPropApp",
+    model: Schema.Void,
+    message: Schema.Never
+  }).make({
+    init: () => undefined,
+    update: {},
+    view: (h) => supplied
+      ? Slot(h, { slots: { content: h.span("Content") } })
+      : Slot(h, {})
+  })
+  const host = ReactHost.makeHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  try {
+    await act(async () => {
+      await Effect.runPromise(ReactHost.mountEffect(App, {}, host).pipe(Scope.provide(scope)))
+      root.render(createElement(host.Root))
+    })
+    expect(element.innerHTML).toBe(supplied
+      ? "<section><span>Content</span></section>"
+      : "<section>Fallback</section>")
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+  }
+})
+
+test.each([
+  ["empty text", "", "Fallback"],
+  ["null", null, "Fallback"],
+  ["undefined", undefined, "Fallback"],
+  ["false", false, "Fallback"],
+  ["empty array", [], "Fallback"],
+  ["zero text", "0", "0"],
+  ["whitespace", " ", " "]
+] as const)("rendered slot props preserve truthiness for %s", async (_name, content, expected) => {
+  const App = React.component({
+    name: "SlotContentApp",
+    model: Schema.Boolean,
+    message: Schema.Literal("Toggle")
+  }).make({
+    init: () => true,
+    update: ($) => !$.model,
+    view: (h, supplied) => h.div(
+      DirectSlot(h, { slots: { content: supplied ? content : null } }),
+      NestedSlot(h, { slots: { content: supplied ? content : null } })
+    )
+  })
+  const host = ReactHost.makeHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  try {
+    let app!: Renderer.Root<boolean, "Toggle", {}>
+    await act(async () => {
+      app = await Effect.runPromise(ReactHost.mountEffect(App, {}, host).pipe(Scope.provide(scope)))
+      root.render(createElement(host.Root))
+    })
+    expect(Array.from(element.querySelectorAll("section"), (section) => section.textContent))
+      .toEqual([expected, expected])
+    await act(async () => { app.send("Toggle") })
+    expect(Array.from(element.querySelectorAll("section"), (section) => section.textContent))
+      .toEqual(["Fallback", "Fallback"])
+    await act(async () => { app.send("Toggle") })
+    expect(Array.from(element.querySelectorAll("section"), (section) => section.textContent))
+      .toEqual([expected, expected])
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+  }
+})
+
+test("static render props in nested arrays preserve child state and events across parent updates", async () => {
+  const untouched = Object.freeze({ label: "unchanged" })
+  function List({ items }: { items: ReadonlyArray<{ content: ReactNode; metadata: typeof untouched }> }) {
+    expect(items[0]!.metadata).toBe(untouched)
+    return createElement("section", null, items[0]!.content)
+  }
+  const Counter = React.component({
+    name: "NestedPropCounter",
+    model: Schema.Number,
+    message: Schema.Literal("Increment")
+  }).make({
+    init: () => 0,
+    update: ($) => $.model + 1,
+    view: (h, count) => h.button.props({ onClick: h.event("Increment") }).children(`Count: ${count}`)
+  })
+  const App = React.component({
+    name: "NestedPropListApp",
+    model: Schema.Boolean,
+    message: Schema.Literal("Toggle")
+  }).make({
+    init: () => true,
+    update: ($) => !$.model,
+    view: (h, visible) => h.div(
+      h.button.props({ onClick: h.event("Toggle") }).children("Toggle"),
+      h.el(List).props({
+        items: Object.freeze([
+          Object.freeze({
+            content: h.render([h.span(visible ? "Visible" : "Hidden"), Counter(h, {})]),
+            metadata: untouched
+          })
+        ])
+      })
+    )
+  })
+  const host = ReactHost.makeHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  try {
+    await act(async () => {
+      await Effect.runPromise(ReactHost.mountEffect(App, {}, host).pipe(Scope.provide(scope)))
+      root.render(createElement(host.Root))
+    })
+    const counter = element.querySelector("section button")!
+    await act(async () => { (counter as HTMLButtonElement).click() })
+    expect(counter.textContent).toBe("Count: 1")
+    await act(async () => { element.querySelector("button")!.click() })
+    expect(element.querySelector("section")!.textContent).toBe("HiddenCount: 1")
+    expect(element.querySelector("section button")).toBe(counter)
+    await act(async () => { (counter as HTMLButtonElement).click() })
+    expect(counter.textContent).toBe("Count: 2")
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+  }
+})
+
+test("nested static render props preserve lazy content identity without allocating dynamic dispatch", async () => {
+  let lazyCalls = 0
+  let leafRenders = 0
+  const receivedContent: ReactNode[] = []
+  function Leaf() {
+    leafRenders++
+    return createElement("span", null, "Stable")
+  }
+  function Frame({ count, options }: { count: number; options: { content: ReactNode } }) {
+    receivedContent.push(options.content)
+    return createElement("section", null, String(count), options.content)
+  }
+  const lazyContent = (h: React.H<"Increment">) => {
+    lazyCalls++
+    return h.el(Leaf)
+  }
+  const lazyTail = (h: React.H<"Increment">) => h.span("Tail")
+  const App = React.component({
+    name: "LazyNestedPropApp",
+    model: Schema.Number,
+    message: Schema.Literal("Increment")
+  }).make({
+    init: () => 0,
+    update: ($) => $.model + 1,
+    view: (h, count) => h.el(Frame).props({
+      count,
+      options: { content: h.render([h.lazy(lazyContent), h.lazy(lazyTail)]) }
+    })
+  })
+  const host = ReactHost.makeHost()
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  try {
+    let app!: Renderer.Root<number, "Increment", {}>
+    await act(async () => {
+      app = await Effect.runPromise(ReactHost.mountEffect(App, {}, host).pipe(Scope.provide(scope)))
+      root.render(createElement(host.Root))
+    })
+    await act(async () => { app.send("Increment") })
+    await act(async () => { app.send("Increment") })
+    expect(element.textContent).toBe("2StableTail")
+    expect(lazyCalls).toBe(1)
+    expect(leafRenders).toBe(1)
+    expect(receivedContent).toHaveLength(3)
+    expect(receivedContent.every((content) => content === receivedContent[0])).toBe(true)
+    const checkDispatch = (node: ReactHost.HostNode): void => {
+      expect(node.renderDispatch).toBeUndefined()
+      expect(node.events?.handlers["$renderDispatch"]).toBeUndefined()
+      node.children.forEach(checkDispatch)
+    }
+    checkDispatch(host.container)
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+  }
+})

@@ -409,34 +409,6 @@ export function renderProp(value: unknown): unknown {
 
 const renderDispatchIdentity = (msg: unknown) => msg
 
-// Markers can sit anywhere in a prop's object literals and arrays, such as
-// `columnDefinitions: [{ cell: h.render((item) => ...) }]`.
-function hasNestedRenderMarkers(value: unknown, depth = 0): boolean {
-  if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return false
-  for (const entry of Object.values(value)) {
-    if (isRenderMarker(entry) || hasNestedRenderMarkers(entry, depth + 1)) return true
-  }
-  return false
-}
-
-// Event handlers can sit there too, such as
-// `items: [{ onDismiss: h.event(...) }]`. Each one is registered under its
-// path, and the React element gets a stable callback at that path.
-function onNestedEvents(builder: AnyBuilder, value: unknown, path: string, depth = 0): AnyBuilder {
-  if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return builder
-  let current = builder
-  for (const [key, entry] of Object.entries(value)) {
-    const entryPath = `${path}${PROP_PATH_SEPARATOR}${key}`
-    if (isEventMarker(entry)) {
-      const { handler, options } = entry[EventSymbol]
-      current = View.ElementBuilder.prototype.on.call(current, entryPath, wrapEventHandler(handler), options)
-    } else {
-      current = onNestedEvents(current, entry, entryPath, depth + 1)
-    }
-  }
-  return current
-}
-
 type AnyBuilder = View.ElementBuilder<any, any, any, any>
 
 function applyRef(builder: AnyBuilder, ref: unknown): AnyBuilder {
@@ -511,6 +483,35 @@ function applyReactProps(
   let propNodes: Array<View.Input<any, any>> | undefined
   let hasRenderCallback = false
 
+  // Collect static views, callbacks and events in one bounded walk. Static
+  // views use host nodes; only callbacks need the dynamic dispatch handler.
+  const visitProp = (value: unknown, path: string, depth = 0): void => {
+    if (isRenderMarker(value)) {
+      const spec = value[RenderSymbol]
+      if (spec.kind === "view") {
+        propNodes ??= []
+        propNodes.push(
+          new View.ContainerBuilder<any, any, Record<string, unknown>>("$prop")
+            .key(`$prop:${path}`)
+            .prop("$propName", path)
+            .children(spec.view)
+        )
+      } else {
+        hasRenderCallback = true
+      }
+      return
+    }
+    if (isEventMarker(value)) {
+      const { handler, options } = value[EventSymbol]
+      current = View.ElementBuilder.prototype.on.call(current, path, wrapEventHandler(handler), options)
+      return
+    }
+    if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return
+    for (const [key, entry] of Object.entries(value)) {
+      visitProp(entry, `${path}${PROP_PATH_SEPARATOR}${key}`, depth + 1)
+    }
+  }
+
   for (const [name, value] of Object.entries(rawProps)) {
     if (name === "key") {
       if (typeof value === "string") current = current.key(value)
@@ -534,36 +535,8 @@ function applyReactProps(
       current = applyChildren(current, [value])
       continue
     }
-    if (isRenderMarker(value)) {
-      const spec = value[RenderSymbol]
-      if (spec.kind === "view") {
-        propNodes ??= []
-        propNodes.push(
-          new View.ContainerBuilder<any, any, Record<string, unknown>>("$prop")
-            .key(`$prop:${name}`)
-            .prop("$propName", name)
-            .children(spec.view)
-        )
-        continue
-      }
-      hasRenderCallback = true
-      current = View.ElementBuilder.prototype.prop.call(current, name, value)
-      continue
-    }
-    if (isEventMarker(value)) {
-      const { handler, options } = value[EventSymbol]
-      current = View.ElementBuilder.prototype.on.call(
-        current,
-        name,
-        wrapEventHandler(handler),
-        options
-      )
-      continue
-    }
-    if (hasNestedRenderMarkers(value)) {
-      hasRenderCallback = true
-    }
-    current = onNestedEvents(current, value, name)
+    visitProp(value, name)
+    if (isEventMarker(value) || (isRenderMarker(value) && value[RenderSymbol].kind === "view")) continue
     current = View.ElementBuilder.prototype.prop.call(current, name, value)
   }
 

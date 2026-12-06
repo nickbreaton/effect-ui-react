@@ -1,7 +1,7 @@
 import { scan } from "react-scan"
 import { BrowserKeyValueStore } from "@effect/platform-browser"
 import { BrowserHost } from "effect/ui/html"
-import { Effect, Exit, Layer, Scope } from "effect"
+import { Effect, Layer } from "effect"
 import { ReactDomHost } from "effect-ui-react/dom"
 import { DomShoppingListApp } from "./components/effect-ui/ShoppingListApp"
 import { ReactShoppingListApp } from "./components/react/ShoppingListApp"
@@ -35,11 +35,4 @@ const Main = Layer.mergeAll(ReactPanel, DomPanel).pipe(
   Layer.provide(BrowserKeyValueStore.layerLocalStorage)
 )
 
-const scope = Effect.runSync(Scope.make())
-await Effect.runPromise(Layer.buildWithScope(Main, scope))
-
-if (import.meta.hot) {
-  import.meta.hot.dispose(async () => {
-    await Effect.runPromise(Scope.close(scope, Exit.void))
-  })
-}
+Main.pipe(Layer.launch, Effect.runFork)

@@ -4,7 +4,7 @@
 
 ### Breaking changes
 
-- Remove the unchanged browser API aliases from `effect-ui-react/dom`. Import their original modules directly from `effect/ui/html`:
+- Remove the unchanged browser API aliases from `effect-ui-react/dom`. Import their original modules directly from `effect/ui/html` ([584b333](https://github.com/nickbreaton/effect-ui-react/commit/584b333)):
 
   | Removed alias | Replacement |
   | --- | --- |
@@ -16,8 +16,15 @@
   | `ReactDomScheduler` | `HtmlScheduler` |
   | `ReactDomSubscription` | `HtmlSubscription` |
 
-- Remove `ReactDomCommand.WaitForPaint` and `ReactDomCommand.waitForPaint`. Use `HtmlCommand.WaitForPaint` and `HtmlCommand.waitForPaint` from `effect/ui/html` instead. Keep using `ReactDomCommand` for element actions that need React refs and commits.
+- Remove `ReactDomCommand.WaitForPaint` and `ReactDomCommand.waitForPaint`. Use `HtmlCommand.WaitForPaint` and `HtmlCommand.waitForPaint` from `effect/ui/html` instead. Keep using `ReactDomCommand` for element actions that need React refs and commits. ([584b333](https://github.com/nickbreaton/effect-ui-react/commit/584b333))
 
-### Examples
+### Fixes
 
-- Add Shift+1–9 shortcuts to toggle likes on visible posts in the SSR example, demonstrating shared browser keyboard utilities with React rendering. Shortcuts follow the filtered list and are inactive while typing in a field.
+- Release event bindings when a subtree is removed so retained React callbacks no longer keep the host tree alive or dispatch events to detached nodes. Reinserting the subtree restores its current bindings. ([6ed1651](https://github.com/nickbreaton/effect-ui-react/commit/6ed1651))
+
+### Performance
+
+- Preserve cached lazy-view identities when no child placement changes are needed, avoiding unnecessary reconciliation. ([7fa0123](https://github.com/nickbreaton/effect-ui-react/commit/7fa0123))
+- Allocate dispatch callbacks for dynamic views only when those views are rendered. ([7fa0123](https://github.com/nickbreaton/effect-ui-react/commit/7fa0123))
+- Batch complete replacements of keyed children under intrinsic elements to avoid quadratic React placement work on large lists. Ordinary edits and reorders preserve surviving children's state, DOM nodes, and refs; imported React components continue to receive their original direct children. ([fc64b7f](https://github.com/nickbreaton/effect-ui-react/commit/fc64b7f))
+- Mark the package as side-effect-free so bundlers can tree-shake unused modules. ([45ae0d9](https://github.com/nickbreaton/effect-ui-react/commit/45ae0d9))

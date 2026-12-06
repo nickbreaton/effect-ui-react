@@ -1,6 +1,10 @@
 import type { JSX } from "react"
 
 declare module "../Intrinsics.js" {
+  interface ElementProps {
+    readonly [key: `data-${string}`]: unknown
+  }
+
   interface IntrinsicElements extends JSX.IntrinsicElements {}
 
   interface VoidIntrinsicElements {

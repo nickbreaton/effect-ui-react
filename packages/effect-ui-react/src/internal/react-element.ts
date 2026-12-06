@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type Ref as ReactRef
 } from "react"
-import type { IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics.js"
+import type { ElementProps, IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics.js"
 import {
   ComponentRequirementsSymbol,
   ComponentSymbol,
@@ -104,10 +104,6 @@ export type RefParam<P> = P extends unknown
     : never
   : never
 
-export type DataAttributes = {
-  readonly [key: `data-${string}`]: unknown
-}
-
 export type ChildRequirements<C> = [C] extends [never]
   ? never
   : [unknown] extends [View.Requirements<C>]
@@ -173,9 +169,11 @@ type WithBridgedComponents<P> = {
   [K in keyof P]: BridgedComponentProp<P[K]>
 }
 
-export type ReactProps<P> = P extends unknown
+type DeclaredReactProps<P> = P extends unknown
   ? Partial<WithBridgedComponents<Omit<P, "children" | "ref" | "key">>>
   : never
+
+export type ReactProps<P> = DeclaredReactProps<P> & Partial<ElementProps>
 
 type PropValueFor<Bag, K extends string> = Bag extends unknown
   ? K extends keyof Bag
@@ -279,7 +277,18 @@ export interface ReactElementBuilder<
 
   prop<
     This,
-    K extends UnionKeys<ReactProps<P>> & string,
+    K extends UnionKeys<DeclaredReactProps<P>> & string,
+    const V extends PropValueFor<DeclaredReactProps<P>, K>
+  >(
+    this: This,
+    name: K,
+    value: V
+  ): View.WithRequirements<This, ExtractRequirement<V> | NestedRecordRequirements<V>>
+  // Keep renderer-added keys separate so declared props retain contextual
+  // inference for nested component callbacks.
+  prop<
+    This,
+    K extends keyof ElementProps & string,
     const V extends PropValueFor<ReactProps<P>, K>
   >(
     this: This,
@@ -332,15 +341,15 @@ type MaybeShorthand<B> = B extends {
   : B
 
 export type IntrinsicBuilder<K extends string, P, Msg> = K extends VoidIntrinsicTag
-  ? ReactBuilder<P & DataAttributes, Msg, never, K>
+  ? ReactBuilder<P, Msg, never, K>
   : "children" extends UnionKeys<P>
     ? AcceptsReactElement<ChildrenPropOf<P>> extends true
-      ? MaybeShorthand<ReactBuilder<P & DataAttributes, Msg, never, K>>
-      : ReactBuilder<P & DataAttributes, Msg, never, K>
-    : ReactBuilder<P & DataAttributes, Msg, never, K>
+      ? MaybeShorthand<ReactBuilder<P, Msg, never, K>>
+      : ReactBuilder<P, Msg, never, K>
+    : ReactBuilder<P, Msg, never, K>
 
 export type IntrinsicElementBuilder<K extends string, P, Msg> = ReactBuilder<
-  P & DataAttributes,
+  P,
   Msg,
   never,
   K
@@ -357,7 +366,7 @@ export interface ElHelper<Msg> {
   >(
     tag: K,
     ...children: C
-  ): ReactBuilder<IntrinsicElements[K] & DataAttributes, Msg, View.Requirements<C[number]>, K>
+  ): ReactBuilder<IntrinsicElements[K], Msg, View.Requirements<C[number]>, K>
   (tag: string): ReactBuilder<
     Record<string, unknown> & { readonly children?: ReactNode },
     Msg,

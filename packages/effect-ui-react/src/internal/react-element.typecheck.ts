@@ -9,6 +9,7 @@ import { Context, Effect, Schema } from "effect"
 import type { ComponentType, ReactElement, ReactNode, Ref } from "react"
 import { expectTypeOf } from "vitest"
 import * as React from "../React"
+import "../dom/intrinsics"
 
 type Message =
   | { readonly _tag: "Changed"; readonly value: string }
@@ -263,6 +264,28 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   h.el(Input).ref((_el) => {}).props({ value: "hi" })
   h.el(StringOnlyText).props({ color: 0xffffffff }).children("Hello")
 
+  // DOM data attributes apply to all React elements, including React components.
+  h.div.prop("data-count", 3)
+  h.input.props({ "data-testid": "input" })
+  h.el("span", "Label").props({ "data-testid": "label" })
+  h.el("custom-tag").prop("data-active", true)
+  h.el(Optional).props({ "data-testid": "optional" }).prop("data-count", 3)
+  h.el(Required).props({ title: "Save", "data-testid": "save" })
+  const forwardedProps = { title: "Save", "data-testid": "forwarded" }
+  h.el(Required).props(forwardedProps)
+  h.el(Button).props({ "data-testid": "button" })
+
+  function TypedData(_props: { readonly "data-count"?: number }) { return null }
+  h.el(TypedData).props({ "data-count": 3, "data-testid": "typed" })
+  // @ts-expect-error Explicitly declared data attributes keep their value types.
+  h.el(TypedData).props({ "data-count": "three" })
+  // @ts-expect-error Explicitly declared data attributes keep their value types in .prop().
+  h.el(TypedData).prop("data-count", "three")
+  // @ts-expect-error Accepting data attributes does not admit arbitrary props.
+  h.el(Required).props({ title: "Save", "data-testid": "save", unknownProp: true })
+  // @ts-expect-error Ordinary prop types are still checked alongside data attributes.
+  h.el(Required).props({ title: 123, "data-testid": "save" })
+
   // Function-as-child works directly via .children(fn) without h.render.
   const tracker = h.el(MouseTracker).children((pos) => {
     expectTypeOf(pos).toEqualTypeOf<{ x: number; y: number }>()
@@ -319,6 +342,9 @@ export function checkBaseReactTypes(h: React.H<Message>) {
     update: {},
     view: (rh) => rh.span(rh.props.route)
   })
+
+  // @ts-expect-error Effect UI component props remain defined by their schema.
+  RoutePage(h, { props: { route: "/home", "data-testid": "page" } })
 
   const ServiceRoutePage = React.component({
     name: "ServiceRoutePage",

@@ -1,33 +1,12 @@
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { initialShoppingListModel, ShoppingListMessage, ShoppingListModel } from "../../shopping-list"
-import { AddItem, ClearCompletedItems, ToggleItem, WatchShoppingList } from "../../shopping-list-store"
 import { ItemCheckbox } from "./ItemCheckbox"
 import { ItemField } from "./ItemField"
 import { TuiButton } from "./TuiButton"
+import { ShoppingListAppLogic } from "../shared/ShoppingListApp"
+import { ShoppingListMessage } from "../../shopping-list"
 
-export const DomShoppingListApp = Html.component({
-  name: "DomShoppingListApp",
-  model: ShoppingListModel,
-  message: ShoppingListMessage,
-  queries: {
-    items: { query: WatchShoppingList, args: () => ({}) }
-  }
-}).make({
-  init: initialShoppingListModel,
-  update: {
-    DraftChanged: ($, { value }) => $.evolve({ draft: () => value, error: () => undefined }),
-    Added: ($) => {
-      const text = $.model.draft.trim()
-      if (text.length === 0) return $.evolve({ error: () => "Enter an item" })
-      return $.evolve({
-        draft: () => "",
-        error: () => undefined
-      }).run(AddItem.make({ text }))
-    },
-    Toggled: ($, { id, checked }) => $.run(ToggleItem.make({ id, checked })),
-    ClearedCompleted: ($) => $.run(ClearCompletedItems.make({}))
-  },
+export const DomShoppingListApp = Html.component(ShoppingListAppLogic).make({
   view: (h, model) => {
     const items = AsyncResult.getOrElse(h.queries.items, () => [])
     const hasCompleted = items.some((item) => item.completed)

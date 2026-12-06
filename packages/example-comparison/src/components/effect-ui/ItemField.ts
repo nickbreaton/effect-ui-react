@@ -1,32 +1,8 @@
-import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Field, Input } from "effect/ui/kit"
-import { Schema } from "effect"
+import { ItemFieldLogic, Message } from "../shared/ItemField"
 
-const Message = UiSchema.TaggedEnum({
-  Changed: { value: Schema.String }
-})
-
-const Events = UiSchema.TaggedEnum({
-  Changed: { value: Schema.String }
-})
-
-export const ItemField = Html.component({
-  name: "DomItemField",
-  props: Schema.Struct({
-    label: Schema.String,
-    value: Schema.String,
-    placeholder: Schema.String,
-    error: Schema.optional(Schema.String)
-  }),
-  model: Schema.Struct({}),
-  message: Message,
-  events: Events
-}).make({
-  init: () => ({}),
-  update: {
-    Changed: ($, { value }) => $.emit(Events.Changed({ value }))
-  },
+export const ItemField = Html.component(ItemFieldLogic).make({
   view: (h) =>
     Field(h, {
       props: {

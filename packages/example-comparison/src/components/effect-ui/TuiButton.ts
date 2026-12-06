@@ -1,30 +1,8 @@
-import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import { Schema } from "effect"
+import { TuiButtonLogic, Message } from "../shared/TuiButton"
 
-const Message = UiSchema.TaggedEnum({
-  Pressed: {}
-})
-
-const Events = UiSchema.TaggedEnum({
-  Pressed: {}
-})
-
-export const TuiButton = Html.component({
-  name: "DomTuiButton",
-  props: Schema.Struct({
-    label: Schema.String,
-    disabled: Schema.optional(Schema.Boolean)
-  }),
-  model: Schema.Struct({}),
-  message: Message,
-  events: Events
-}).make({
-  init: () => ({}),
-  update: {
-    Pressed: ($) => $.emit(Events.Pressed())
-  },
+export const TuiButton = Html.component(TuiButtonLogic).make({
   view: (h) =>
     Button(h, {
       props: { disabled: h.props.disabled ?? false },

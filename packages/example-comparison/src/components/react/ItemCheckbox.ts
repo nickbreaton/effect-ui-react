@@ -1,30 +1,8 @@
 import { Checkbox } from "@base-ui/react/checkbox"
-import { UiSchema } from "effect/ui"
-import { Schema } from "effect"
 import { React } from "effect-ui-react"
+import { ItemCheckboxLogic, Message } from "../shared/ItemCheckbox"
 
-const Message = UiSchema.TaggedEnum({
-  Toggled: { checked: Schema.Boolean }
-})
-
-const Events = UiSchema.TaggedEnum({
-  Toggled: { checked: Schema.Boolean }
-})
-
-export const ItemCheckbox = React.component({
-  name: "ReactItemCheckbox",
-  props: Schema.Struct({
-    checked: Schema.Boolean,
-    label: Schema.String
-  }),
-  model: Schema.Struct({}),
-  message: Message,
-  events: Events
-}).make({
-  init: () => ({}),
-  update: {
-    Toggled: ($, { checked }) => $.emit(Events.Toggled({ checked }))
-  },
+export const ItemCheckbox = React.component(ItemCheckboxLogic).make({
   view: (h) =>
     h.label
       .props({

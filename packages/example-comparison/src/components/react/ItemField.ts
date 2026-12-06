@@ -1,33 +1,9 @@
 import { Field } from "@base-ui/react/field"
 import { Input } from "@base-ui/react/input"
-import { UiSchema } from "effect/ui"
-import { Schema } from "effect"
 import { React } from "effect-ui-react"
+import { ItemFieldLogic, Message } from "../shared/ItemField"
 
-const Message = UiSchema.TaggedEnum({
-  Changed: { value: Schema.String }
-})
-
-const Events = UiSchema.TaggedEnum({
-  Changed: { value: Schema.String }
-})
-
-export const ItemField = React.component({
-  name: "ReactItemField",
-  props: Schema.Struct({
-    label: Schema.String,
-    value: Schema.String,
-    placeholder: Schema.String,
-    error: Schema.optional(Schema.String)
-  }),
-  model: Schema.Struct({}),
-  message: Message,
-  events: Events
-}).make({
-  init: () => ({}),
-  update: {
-    Changed: ($, { value }) => $.emit(Events.Changed({ value }))
-  },
+export const ItemField = React.component(ItemFieldLogic).make({
   view: (h) =>
     h.el(Field.Root)
       .props({

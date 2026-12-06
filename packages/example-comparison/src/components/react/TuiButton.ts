@@ -1,30 +1,8 @@
 import { Button } from "@base-ui/react/button"
-import { UiSchema } from "effect/ui"
-import { Schema } from "effect"
 import { React } from "effect-ui-react"
+import { TuiButtonLogic, Message } from "../shared/TuiButton"
 
-const Message = UiSchema.TaggedEnum({
-  Pressed: {}
-})
-
-const Events = UiSchema.TaggedEnum({
-  Pressed: {}
-})
-
-export const TuiButton = React.component({
-  name: "ReactTuiButton",
-  props: Schema.Struct({
-    label: Schema.String,
-    disabled: Schema.optional(Schema.Boolean)
-  }),
-  model: Schema.Struct({}),
-  message: Message,
-  events: Events
-}).make({
-  init: () => ({}),
-  update: {
-    Pressed: ($) => $.emit(Events.Pressed())
-  },
+export const TuiButton = React.component(TuiButtonLogic).make({
   view: (h) =>
     h.el(Button)
       .props({

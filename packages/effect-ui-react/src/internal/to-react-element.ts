@@ -26,6 +26,18 @@ import {
 
 export type EventHandlerCache = Map<string, (...args: ReadonlyArray<any>) => void>
 
+export interface EventBinding {
+  current: Renderer.Events | undefined
+  readonly get: () => Renderer.Events | undefined
+}
+
+// React may retain the previous props in an alternate fiber after removal.
+// Its callbacks should keep a binding cell, not a HostNode and its subtree.
+export function makeEventBinding(current: Renderer.Events): EventBinding {
+  const binding: EventBinding = { current, get: () => binding.current }
+  return binding
+}
+
 function hasPreventDefault(value: unknown): value is { preventDefault(): void } {
   return Predicate.isObject(value) && typeof (value as Record<string, unknown>).preventDefault === "function"
 }

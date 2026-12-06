@@ -33,7 +33,7 @@ import {
 } from "./internal/react-component-bridge.js"
 import { makePlacementBridge, type PlacementHandle, type PlacementTarget } from "./internal/child-placement.js"
 import { renderView } from "./internal/render-view.js"
-import { type EventHandlerCache, toReactElement } from "./internal/to-react-element.js"
+import { type EventBinding, type EventHandlerCache, makeEventBinding, toReactElement } from "./internal/to-react-element.js"
 import { batchReplacedChildren } from "./internal/child-batch.js"
 
 const useIsomorphicLayoutEffect =
@@ -106,6 +106,10 @@ export interface HostNode {
   cached?: ReactNode
   /** @internal */
   handlerCache?: EventHandlerCache
+  /** @internal Event callbacks read this cell without retaining the host tree. */
+  eventBinding?: EventBinding
+  /** @internal Removed subtrees can be reinserted with their bindings intact. */
+  eventsSuspended?: boolean
   /** @internal */
   componentCache?: ComponentBridgeCache
   /** @internal */
@@ -739,6 +743,7 @@ export function makeHost(options?: Options): Instance {
   }
 
   function remove(child: HostNode) {
+    suspendEvents(child)
     if (child.tag === "$placement") {
       ;(child.props.$placementHandle as PlacementHandle | undefined)?.attach(undefined)
     }
@@ -748,6 +753,20 @@ export function makeHost(options?: Options): Instance {
       markBoundarySettled(child.boundary)
     }
     detach(child)
+  }
+
+  function suspendEvents(target: HostNode) {
+    if (target.eventsSuspended) return
+    target.eventsSuspended = true
+    if (target.eventBinding !== undefined) target.eventBinding.current = undefined
+    for (const child of target.children) suspendEvents(child)
+  }
+
+  function restoreEvents(target: HostNode) {
+    if (!target.eventsSuspended) return
+    target.eventsSuspended = false
+    if (target.eventBinding !== undefined) target.eventBinding.current = target.events
+    for (const child of target.children) restoreEvents(child)
   }
 
   function getRenderDispatch(target: HostNode): (msg: unknown) => void {
@@ -773,6 +792,9 @@ export function makeHost(options?: Options): Instance {
     const hasHandlers = target.events !== undefined && Object.keys(target.events.handlers).length > 0
     if (hasHandlers && target.handlerCache === undefined) {
       target.handlerCache = new Map()
+    }
+    if (hasHandlers && target.eventBinding === undefined) {
+      target.eventBinding = makeEventBinding(target.events!)
     }
     if (target.componentCache === undefined && Object.values(target.props).some(containsComponentMarker)) {
       target.componentCache = new Map()
@@ -801,7 +823,7 @@ export function makeHost(options?: Options): Instance {
     return toReactElement(target, batch?.children ?? normalChildren, {
       key: target.id,
       binding: target.events,
-      getBinding: () => target.events,
+      getBinding: target.eventBinding?.get,
       handlerCache: target.handlerCache,
       refCallback: attachRef ? getRefCallback(target) : undefined,
       componentCache: target.componentCache,
@@ -980,6 +1002,8 @@ export function makeHost(options?: Options): Instance {
       const insertIndex = currentIndex >= 0 && currentIndex < targetIndex ? targetIndex - 1 : targetIndex
       parent.children.splice(insertIndex, 0, child)
       child.parent = parent
+      if (parent.eventsSuspended) suspendEvents(child)
+      else restoreEvents(child)
       markDirty(parent)
     },
     remove,
@@ -997,6 +1021,9 @@ export function makeHost(options?: Options): Instance {
           return dispatch(event, handler, payload, onMessage)
         },
         options: eventOptions
+      }
+      if (target.eventBinding !== undefined) {
+        target.eventBinding.current = target.eventsSuspended ? undefined : target.events
       }
       if (target.handlerCache !== undefined) {
         for (const name of target.handlerCache.keys()) {

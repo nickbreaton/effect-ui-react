@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 (2026-12-06)
+
+### Fixes
+
+- Render slot content passed through nested React props, including objects and arrays, while preserving child state and event handlers across parent updates. Empty slot content now allows React components to display their fallback content, and unchanged lazy content retains its identity. ([779eee5](https://github.com/nickbreaton/effect-ui-react/commit/779eee5))
+
 ## 0.3.0 (2026-12-06)
 
 ### Breaking changes

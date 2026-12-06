@@ -1,0 +1,21 @@
+{
+  "name": "js-framework-benchmark-effect-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "js-framework-benchmark": {
+    "frameworkVersion": "set by run.sh",
+    "frameworkHomeURL": "https://ui.effect.website",
+    "language": "TypeScript",
+    "repoURL": "https://github.com/Effect-TS/effect"
+  },
+  "scripts": {
+    "build-prod": "vite build"
+  },
+  "dependencies": {
+    "effect": "set by run.sh"
+  },
+  "devDependencies": {
+    "vite": "8.3.5"
+  }
+}

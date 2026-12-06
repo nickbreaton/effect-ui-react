@@ -170,7 +170,20 @@ export function boundaryView(
   const visitAll = (inner: View.Input<any, any>, parent: string) => {
     let index = 0
     const visit = (node: View.Node<any, any>): View.Node<any, any> => {
-      if (node._tag === "Element") return { ...node, children: node.children.map(visit) }
+      if (node._tag === "Element") {
+        // Lazy views return the same node on a cache hit. Preserve that
+        // identity unless a descendant actually needs a placement scope.
+        let children: Array<View.Node<any, any>> | undefined
+        for (let i = 0; i < node.children.length; i++) {
+          const child = node.children[i]!
+          const next = visit(child)
+          if (next !== child) {
+            children ??= node.children.slice()
+            children[i] = next
+          }
+        }
+        return children === undefined ? node : { ...node, children }
+      }
       if (node._tag !== "Child" || (node.view === undefined && node.slots === undefined)) return node
       const at = `${parent}.${index++}`
       const view = node.view

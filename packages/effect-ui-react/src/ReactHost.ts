@@ -788,7 +788,6 @@ export function makeHost(options?: Options): Instance {
       normalChildren.push(toReact(child))
     }
     const attachRef = target.props.$hasRef === true
-    const dispatchMessage = getRenderDispatch(target)
     return toReactElement(target, normalChildren, {
       key: target.id,
       binding: target.events,
@@ -802,7 +801,7 @@ export function makeHost(options?: Options): Instance {
       propOverrides,
       renderDynamic: (view) => renderView(view, {
         getBinding: () => target.events,
-        dispatchMessage
+        dispatchMessage: getRenderDispatch(target)
       })
     })
   }

@@ -10,6 +10,7 @@ import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
+import * as Latch from "effect/Latch"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Predicate from "effect/Predicate"
@@ -91,9 +92,8 @@ interface BoundaryProps {
 
 interface BoundaryState {
   readonly listeners: Set<() => void>
-  readonly firstCommitWaiters: Set<() => void>
+  readonly firstCommit: Latch.Latch
   readonly store: BoundaryStore
-  committed: boolean
   dirty: boolean
   snapshot: ReactNode
 }
@@ -545,30 +545,22 @@ export function makeHost(options?: Options): Instance {
   const dirtyBoundaries = new Set<HostNode>()
   const dirtyBridges = new Set<RenderBridgeCacheEntry>()
   const pendingBoundaries = new Set<BoundaryState>()
-  const afterCommitWaiters = new Set<() => void>()
+  const commitLatch = Latch.makeUnsafe(true)
   const boundaryComponents = new Map<string, ComponentType<BoundaryProps>>()
   let attachedContext: Context.Context<any> | undefined
   // Placements are written to the registry React.component readers resolve:
   // the app's own when one is provided above the host, otherwise this one.
   let hostRegistry: AtomRegistry.AtomRegistry = AtomRegistry.make()
 
-  function flushFirstCommitWaiters(boundary: BoundaryState) {
-    if (boundary.firstCommitWaiters.size === 0) return
-    const waiters = Array.from(boundary.firstCommitWaiters)
-    boundary.firstCommitWaiters.clear()
-    for (const resolve of waiters) resolve()
-  }
-
-  function flushAfterCommitWaiters() {
-    if (pendingBoundaries.size > 0 || afterCommitWaiters.size === 0) return
-    const waiters = Array.from(afterCommitWaiters)
-    afterCommitWaiters.clear()
-    for (const resolve of waiters) resolve()
+  function markBoundaryPending(boundary: BoundaryState) {
+    pendingBoundaries.add(boundary)
+    commitLatch.closeUnsafe()
   }
 
   function markBoundarySettled(boundary: BoundaryState) {
-    if (!pendingBoundaries.delete(boundary)) return
-    flushAfterCommitWaiters()
+    if (pendingBoundaries.delete(boundary) && pendingBoundaries.size === 0) {
+      commitLatch.openUnsafe()
+    }
   }
 
   function getRefCallback(target: HostNode): (instance: unknown) => void {
@@ -605,8 +597,7 @@ export function makeHost(options?: Options): Instance {
     // input caret restoration in `effect-ui-react/dom`) and resolves `React.Host.afterCommit`
     // and first-commit ref waiters once React finishes committing the latest snapshot.
     useIsomorphicLayoutEffect(() => {
-      boundary.committed = true
-      flushFirstCommitWaiters(boundary)
+      boundary.firstCommit.openUnsafe()
       options?.onAfterCommit?.()
       if (Object.is(snapshot, boundary.snapshot)) {
         markBoundarySettled(boundary)
@@ -643,8 +634,7 @@ export function makeHost(options?: Options): Instance {
     const listeners = new Set<() => void>()
     const boundary: BoundaryState = {
       listeners,
-      firstCommitWaiters: new Set(),
-      committed: false,
+      firstCommit: Latch.makeUnsafe(false),
       dirty: true,
       snapshot: null,
       store: {
@@ -726,7 +716,10 @@ export function makeHost(options?: Options): Instance {
     }
     child.refTarget = undefined
     if (child.boundary !== undefined) {
-      flushFirstCommitWaiters(child.boundary)
+      // Release current waiters without marking an uncommitted boundary as committed.
+      if (child.boundary.firstCommit.openUnsafe()) {
+        child.boundary.firstCommit.closeUnsafe()
+      }
       markBoundarySettled(child.boundary)
     }
     detach(child)
@@ -868,16 +861,7 @@ export function makeHost(options?: Options): Instance {
     return target.placementBridge
   }
 
-  const afterCommit: Effect.Effect<void> = Effect.suspend(() => {
-    if (pendingBoundaries.size === 0) return Effect.void
-    return Effect.callback<void>((resume) => {
-      const onSettled = () => resume(Effect.void)
-      afterCommitWaiters.add(onSettled)
-      return Effect.sync(() => {
-        afterCommitWaiters.delete(onSettled)
-      })
-    })
-  })
+  const afterCommit: Effect.Effect<void> = commitLatch.await
 
   function owningBoundaryOf(target: HostNode): BoundaryState | undefined {
     let current: HostNode | undefined = target
@@ -896,14 +880,8 @@ export function makeHost(options?: Options): Instance {
     if (target.refTarget !== undefined) return Option.some(target.refTarget as Node)
     if (!isConnected(target)) return Option.none()
     const boundary = owningBoundaryOf(target)
-    if (boundary !== undefined && !boundary.committed) {
-      yield* Effect.callback<void>((resume) => {
-        const onCommit = () => resume(Effect.void)
-        boundary.firstCommitWaiters.add(onCommit)
-        return Effect.sync(() => {
-          boundary.firstCommitWaiters.delete(onCommit)
-        })
-      })
+    if (boundary !== undefined) {
+      yield* boundary.firstCommit.await
     }
     return target.refTarget !== undefined
       ? Option.some(target.refTarget as Node)
@@ -1035,7 +1013,7 @@ export function makeHost(options?: Options): Instance {
         rebuildBoundary(boundaryNode)
         const boundary = boundaryNode.boundary
         if (boundary !== undefined && boundary.listeners.size > 0) {
-          pendingBoundaries.add(boundary)
+          markBoundaryPending(boundary)
           toNotify.push(boundary)
         }
       }
@@ -1145,7 +1123,7 @@ export function makeHost(options?: Options): Instance {
         closed = true
         mountedRoot = undefined
         activeRoots.delete(subContainer)
-        flushFirstCommitWaiters(subContainer.boundary!)
+        subContainer.boundary!.firstCommit.openUnsafe()
         markBoundarySettled(subContainer.boundary!)
         Effect.runForkWith(ctx)(Scope.close(childScope, Exit.void))
       }

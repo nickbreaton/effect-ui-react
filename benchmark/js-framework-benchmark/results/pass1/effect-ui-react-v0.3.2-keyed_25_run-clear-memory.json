@@ -1,0 +1,1 @@
+{"framework":"effect-ui-react-v0.3.2-keyed","keyed":true,"benchmark":"25_run-clear-memory","type":"memory","values":{"DEFAULT":{"min":4.231170654296875,"max":4.231170654296875,"median":4.231170654296875,"mean":4.231170654296875,"stddev":null,"values":[4.231170654296875]}}}

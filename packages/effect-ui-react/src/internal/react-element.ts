@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type Ref as ReactRef
 } from "react"
-import type { ElementProps, IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics.js"
+import type { IntrinsicProps, IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics.js"
 import {
   ComponentRequirementsSymbol,
   ComponentSymbol,
@@ -177,7 +177,7 @@ type DeclaredReactProps<P> = P extends unknown
   ? Partial<WithBridgedComponents<Omit<P, "children" | "ref" | "key">>>
   : never
 
-export type ReactProps<P> = DeclaredReactProps<P> & Partial<ElementProps>
+export type ReactProps<P> = DeclaredReactProps<P> & Partial<IntrinsicProps>
 
 type PropValueFor<Bag, K extends string> = Bag extends unknown
   ? K extends keyof Bag
@@ -311,7 +311,7 @@ export interface ReactElementBuilder<
   // inference for nested component callbacks.
   prop<
     This,
-    K extends keyof ElementProps & string,
+    K extends keyof IntrinsicProps & string,
     const V extends PropValueFor<ReactProps<P>, K>
   >(
     this: This,

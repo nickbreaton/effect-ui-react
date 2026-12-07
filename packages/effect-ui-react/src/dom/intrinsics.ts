@@ -1,7 +1,7 @@
 import type { JSX } from "react"
 
 declare module "../Intrinsics.js" {
-  interface ElementProps {
+  interface IntrinsicProps {
     readonly [key: `data-${string}`]: unknown
   }
 

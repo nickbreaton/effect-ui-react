@@ -9,11 +9,10 @@
 export interface IntrinsicElements {}
 
 /**
- * Augmentable props shared by React elements (`h.el(Component)`, `h.el(tag)`,
- * and intrinsic shorthands). Renderer subpaths can register additional props
- * here without widening schema-defined Effect UI component props.
+ * Augmentable props shared by intrinsic elements (`h.el(tag)` and intrinsic
+ * shorthands). React components use only their own declared prop types.
  */
-export interface ElementProps {}
+export interface IntrinsicProps {}
 
 /**
  * Augmentable registry of intrinsic element tag names that do not accept

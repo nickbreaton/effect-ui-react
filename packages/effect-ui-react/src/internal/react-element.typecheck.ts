@@ -305,25 +305,33 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   // @ts-expect-error An element-returning callback rejects string results.
   h.el(ElementCallback).children(() => "Label")
 
-  // DOM data attributes apply to all React elements, including React components.
+  // DOM data attributes are added only to intrinsic elements.
   h.div.prop("data-count", 3)
   h.input.props({ "data-testid": "input" })
   h.el("span", "Label").props({ "data-testid": "label" })
   h.el("custom-tag").prop("data-active", true)
-  h.el(Optional).props({ "data-testid": "optional" }).prop("data-count", 3)
+  // @ts-expect-error React components must declare their data attributes.
+  h.el(Optional).props({ "data-testid": "optional" })
+  // @ts-expect-error .prop() also respects the component's own prop type.
+  h.el(Optional).prop("data-count", 3)
+  // @ts-expect-error Having other props does not permit undeclared data attributes.
   h.el(Required).props({ title: "Save", "data-testid": "save" })
   const forwardedProps = { title: "Save", "data-testid": "forwarded" }
+  // @ts-expect-error Forwarded objects must also match the component's declared props.
   h.el(Required).props(forwardedProps)
+  // @ts-expect-error Third-party components must declare their data attributes too.
   h.el(Button).props({ "data-testid": "button" })
 
   function TypedData(_props: { readonly "data-count"?: number }) { return null }
+  h.el(TypedData).props({ "data-count": 3 }).prop("data-count", 4)
+  // @ts-expect-error Declaring one data attribute does not permit other data attributes.
   h.el(TypedData).props({ "data-count": 3, "data-testid": "typed" })
   // @ts-expect-error Explicitly declared data attributes keep their value types.
   h.el(TypedData).props({ "data-count": "three" })
   // @ts-expect-error Explicitly declared data attributes keep their value types in .prop().
   h.el(TypedData).prop("data-count", "three")
   // @ts-expect-error Accepting data attributes does not admit arbitrary props.
-  h.el(Required).props({ title: "Save", "data-testid": "save", unknownProp: true })
+  h.el(TypedData).props({ "data-count": 3, unknownProp: true })
   // @ts-expect-error Ordinary prop types are still checked alongside data attributes.
   h.el(Required).props({ title: 123, "data-testid": "save" })
 

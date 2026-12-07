@@ -177,7 +177,9 @@ type DeclaredReactProps<P> = P extends unknown
   ? Partial<WithBridgedComponents<Omit<P, "children" | "ref" | "key">>>
   : never
 
-export type ReactProps<P> = DeclaredReactProps<P> & Partial<IntrinsicProps>
+type AdditionalIntrinsicProps<Tag extends string> = Tag extends "$react" ? {} : Partial<IntrinsicProps>
+
+export type ReactProps<P, Tag extends string = "$react"> = DeclaredReactProps<P> & AdditionalIntrinsicProps<Tag>
 
 type PropValueFor<Bag, K extends string> = Bag extends unknown
   ? K extends keyof Bag
@@ -311,8 +313,8 @@ export interface ReactElementBuilder<
   // inference for nested component callbacks.
   prop<
     This,
-    K extends keyof IntrinsicProps & string,
-    const V extends PropValueFor<ReactProps<P>, K>
+    K extends keyof AdditionalIntrinsicProps<Tag> & string,
+    const V extends PropValueFor<ReactProps<P, Tag>, K>
   >(
     this: This,
     name: K,
@@ -321,9 +323,9 @@ export interface ReactElementBuilder<
   /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
   prop(name: never, value: never): this
 
-  props<This, const Props extends ReactProps<P>>(
+  props<This, const Props extends ReactProps<P, Tag>>(
     this: This,
-    properties: Props & RejectExcess<NoInfer<Props>, ReactProps<P>>
+    properties: Props & RejectExcess<NoInfer<Props>, ReactProps<P, Tag>>
   ): View.WithRequirements<This, PropRequirements<Props>>
   /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
   props(properties: never): this

@@ -60,7 +60,7 @@ test.each([false, true].flatMap((strict) =>
     props: Schema.Struct({ id: Schema.String, label: Schema.String }),
     model: Schema.Number,
     message: Schema.Number,
-    reads: { owner: { owner: Owner, report: (_model, props) => props.label } }
+    reads: { owner: { provider: Owner, report: (_model, props) => props.label } }
   }).make({
     init: () => 0,
     subscriptions: ($) => [Subscription.make("local-service", Stream.unwrap(
@@ -327,7 +327,7 @@ test("nested user-defined shares owner overrides its bridged subtree without aff
       value: ({ props, reads }) => props.tenant ?? reads.parent ?? "default",
       schema: Schema.String
     },
-    reads: { parent: { owner: "self", optional: true } }
+    reads: { parent: { provider: "self", optional: true } }
   }).make({
     init: () => null,
     update: ($) => $.model
@@ -415,6 +415,85 @@ test("nested user-defined shares owner overrides its bridged subtree without aff
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))
       root.unmount()
+    })
+    container.remove()
+  }
+})
+
+test("onPropsChange fires when a React host updates props on a bridged h.component without remounting", async () => {
+  type Props = { readonly value: string; readonly count: number }
+  function PropDriver({ Screen }: { readonly Screen: ComponentType<Props> }) {
+    const [value, setValue] = useState("first")
+    const [count, setCount] = useState(0)
+    return createElement("div", null,
+      createElement("button", { id: "bump-count", onClick: () => setCount((n) => n + 1) }, "count"),
+      createElement("button", { id: "change-value", onClick: () => setValue("second") }, "value"),
+      createElement(Screen, { value, count })
+    )
+  }
+
+  const ChildMsg = UiSchema.TaggedEnum({
+    Edited: { draft: Schema.String },
+    ValueReset: { value: Schema.String }
+  })
+  const Child = React.component({
+    name: "BridgedPropsChild",
+    props: Schema.Struct({ value: Schema.String, count: Schema.Number }),
+    model: Schema.Struct({ draft: Schema.String }),
+    message: ChildMsg
+  }).make({
+    init: ($) => ({ draft: $.props.value }),
+    onPropsChange: (props, previous) =>
+      props.value === previous.value ? undefined : ChildMsg.ValueReset({ value: props.value }),
+    update: {
+      Edited: (_, { draft }) => ({ draft }),
+      ValueReset: (_, { value }) => ({ draft: value })
+    },
+    view: (h, model) => h.div.children(
+      h.button.props({ id: "edit-draft", onClick: h.event(ChildMsg.Edited({ draft: "custom" })) }).children("edit"),
+      h.span.props({ id: "bridged-draft" }).children(`${model.draft}:${h.props.count}`)
+    )
+  })
+  const App = React.component({
+    name: "BridgedPropsApp",
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => h.el(PropDriver).props({ Screen: h.component(Child) })
+  })
+
+  const host = ReactHost.makeHost()
+  const scope = Effect.runSync(Scope.make())
+  const container = document.createElement("div")
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => {
+      await Effect.runPromise(Renderer.mount(App, {}, host.container).pipe(
+        Effect.provide(host.layer),
+        Effect.provideService(Scope.Scope, scope)
+      ))
+      root.render(createElement(host.Root))
+    })
+    const span = container.querySelector("#bridged-draft")
+    expect(span?.textContent).toBe("first:0")
+
+    await act(async () => { (container.querySelector("#edit-draft") as HTMLButtonElement).click() })
+    expect(container.querySelector("#bridged-draft")?.textContent).toBe("custom:0")
+
+    await act(async () => { (container.querySelector("#bump-count") as HTMLButtonElement).click() })
+    expect(container.querySelector("#bridged-draft")).toBe(span)
+    expect(container.querySelector("#bridged-draft")?.textContent).toBe("custom:1")
+
+    await act(async () => { (container.querySelector("#change-value") as HTMLButtonElement).click() })
+    expect(container.querySelector("#bridged-draft")).toBe(span)
+    expect(container.querySelector("#bridged-draft")?.textContent).toBe("second:1")
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await Effect.runPromise(Scope.close(scope, Exit.void))
     })
     container.remove()
   }

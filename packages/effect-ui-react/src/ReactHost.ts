@@ -61,29 +61,14 @@ const HostNodeBrand = Symbol.for("effect-ui-react/host-node")
 
 const isHostNode = Predicate.hasProperty(HostNodeBrand) as Predicate.Refinement<unknown, HostNode>
 
-interface MountArgsChannel {
-  readonly make: (args: unknown) => unknown
-  readonly close: (handle: unknown) => void
-  readonly changes: (handle: unknown) => Stream.Stream<unknown>
-}
-
 interface InternalIssuedMount {
   readonly args: unknown
-  readonly "~args": MountArgsChannel
   readonly run: (
     node: unknown,
     args: unknown,
     changes: Stream.Stream<unknown>,
     send: (result: unknown) => Effect.Effect<void>
   ) => Effect.Effect<void>
-}
-
-interface InternalHostMount {
-  readonly path: string
-  readonly node: HostNode
-  readonly mount: InternalIssuedMount
-  readonly scope: Scope.Scope
-  args: unknown
 }
 
 interface BoundaryProps {
@@ -884,24 +869,13 @@ export function makeHost(options?: Options): Instance {
 
   const runMount = Effect.fnUntraced(function* (
     hostMount: Renderer.HostMount<HostNode>,
-    send: (result: unknown) => Effect.Effect<void>
+    send: (result: unknown) => Effect.Effect<void>,
+    changes: Stream.Stream<unknown>
   ): Effect.fn.Return<void> {
-    const running = hostMount as unknown as InternalHostMount
-    const resolved = yield* resolveRef(running.node)
+    const resolved = yield* resolveRef(hostMount.node)
     if (Option.isNone(resolved)) return
-    const initialMount = running.mount
-    const changes = Stream.unwrap(
-      Effect.gen(function* () {
-        const kept = running.mount["~args"]
-        let made = running.args
-        if (made === undefined) {
-          const fresh = (made = running.args = kept.make(running.mount.args))
-          yield* Scope.addFinalizer(running.scope, Effect.sync(() => kept.close(fresh)))
-        }
-        return kept.changes(made)
-      })
-    )
-    return yield* initialMount.run(resolved.value, initialMount.args, changes, send)
+    const issued = hostMount.mount as unknown as InternalIssuedMount
+    return yield* issued.run(resolved.value, issued.args, changes, send)
   })
 
   const host: Renderer.Host<HostNode> = {

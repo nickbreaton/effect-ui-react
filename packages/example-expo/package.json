@@ -8,7 +8,7 @@
     "build": "tsc --noEmit"
   },
   "dependencies": {
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "effect-ui-react": "workspace:*",
     "expo": "~58.1.1",
     "expo-haptics": "~58.0.8",

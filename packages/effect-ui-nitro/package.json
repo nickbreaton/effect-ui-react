@@ -11,7 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "effect-ui-react": "workspace:*",
     "react": "^19.3.1"
   },

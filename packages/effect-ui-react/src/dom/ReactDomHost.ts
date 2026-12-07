@@ -170,6 +170,34 @@ export function makeHost(options?: Options): Instance {
   }
 }
 
+const attachDom = Effect.fnUntraced(function* <
+  Name extends string,
+  Props,
+  Model,
+  Msg,
+  Events,
+  R,
+  V extends View.Elements,
+  RF = never,
+  RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>,
+  doc: Document | null | undefined,
+  attach: (renderer: Instance) => () => void,
+  options?: MountOptions<V, RF, Events>
+): Effect.fn.Return<
+  Renderer.Root<Model, Msg, Props>,
+  never,
+  Exclude<R | RF | RP, React.Host> | Scope.Scope
+> {
+  const renderer = makeHost({ document: doc ?? undefined })
+  const root = yield* ReactHost.mountEffect(component, props, renderer, options)
+  const unmount = attach(renderer)
+  yield* Effect.addFinalizer(() => Effect.sync(unmount))
+  return root
+})
+
 /**
  * Mounts a React Effect UI component tree into `element` for the life of the
  * current `Scope`, returning its `Renderer.Root`.
@@ -194,17 +222,13 @@ export function mountEffect<
   never,
   Exclude<R | RF | RP, React.Host> | Scope.Scope
 > {
-  return Effect.gen(function* () {
-    const renderer = makeHost({ document: element.ownerDocument ?? undefined })
-    const root = yield* ReactHost.mountEffect(component, props, renderer, options)
-    const unmount = renderer.renderInto(element)
-    yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    return root
-  }) as Effect.Effect<
-    Renderer.Root<Model, Msg, Props>,
-    never,
-    Exclude<R | RF | RP, React.Host> | Scope.Scope
-  >
+  return attachDom(
+    component,
+    props,
+    element.ownerDocument,
+    (renderer) => renderer.renderInto(element),
+    options
+  )
 }
 
 /**
@@ -283,18 +307,13 @@ export function hydrateEffect<
   never,
   Exclude<R | RF | RP, React.Host> | Scope.Scope
 > {
-  return Effect.gen(function* () {
-    const doc = "documentElement" in element ? element : element.ownerDocument
-    const renderer = makeHost({ document: doc ?? undefined })
-    const root = yield* ReactHost.mountEffect(component, props, renderer, options)
-    const unmount = renderer.hydrateInto(element)
-    yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    return root
-  }) as Effect.Effect<
-    Renderer.Root<Model, Msg, Props>,
-    never,
-    Exclude<R | RF | RP, React.Host> | Scope.Scope
-  >
+  return attachDom(
+    component,
+    props,
+    "documentElement" in element ? element : element.ownerDocument,
+    (renderer) => renderer.hydrateInto(element),
+    options
+  )
 }
 
 /**

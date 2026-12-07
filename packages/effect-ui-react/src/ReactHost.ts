@@ -36,11 +36,13 @@ import {
 import * as React from "./React.js"
 import {
   containsComponentMarker,
+  makeListeners,
   makeSource,
   ReactHostContext,
   type BoundaryStore,
   type BridgeTarget,
   type ComponentBridgeCache,
+  type Listeners,
   type RenderBridgeCacheEntry,
   type EffectComponentAny,
   type HostBridgeContext,
@@ -90,7 +92,7 @@ interface BoundaryProps {
 }
 
 interface BoundaryState {
-  readonly listeners: Set<() => void>
+  readonly listeners: Listeners
   readonly firstCommit: Latch.Latch
   readonly store: BoundaryStore
   dirty: boolean
@@ -625,22 +627,16 @@ export function makeHost(options?: Options): Instance {
   }
 
   function createBoundary(target: HostNode): BoundaryState {
-    const listeners = new Set<() => void>()
+    const listeners = makeListeners({
+      onEmpty: () => markBoundarySettled(boundary)
+    })
     const boundary: BoundaryState = {
       listeners,
       firstCommit: Latch.makeUnsafe(false),
       dirty: true,
       snapshot: null,
       store: {
-        subscribe: (listener) => {
-          listeners.add(listener)
-          return () => {
-            listeners.delete(listener)
-            if (listeners.size === 0) {
-              markBoundarySettled(boundary)
-            }
-          }
-        },
+        subscribe: listeners.subscribe,
         getSnapshot: () => {
           if (boundary.dirty) rebuildBoundary(target)
           return boundary.snapshot
@@ -1005,7 +1001,7 @@ export function makeHost(options?: Options): Instance {
       dirtyBridges.clear()
       // Pass 2: notify mounted React boundaries and component bridges once all snapshots are ready.
       for (const boundary of toNotify) {
-        for (const listener of boundary.listeners) listener()
+        boundary.listeners.notify()
       }
       for (const bridge of bridgesToNotify) {
         bridge.source.notify()

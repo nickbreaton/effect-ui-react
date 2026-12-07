@@ -163,33 +163,54 @@ export type BridgeTarget =
   | { readonly kind: "render"; readonly source: RenderSource }
   | { readonly kind: "node"; readonly source: DynamicNodeSource }
 
+export interface Listeners {
+  readonly size: number
+  readonly subscribe: (listener: () => void) => () => void
+  readonly notify: () => void
+}
+
+export function makeListeners(hooks?: {
+  readonly onFirst?: () => void
+  readonly onEmpty?: () => void
+}): Listeners {
+  const set = new Set<() => void>()
+  return {
+    get size() {
+      return set.size
+    },
+    notify: () => {
+      for (const listener of set) listener()
+    },
+    subscribe: (listener) => {
+      const wasEmpty = set.size === 0
+      set.add(listener)
+      if (wasEmpty) hooks?.onFirst?.()
+      return () => {
+        if (set.delete(listener) && set.size === 0) hooks?.onEmpty?.()
+      }
+    }
+  }
+}
+
 export function makeSource<A>(initial: A): WritableSource<A> {
   let value = initial
   let version = 0
-  const listeners = new Set<() => void>()
-  const notify = () => {
-    for (const listener of listeners) listener()
-  }
+  const listeners = makeListeners()
   return {
     current: () => value,
     version: () => version,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    subscribe: listeners.subscribe,
     stage: (next) => {
       if (Object.is(value, next)) return false
       value = next
       version++
       return true
     },
-    notify,
+    notify: listeners.notify,
     set: (next) => {
       value = next
       version++
-      notify()
+      listeners.notify()
     }
   }
 }
@@ -218,11 +239,27 @@ function createBridgeInstanceBox(
   mount: (bridge: HostBridgeContext, props: unknown) => SubtreeHandle,
   renderServer: (bridge: HostBridgeContext, props: unknown) => ReactNode
 ): BridgeInstanceBox {
-  const listeners = new Set<() => void>()
   let mounted: { readonly handle: SubtreeHandle; readonly unsubscribe: () => void } | undefined
   let latestProps = initialProps
   let updatingProps = false
   let serverSnapshot: { readonly props: unknown; readonly value: ReactNode } | undefined
+  const listeners = makeListeners({
+    onFirst: () => {
+      if (mounted !== undefined) return
+      const handle = mount(bridge, latestProps)
+      const unsubscribe = handle.boundary.subscribe(() => {
+        if (!updatingProps) listeners.notify()
+      })
+      mounted = { handle, unsubscribe }
+    },
+    onEmpty: () => {
+      if (mounted === undefined) return
+      const current = mounted
+      mounted = undefined
+      current.unsubscribe()
+      current.handle.close()
+    }
+  })
 
   return {
     update: (nextBridge, props) => {
@@ -237,26 +274,7 @@ function createBridgeInstanceBox(
         updatingProps = false
       }
     },
-    subscribe: (listener) => {
-      listeners.add(listener)
-      if (mounted === undefined) {
-        const handle = mount(bridge, latestProps)
-        const unsubscribe = handle.boundary.subscribe(() => {
-          if (updatingProps) return
-          for (const current of listeners) current()
-        })
-        mounted = { handle, unsubscribe }
-      }
-      return () => {
-        listeners.delete(listener)
-        if (listeners.size === 0 && mounted !== undefined) {
-          const current = mounted
-          mounted = undefined
-          current.unsubscribe()
-          current.handle.close()
-        }
-      }
-    },
+    subscribe: listeners.subscribe,
     getSnapshot: () => mounted?.handle.boundary.getSnapshot() ?? null,
     getServerSnapshot: () => {
       if (serverSnapshot === undefined || !shallowEqual(serverSnapshot.props, latestProps)) {

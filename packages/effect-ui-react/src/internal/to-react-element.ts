@@ -1,5 +1,6 @@
-import type { Renderer, View } from "effect/ui"
-import { Predicate } from "effect"
+import type * as Renderer from "effect/ui/Renderer"
+import type * as View from "effect/ui/View"
+import * as Predicate from "effect/Predicate"
 import {
   createElement,
   type ElementType,

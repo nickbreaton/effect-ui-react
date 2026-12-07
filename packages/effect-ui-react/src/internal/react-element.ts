@@ -1,5 +1,8 @@
-import { type Component, Mount, type Renderer, View } from "effect/ui"
-import { Predicate } from "effect"
+import type * as Component from "effect/ui/Component"
+import * as Mount from "effect/ui/Mount"
+import type * as Renderer from "effect/ui/Renderer"
+import * as View from "effect/ui/View"
+import * as Predicate from "effect/Predicate"
 import {
   Fragment,
   isValidElement,

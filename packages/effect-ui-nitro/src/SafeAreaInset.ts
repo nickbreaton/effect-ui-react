@@ -1,4 +1,4 @@
-import type { View } from "effect/ui"
+import type * as View from "effect/ui/View"
 import { useSafeAreaInsets, type EdgeInsets } from "nitro-ui-renderer"
 import type { ReactNode } from "react"
 import type { ChildRequirements, ElHelper, ReactBuilder } from "effect-ui-react/internal/react-element"

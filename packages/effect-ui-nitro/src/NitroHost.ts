@@ -1,5 +1,7 @@
-import type { Component, View } from "effect/ui"
-import { Schema, type Layer } from "effect"
+import type * as Component from "effect/ui/Component"
+import type * as View from "effect/ui/View"
+import type * as Layer from "effect/Layer"
+import * as Schema from "effect/Schema"
 import { React, ReactHost } from "effect-ui-react"
 import { ColorSchemeProvider, type ColorSchemeRequirement } from "./ColorScheme"
 

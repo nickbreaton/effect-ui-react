@@ -1,4 +1,4 @@
-import type { View as UiView } from "effect/ui"
+import type * as UiView from "effect/ui/View"
 import {
   MaskedView as NitroMaskedView,
   type MaskedViewProps as NitroMaskedViewProps,

@@ -1,4 +1,4 @@
-import type { View as UiView } from "effect/ui"
+import type * as UiView from "effect/ui/View"
 import { createElement, type ComponentType } from "react"
 import {
   List as NitroList,

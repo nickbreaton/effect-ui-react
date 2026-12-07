@@ -56,6 +56,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   pieces only renderer adapters need stay in `internal/`, reached through the
   `effect-ui-react/internal/*` package export. Only renderer adapters (such as
   `effect-ui-nitro`) may import from it, never application code or examples.
+- In library packages (`packages/effect-ui-react`, `packages/effect-ui-nitro`), import Effect modules via direct subpaths (`effect/Effect`, `effect/ui/View`, `effect/reactivity/Atom`) instead of barrels (`effect`, `effect/ui`, `effect/reactivity`) to keep bundle size low.
 
 # End-to-end tests
 

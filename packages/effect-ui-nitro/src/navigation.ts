@@ -1,4 +1,5 @@
-import type { Component, View } from "effect/ui"
+import type * as Component from "effect/ui/Component"
+import type * as View from "effect/ui/View"
 import {
   createStackNavigator as createNitroStackNavigator,
   NavigationContainer as NitroNavigationContainer,

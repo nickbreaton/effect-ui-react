@@ -1,5 +1,6 @@
-import { Renderer } from "effect/ui"
-import { Effect, Option } from "effect"
+import * as Renderer from "effect/ui/Renderer"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as React from "./React.js"
 
 /**

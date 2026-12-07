@@ -29,27 +29,29 @@ import {
   type ComponentPropMarker
 } from "./react-component-bridge.js"
 
-function isEffectRef(value: unknown): value is Renderer.Ref<unknown> {
-  return (
-    Predicate.isObject(value) &&
-    typeof (value as Record<string, unknown>).name === "string" &&
-    typeof (value as Record<string, unknown>).key === "string" &&
-    typeof (value as Record<string, unknown>).at === "function"
-  )
-}
+const isEffectRef = (value: unknown): value is Renderer.Ref<unknown> =>
+  Predicate.isObject(value) &&
+  Predicate.isString(value.name) &&
+  Predicate.isString(value.key) &&
+  Predicate.isFunction(value.at)
 
 function isRenderCallback(
   value: unknown
 ): value is (...args: ReadonlyArray<unknown>) => unknown {
-  return typeof value === "function" && !(value instanceof View.ElementBuilder)
+  return Predicate.isFunction(value) && !View.isElementBuilder(value)
 }
 
-function isViewContent(value: unknown): value is View.Content<any, any> {
-  if (View.isElementBuilder(value)) return true
-  if (!Predicate.isObject(value) || !("_tag" in value)) return false
-  return value._tag === "Element" || value._tag === "Text" ||
-    value._tag === "Child" || value._tag === "Outlet"
-}
+const isViewNode = Predicate.some([
+  Predicate.isTagged("Element"),
+  Predicate.isTagged("Text"),
+  Predicate.isTagged("Child"),
+  Predicate.isTagged("Outlet")
+])
+
+const isViewContent = Predicate.or(View.isElementBuilder, isViewNode) as Predicate.Refinement<
+  unknown,
+  View.Content<any, any>
+>
 
 function hasViewContent(value: unknown): boolean {
   return Array.isArray(value) ? value.some(hasViewContent) : isViewContent(value)
@@ -57,7 +59,7 @@ function hasViewContent(value: unknown): boolean {
 
 function isViewInput(value: unknown): boolean {
   if (Array.isArray(value)) return value.every(isViewInput)
-  return typeof value === "string" || value === false || value == null || isViewContent(value)
+  return Predicate.isString(value) || value === false || Predicate.isNullish(value) || isViewContent(value)
 }
 
 function wrapEventHandler(handler: unknown): View.Handler<any, any> {
@@ -652,12 +654,8 @@ export function componentProp(target: unknown): unknown {
  * (`h.div.props({ className: "..." }).children(...)`) and callable children
  * shorthand (`h.strong("bold")`, `h.div(child1, child2)`).
  */
-export function createIntrinsicRoot(tag: string): unknown {
-  const base = new ReactElementBuilder(tag)
-  const root = (...inputs: ReadonlyArray<unknown>) => (base as any).children(...inputs)
-  Object.setPrototypeOf(root, Object.getPrototypeOf(base))
-  return Object.assign(root, base)
-}
+export const createIntrinsicRoot = (tag: string): unknown =>
+  View.shorthand(new ReactElementBuilder(tag) as any)
 
 /**
  * Creates a fluent `ReactElementBuilder` for a React component or tag string

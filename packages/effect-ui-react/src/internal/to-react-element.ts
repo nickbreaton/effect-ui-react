@@ -39,9 +39,8 @@ export function makeEventBinding(current: Renderer.Events): EventBinding {
   return binding
 }
 
-function hasPreventDefault(value: unknown): value is { preventDefault(): void } {
-  return Predicate.isObject(value) && typeof (value as Record<string, unknown>).preventDefault === "function"
-}
+const hasPreventDefault = (value: unknown): value is { preventDefault(): void } =>
+  Predicate.isObject(value) && Predicate.isFunction(value.preventDefault)
 
 function makeEventWrapper(
   name: string,

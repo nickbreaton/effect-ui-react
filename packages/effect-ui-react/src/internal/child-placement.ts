@@ -3,6 +3,7 @@ import * as UiAtom from "effect/ui/UiAtom"
 import * as Atom from "effect/reactivity/Atom"
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import {
+  makeListeners,
   makeSource,
   type BoundaryStore,
   type BridgeTarget,
@@ -84,23 +85,15 @@ export function makePlacementBridge(
     let store: BoundaryStore | undefined
     let unsubscribe: (() => void) | undefined
     let closed = false
-    const listeners = new Set<() => void>()
-    const publish = () => {
-      for (const listener of listeners) listener()
-    }
+    const listeners = makeListeners()
     const handle: PlacementHandle = {
       attach: (next) => {
         unsubscribe?.()
         store = next
-        unsubscribe = store?.subscribe(publish)
+        unsubscribe = store?.subscribe(listeners.notify)
       },
       boundary: {
-        subscribe: (listener) => {
-          listeners.add(listener)
-          return () => {
-            listeners.delete(listener)
-          }
-        },
+        subscribe: listeners.subscribe,
         getSnapshot: () => store?.getSnapshot() ?? null
       },
       setProps: (next) => {

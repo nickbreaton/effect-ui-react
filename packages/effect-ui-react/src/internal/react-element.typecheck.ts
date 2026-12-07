@@ -56,6 +56,11 @@ function StringOnlyText(_props: {
   return null
 }
 
+function ElementOnly(_props: { readonly children: ReactElement }) { return null }
+function ElementList(_props: { readonly children: ReadonlyArray<ReactElement> }) { return null }
+function NumberOnly(_props: { readonly children: number }) { return null }
+function ElementCallback(_props: { readonly children: (value: number) => ReactElement }) { return null }
+
 class FetchRouteLabel extends Command.Service<FetchRouteLabel>()("test/FetchRouteLabel", {
   success: Schema.String
 }) {}
@@ -253,16 +258,52 @@ export function checkBaseReactTypes(h: React.H<Message>) {
       nativeButton: false,
       render: h.render((props, state) => {
         expectTypeOf(state.disabled).toEqualTypeOf<boolean>()
-        return h.a.spread(props).props({ href: "/home" })
+        const { ref, children, ...rest } = props
+        const link = h.a.props({ ...rest, href: "/home" }).children(children)
+        return ref == null ? link : link.ref(ref)
       })
     })
     .children("Home")
 
   h.el(Optional)
+  // @ts-expect-error Raw props forwarding is not part of the builder API.
+  h.el(Optional).spread({ label: "Label" })
   h.el(Required).props({ title: "Save", onSave: h.event({ _tag: "Pressed" }) })
   h.el(TypedInput).ref(inputRef).props({ value: "hi" })
   h.el(Input).ref((_el) => {}).props({ value: "hi" })
   h.el(StringOnlyText).props({ color: 0xffffffff }).children("Hello")
+  h.el(StringOnlyText).children(["first", "second"])
+  h.el(NumberOnly).children(42)
+  h.el(ElementOnly).children(h.render(h.span("Label")))
+  const elementWithService = h.el(ElementOnly).children(serviceChild)
+  expectTypeOf<View.Requirements<typeof elementWithService>>().toEqualTypeOf<"ExampleService">()
+  h.el(ElementList).children([h.render(h.span("first")), h.render(h.span("second"))])
+  h.el(ElementCallback).children((value) => {
+    expectTypeOf(value).toEqualTypeOf<number>()
+    return h.span(String(value))
+  })
+  const forwardedChildren = null as ReactNode
+  h.el(MouseTracker).children(() => forwardedChildren)
+  h.div.children(forwardedChildren)
+  h.div.children(h.span("Label"), 42, new Set(["first", "second"]))
+  // @ts-expect-error An element-only children prop rejects strings.
+  h.el(ElementOnly).children("Label")
+  // @ts-expect-error An element-only children prop rejects numbers.
+  h.el(ElementOnly).children(42)
+  // @ts-expect-error An element-only children prop rejects arrays.
+  h.el(ElementOnly).children([h.render(h.span("Label"))])
+  // @ts-expect-error An element-only children prop accepts just one child.
+  h.el(ElementOnly).children(h.span("first"), h.span("second"))
+  // @ts-expect-error A list of elements rejects text entries.
+  h.el(ElementList).children(["Label"])
+  // @ts-expect-error A string-only children prop rejects elements.
+  h.el(StringOnlyText).children(h.span("Label"))
+  // @ts-expect-error A string-only children prop rejects numbers.
+  h.el(StringOnlyText).children(42)
+  // @ts-expect-error A number-only children prop rejects strings.
+  h.el(NumberOnly).children("42")
+  // @ts-expect-error An element-returning callback rejects string results.
+  h.el(ElementCallback).children(() => "Label")
 
   // DOM data attributes apply to all React elements, including React components.
   h.div.prop("data-count", 3)

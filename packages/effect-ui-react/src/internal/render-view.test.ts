@@ -4,6 +4,7 @@ import { Component, Mount, Renderer, View } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { act, createElement, forwardRef, Fragment, useState, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
+import { createPortal } from "react-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
 import * as React from "../React"
@@ -210,12 +211,15 @@ test("h.render returns a single ReactElement directly for Base UI render props a
             .props({
               nativeButton: false,
               disabled: true,
-              render: h.render((props, state) =>
-                h.a.spread(props).props({
+              render: h.render((props, state) => {
+                const { ref, children, ...rest } = props
+                const link = h.a.props({
+                  ...rest,
                   href: "/locked",
                   "data-state-disabled": String(state.disabled)
-                })
-              )
+                }).children(children)
+                return ref == null ? link : link.ref(ref)
+              })
             })
             .children(h.span("Locked"))
         )
@@ -234,30 +238,58 @@ test("h.render returns a single ReactElement directly for Base UI render props a
   expect(callbackMarkup).toContain("><span>Locked</span></a>")
 })
 
-// Third-party render props can reach the builder through either API.
+// Children accept React content and Effect views.
 test.each([
+  ["number", (): number => 42, "42"],
+  ["bigint", (): bigint => 42n, "42"],
+  ["boolean", (): boolean => true, ""],
+  ["iterable", () => new Set(["first", "second"]), "firstsecond"],
   ["Effect children", () => el("em").children("child"), "<em>child</em>"],
+  ["Effect text node", () => View.text("text"), "text"],
+  ["Effect element node", () => View.build(el("em"), ["built"]), "<em>built</em>"],
   ["callable intrinsic", () => createIntrinsicRoot("em"), "<em></em>"],
   ["static render marker", () => renderProp(el("em").children("static")), "<em>static</em>"],
   ["callback", () => (value: string) => el("em").children(value), "<em>callback</em>"],
+  ["number callback", () => (): number => 42, "42"],
   ["callback marker", () => renderProp((value: string) => el("em").children(value)), "<em>callback</em>"],
   ["React element", () => createElement("em", null, "react"), "<em>react</em>"],
   ["mixed React array", () => [createElement("em", { key: "r" }, "react"), " tail", null], "<em>react</em> tail"],
+  ["React numbers among Effect views", () => [42, el("strong").children(" items")], "42<strong> items</strong>"],
+  ["iterables among Effect views", () => [new Set(["first", "second"]), el("em").children("effect")], "firstsecond<em>effect</em>"],
   [
     "React elements among Effect views",
     () => [createElement("em", { key: "r" }, "react", createElement("b", null, "!")), el("strong").children("effect"), " tail"],
     "<em>react<b>!</b></em><strong>effect</strong> tail"
   ],
   ["holes", () => [false, undefined, null, "text"], "text"]
-] as const)("normalizes %s through children and spread", (_name, makeChild, expected) => {
+] as const)("normalizes %s through children", (_name, makeChild, expected) => {
   function Frame({ children }: { children?: ReactNode | ((value: string) => ReactNode) }) {
     return createElement("section", null, typeof children === "function" ? children("callback") : children)
   }
   const base = reactEl(Frame) as any
-  for (const child of [base.children(makeChild()), base.spread({ children: makeChild() })]) {
-    expect(renderToStaticMarkup(renderView(child))).toBe(`<section>${expected}</section>`)
-  }
+  expect(renderToStaticMarkup(renderView(base.children(makeChild())))).toBe(`<section>${expected}</section>`)
   expect(renderToStaticMarkup(renderView(base))).toBe("<section></section>")
+})
+
+test("forwards React portals and promised children through children", async () => {
+  const container = document.createElement("div")
+  const portalTarget = document.createElement("div")
+  const root = createRoot(container)
+  const base = reactEl("section") as any
+  try {
+    await act(async () => {
+      root.render(renderView(base.children(createPortal("portal", portalTarget))))
+    })
+    expect(portalTarget.textContent).toBe("portal")
+
+    await act(async () => {
+      root.render(renderView(base.children(Promise.resolve("resolved"))))
+    })
+    expect(container.textContent).toBe("resolved")
+    expect(portalTarget.textContent).toBe("")
+  } finally {
+    await act(async () => root.unmount())
+  }
 })
 
 test("nested marker resolution copies only changed prop containers", () => {

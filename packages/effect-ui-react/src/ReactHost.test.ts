@@ -1130,10 +1130,11 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
             nativeButton: false,
             disabled: model.disabled,
             className: "dynamic-base-btn",
-            render: h.render((props, state) =>
-              h.a
-                .spread(props)
+            render: h.render((props, state) => {
+              const { ref, children: _children, ...rest } = props
+              const link = h.a
                 .props({
+                  ...rest,
                   href: "/dynamic",
                   "data-dyn-link": "true",
                   "data-disabled": String(state.disabled),
@@ -1153,7 +1154,8 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
                     }
                   })
                 )
-            )
+              return ref == null ? link : link.ref(ref)
+            })
           }),
         // Function-as-child with h.event forwarding.
         h.el(MouseBox)

@@ -1,6 +1,7 @@
 import { type Component, Mount, type Renderer, View } from "effect/ui"
 import { Predicate } from "effect"
 import {
+  Fragment,
   isValidElement,
   type ComponentType,
   type ElementType,
@@ -36,21 +37,24 @@ function isEffectRef(value: unknown): value is Renderer.Ref<unknown> {
 
 function isRenderCallback(
   value: unknown
-): value is (...args: ReadonlyArray<unknown>) => View.Input<unknown, unknown> {
+): value is (...args: ReadonlyArray<unknown>) => unknown {
   return typeof value === "function" && !(value instanceof View.ElementBuilder)
 }
 
-function hasReactElement(value: unknown): boolean {
-  if (isValidElement(value)) return true
-  if (Array.isArray(value)) return value.some(hasReactElement)
-  return false
+function isViewContent(value: unknown): value is View.Content<any, any> {
+  if (View.isElementBuilder(value)) return true
+  if (!Predicate.isObject(value) || !("_tag" in value)) return false
+  return value._tag === "Element" || value._tag === "Text" ||
+    value._tag === "Child" || value._tag === "Outlet"
 }
 
-// React elements, text and arrays of them: children React can take as they are.
-function isPlainReactChildren(value: unknown): boolean {
-  if (isValidElement(value)) return true
-  if (Array.isArray(value)) return value.every(isPlainReactChildren)
-  return value === null || (typeof value !== "object" && typeof value !== "function")
+function hasViewContent(value: unknown): boolean {
+  return Array.isArray(value) ? value.some(hasViewContent) : isViewContent(value)
+}
+
+function isViewInput(value: unknown): boolean {
+  if (Array.isArray(value)) return value.every(isViewInput)
+  return typeof value === "string" || value === false || value == null || isViewContent(value)
 }
 
 function wrapEventHandler(handler: unknown): View.Handler<any, any> {
@@ -224,15 +228,34 @@ export type VoidIntrinsicTag = keyof VoidIntrinsicElements & string
 
 type ChildrenPropOf<P> = P extends unknown ? ("children" extends keyof P ? P["children"] : never) : never
 
-interface ViewChildren<Msg> {
-  children<This, const C extends ReadonlyArray<View.Input<Msg, unknown> | ReactElementNode>>(
+type IterableChild<T> = T extends Iterable<infer C> ? C : never
+
+type ChildInput<T, Msg> =
+  | T
+  | (AcceptsReactElement<T> extends true ? View.Content<Msg, unknown> : never)
+  | (ReactNode extends T
+      ? View.Input<Msg, unknown>
+      : ReadonlyArray<ReactElementNode> extends NonNullable<T>
+        ? ReadonlyArray<IterableChild<T> | View.Content<Msg, unknown>>
+        : never)
+
+type StaticChildren<P> = Exclude<ChildrenPropOf<P>, (...args: any[]) => any>
+
+type ChildrenArgs<T, Msg> = ReadonlyArray<ReactElementNode> extends NonNullable<T>
+  ? ReadonlyArray<ChildInput<T | IterableChild<T>, Msg>>
+  : readonly [ChildInput<T, Msg>]
+
+interface ViewChildren<P, Msg> {
+  children<This, const C extends ChildrenArgs<StaticChildren<P>, Msg>>(
     this: This,
     ...inputs: C
   ): View.WithRequirements<This, View.Requirements<C[number]>>
 }
 
+type ChildrenCallbackResult<T> = T extends (...args: any[]) => infer Out ? Out : never
+
 interface CallbackChildren<P, Msg> {
-  children<This, const Out extends View.Input<Msg, unknown>>(
+  children<This, const Out extends ChildInput<ChildrenCallbackResult<ChildrenPropOf<P>>, Msg>>(
     this: This,
     render: (...args: ChildrenCallbackArgs<NonNullable<ChildrenPropOf<P>>>) => Out
   ): View.WithRequirements<This, ChildRequirements<Out>>
@@ -241,8 +264,8 @@ interface CallbackChildren<P, Msg> {
 type ChildrenMethods<P, Msg, Tag extends string = string> = Tag extends VoidIntrinsicTag
   ? {}
   : "children" extends UnionKeys<P>
-    ? AcceptsReactElement<ChildrenPropOf<P>> extends true
-      ? ViewChildren<Msg> & (HasChildrenCallback<ChildrenPropOf<P>> extends true ? CallbackChildren<P, Msg> : {})
+    ? AcceptsReactElement<StaticChildren<P>> extends true
+      ? ViewChildren<P, Msg> & (HasChildrenCallback<ChildrenPropOf<P>> extends true ? CallbackChildren<P, Msg> : {})
       : HasChildrenCallback<ChildrenPropOf<P>> extends true
         ? CallbackChildren<P, Msg>
         : { children<This>(this: This, value: ChildrenPropOf<P>): This }
@@ -304,13 +327,6 @@ export interface ReactElementBuilder<
   ): View.WithRequirements<This, PropRequirements<Props>>
   /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
   props(properties: never): this
-
-  /**
-   * Forwards a raw third-party React props object (such as Base UI's `render(props, state)` bag,
-   * which may include `ref` or `children`). Prefer `.props()`, `.ref()`, `.key()`, and `.children()`
-   * for direct authoring.
-   */
-  spread<This>(this: This, properties: object): This
 
   ref(ref: RefParam<P>): this
   /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
@@ -451,7 +467,13 @@ function applyChildren(
     const only = inputs[0]
     if (only === undefined) return builder
     if (isRenderCallback(only)) {
-      return withRenderCallback(builder, { [RenderSymbol]: { kind: "fn", fn: only } })
+      return withRenderCallback(builder, {
+        [RenderSymbol]: {
+          kind: "fn",
+          fn: (...args: ReadonlyArray<unknown>) =>
+            applyChildren(reactEl(Fragment) as AnyBuilder, [only(...args)])
+        }
+      })
     }
     if (isRenderMarker(only)) {
       const spec = only[RenderSymbol]
@@ -459,16 +481,17 @@ function applyChildren(
         ? withRenderCallback(builder, only)
         : View.withContent(builder, [spec.view])
     }
-    if (hasReactElement(only) && isPlainReactChildren(only)) {
+    if (!isViewInput(only) && !hasViewContent(only)) {
       return View.ElementBuilder.prototype.prop.call(builder, "children", only)
     }
   }
-  return View.withContent(builder, inputs.map(liftReactElements) as ReadonlyArray<View.Input<any, any>>)
+  return View.withContent(builder, inputs.map(toViewInput) as ReadonlyArray<View.Input<any, any>>)
 }
 
-// A React element sitting among Effect UI views becomes a node of its own
-// (same type, key and props), so the whole list converts as Effect UI content.
-function liftReactElements(input: unknown): unknown {
+// Keep Effect inputs in the view tree, and carry other values through to React.
+function toViewInput(input: unknown): unknown {
+  if (Array.isArray(input)) return input.map(toViewInput)
+  if (isViewInput(input)) return input
   if (isValidElement(input)) {
     // Any tag a React element carries is one `reactEl` can build, intrinsic or not.
     const builder = reactEl(input.type as ElementType) as AnyBuilder
@@ -477,7 +500,11 @@ function liftReactElements(input: unknown): unknown {
       input.props as Readonly<Record<string, unknown>>
     )
   }
-  return Array.isArray(input) ? input.map(liftReactElements) : input
+  return View.ElementBuilder.prototype.prop.call(
+    reactEl(Fragment) as AnyBuilder,
+    "children",
+    input
+  )
 }
 
 /**
@@ -571,13 +598,6 @@ Object.defineProperties(ReactElementBuilder.prototype, {
     configurable: true
   },
   props: {
-    value(this: AnyBuilder, properties: Readonly<Record<string, unknown>>) {
-      return applyReactProps(this, properties)
-    },
-    writable: true,
-    configurable: true
-  },
-  spread: {
     value(this: AnyBuilder, properties: Readonly<Record<string, unknown>>) {
       return applyReactProps(this, properties)
     },

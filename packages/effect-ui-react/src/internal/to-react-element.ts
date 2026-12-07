@@ -25,18 +25,16 @@ import {
   type RenderMarker
 } from "./react-component-bridge.js"
 
-export type EventHandlerCache = Map<string, (...args: ReadonlyArray<any>) => void>
+export type EventHandlerCache = Record<string, (...args: ReadonlyArray<any>) => void>
 
 export interface EventBinding {
   current: Renderer.Events | undefined
-  readonly get: () => Renderer.Events | undefined
 }
 
 // React may retain the previous props in an alternate fiber after removal.
 // Its callbacks should keep a binding cell, not a HostNode and its subtree.
-export function makeEventBinding(current: Renderer.Events): EventBinding {
-  const binding: EventBinding = { current, get: () => binding.current }
-  return binding
+export function makeEventBinding(current: Renderer.Events | undefined): EventBinding {
+  return { current }
 }
 
 const hasPreventDefault = (value: unknown): value is { preventDefault(): void } =>
@@ -44,16 +42,18 @@ const hasPreventDefault = (value: unknown): value is { preventDefault(): void } 
 
 function makeEventWrapper(
   name: string,
-  getBinding: () => Renderer.Events | undefined
+  source: EventBinding | (() => Renderer.Events | undefined),
+  onBeforeDispatch?: ((payload: unknown) => void) | undefined
 ): (...args: ReadonlyArray<any>) => void {
   return (...args: ReadonlyArray<unknown>) => {
-    const binding = getBinding()
+    const binding = Predicate.isFunction(source) ? source() : source.current
     if (binding === undefined || !(name in binding.handlers)) return
     const first = args[0]
     const options = binding.options[name]
     if (options?.preventDefault === "always" && hasPreventDefault(first)) {
       first.preventDefault()
     }
+    onBeforeDispatch?.(args)
     binding.dispatch(
       name,
       binding.handlers[name],
@@ -83,13 +83,15 @@ function resolveRenderMarker(
 function getEventHandler(
   name: string,
   handlerCache: EventHandlerCache | undefined,
+  eventBinding: EventBinding | undefined,
   getBinding: (() => Renderer.Events | undefined) | undefined,
-  binding: Renderer.Events | undefined
+  binding: Renderer.Events | undefined,
+  onBeforeDispatch: ((payload: unknown) => void) | undefined
 ): (...args: ReadonlyArray<any>) => void {
-  let wrapper = handlerCache?.get(name)
+  let wrapper = handlerCache?.[name]
   if (wrapper === undefined) {
-    wrapper = makeEventWrapper(name, getBinding ?? (() => binding))
-    handlerCache?.set(name, wrapper)
+    wrapper = makeEventWrapper(name, eventBinding ?? getBinding ?? (() => binding), onBeforeDispatch)
+    if (handlerCache !== undefined) handlerCache[name] = wrapper
   }
   return wrapper
 }
@@ -149,7 +151,14 @@ function resolveMarkers(
   }
   // Only nested markers reach here: top-level ones became handlers already.
   if (isEventMarker(value)) {
-    return getEventHandler(path, options.handlerCache, options.getBinding, options.binding)
+    return getEventHandler(
+      path,
+      options.handlerCache,
+      options.eventBinding,
+      options.getBinding,
+      options.binding,
+      options.onBeforeDispatch
+    )
   }
   if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return value
   // Copy only the containers on the path to a marker; untouched data keeps
@@ -183,7 +192,9 @@ function resolveMarkers(
 export interface ElementOptions {
   readonly key?: Key | undefined
   readonly binding?: Renderer.Events | undefined
+  readonly eventBinding?: EventBinding | undefined
   readonly getBinding?: (() => Renderer.Events | undefined) | undefined
+  readonly onBeforeDispatch?: ((payload: unknown) => void) | undefined
   readonly handlerCache?: EventHandlerCache | undefined
   readonly refCallback?: ((instance: unknown) => void) | undefined
   readonly componentCache?: ComponentBridgeCache | undefined
@@ -203,7 +214,7 @@ export function toReactElement(
   options: ElementOptions
 ): ReactElement {
   const {
-    key, binding, getBinding, handlerCache, refCallback,
+    key, binding, eventBinding, getBinding, onBeforeDispatch, handlerCache, refCallback,
     componentCache, propOverrides
   } = options
   const isReactComponent = node.tag === "$react"
@@ -257,7 +268,7 @@ export function toReactElement(
     const handlers = binding.handlers
     for (const name in handlers) {
       if (name.charCodeAt(0) === 36 || name.includes(PROP_PATH_SEPARATOR)) continue
-      props[name] = getEventHandler(name, handlerCache, getBinding, binding)
+      props[name] = getEventHandler(name, handlerCache, eventBinding, getBinding, binding, onBeforeDispatch)
     }
   }
 

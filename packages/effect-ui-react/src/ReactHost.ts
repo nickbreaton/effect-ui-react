@@ -8,7 +8,6 @@ import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
-import * as Equivalence from "effect/Equivalence"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import * as Latch from "effect/Latch"
@@ -113,6 +112,8 @@ export interface HostNode {
   eventBinding?: EventBinding
   /** @internal Removed subtrees can be reinserted with their bindings intact. */
   eventsSuspended?: boolean
+  /** @internal True once any descendant has event bindings, so suspension skips static subtrees. */
+  hasEventDescendants?: boolean
   /** @internal */
   componentCache?: ComponentBridgeCache
   /** @internal */
@@ -433,12 +434,28 @@ interface MountAttempt<Model, Msg, Props> {
 }
 
 const EMPTY_RECORD: Record<PropertyKey, unknown> = {}
+const EMPTY_ATTRS: Record<string, string> = Object.freeze({})
+const EMPTY_PROPS: Record<string, unknown> = Object.freeze({})
+const EMPTY_HOST_CHILDREN: HostNode[] = Object.freeze([]) as unknown as HostNode[]
 const EMPTY_CHILDREN: ReadonlyArray<ReactNode> = []
-const sameKeys = Equivalence.Record<unknown>(() => true)
 
 function hasOwnKeys(record: Readonly<Record<string, unknown>>): boolean {
   for (const _ in record) return true
   return false
+}
+
+function sameKeys(
+  a: Readonly<Record<string, unknown>>,
+  b: Readonly<Record<string, unknown>>
+): boolean {
+  if (a === b) return true
+  let count = 0
+  for (const k in a) {
+    if (!(k in b)) return false
+    count++
+  }
+  for (const _ in b) count--
+  return count === 0
 }
 
 const EMPTY_CONTROLLED: ReadonlySet<string> = new Set()
@@ -659,15 +676,23 @@ export function makeHost(options?: Options): Instance {
       [HostNodeBrand]: true,
       id: nextId++,
       tag,
-      attrs: {},
-      props: {},
-      children: [],
+      attrs: EMPTY_ATTRS,
+      props: EMPTY_PROPS,
+      children: EMPTY_HOST_CHILDREN,
       dirty: true
     }
     if (tag === "$root" || tag === "$boundary" || tag === "$placement") {
       created.boundary = createBoundary(created)
     }
     return created
+  }
+
+  function markAncestorsHaveEvents(target: HostNode | undefined) {
+    let current = target
+    while (current !== undefined && !current.hasEventDescendants) {
+      current.hasEventDescendants = true
+      current = current.parent
+    }
   }
 
   const container = node("$root")
@@ -701,7 +726,11 @@ export function makeHost(options?: Options): Instance {
   function detach(child: HostNode) {
     const parent = child.parent
     if (!parent) return
-    parent.children.splice(parent.children.indexOf(child), 1)
+    const children = parent.children
+    const last = children.length - 1
+    if (children[last] === child) children.pop()
+    else if (children[0] === child) children.shift()
+    else children.splice(children.indexOf(child), 1)
     child.parent = undefined
     markDirty(parent)
   }
@@ -728,7 +757,11 @@ export function makeHost(options?: Options): Instance {
     if (target.eventBinding !== undefined) {
       target.eventBinding.current = suspended ? undefined : target.events
     }
-    for (const child of target.children) setEventsSuspended(child, suspended)
+    if (!target.hasEventDescendants) return
+    const children = target.children
+    for (let i = 0; i < children.length; i++) {
+      setEventsSuspended(children[i]!, suspended)
+    }
   }
 
   function setRecordEntry<V>(record: Record<string, V>, name: string, value: V | undefined): boolean {
@@ -782,8 +815,8 @@ export function makeHost(options?: Options): Instance {
     const events = target.events
     if (events !== undefined && (target.handlerCache === undefined || target.eventBinding === undefined)) {
       if (hasOwnKeys(events.handlers)) {
-        target.handlerCache ??= new Map()
-        target.eventBinding ??= makeEventBinding(events)
+        target.handlerCache ??= Object.create(null) as EventHandlerCache
+        target.eventBinding ??= makeEventBinding(target.eventsSuspended ? undefined : events)
       }
     }
     const markers = scanPropMarkers(target.props)
@@ -823,7 +856,8 @@ export function makeHost(options?: Options): Instance {
     return toReactElement(target, batch?.children ?? normalChildren, {
       key: target.id,
       binding: events,
-      getBinding: target.eventBinding?.get,
+      eventBinding: target.eventBinding,
+      onBeforeDispatch: options?.onBeforeDispatch,
       handlerCache: target.handlerCache,
       refCallback: attachRef ? getRefCallback(target) : undefined,
       componentCache: target.componentCache,
@@ -832,7 +866,8 @@ export function makeHost(options?: Options): Instance {
       renderDynamic: (markers & PROP_MARKER_RENDER) !== 0
         ? (view) => renderView(view, {
             getBinding: () => target.events,
-            dispatchMessage: getRenderDispatch(target)
+            dispatchMessage: getRenderDispatch(target),
+            onBeforeDispatch: options?.onBeforeDispatch
           })
         : undefined
     })
@@ -920,13 +955,26 @@ export function makeHost(options?: Options): Instance {
     runsMounts: runMount,
     ...(options?.head !== undefined ? { head: options.head } : {}),
     createElement: node,
-    createText: (text) => ({ ...node("$text"), text }),
+    createText: (text) => ({
+      [HostNodeBrand]: true,
+      id: nextId++,
+      tag: "$text",
+      text,
+      attrs: EMPTY_ATTRS,
+      props: EMPTY_PROPS,
+      children: EMPTY_HOST_CHILDREN,
+      dirty: true
+    }),
     setText: (target, text) => {
       if (target.text === text) return
       target.text = text
       markDirty(target)
     },
     setAttr: (target, name, value) => {
+      if (target.attrs === EMPTY_ATTRS) {
+        if (value === undefined) return
+        target.attrs = {}
+      }
       if (setRecordEntry(target.attrs, name, value)) markDirty(target)
     },
     setProp: (target, name, value) => {
@@ -941,6 +989,10 @@ export function makeHost(options?: Options): Instance {
       if (name === "$placementOwner" && value !== target.props[name]) {
         target.placementBridge = undefined
       }
+      if (target.props === EMPTY_PROPS) {
+        if (value === undefined) return
+        target.props = {}
+      }
       if (!setRecordEntry(target.props, name, value)) return
       if (target.boundary !== undefined) {
         target.dirty = true
@@ -951,6 +1003,19 @@ export function makeHost(options?: Options): Instance {
     },
     insertBefore: (parent, child, ref) => {
       if (child === ref) return
+      if (ref === undefined && child.parent === undefined) {
+        if (parent.children === EMPTY_HOST_CHILDREN) parent.children = [child]
+        else parent.children.push(child)
+        child.parent = parent
+        if (Boolean(parent.eventsSuspended) !== Boolean(child.eventsSuspended)) {
+          setEventsSuspended(child, Boolean(parent.eventsSuspended))
+        }
+        if (child.events !== undefined || child.eventBinding !== undefined || child.hasEventDescendants) {
+          markAncestorsHaveEvents(parent)
+        }
+        markDirty(parent)
+        return
+      }
       const currentIndex = child.parent === parent ? parent.children.indexOf(child) : -1
       const targetIndex = ref === undefined ? parent.children.length : parent.children.indexOf(ref)
       if (targetIndex < 0) throw new Error("Reference node is not a child of parent")
@@ -958,10 +1023,16 @@ export function makeHost(options?: Options): Instance {
         return
       }
       detach(child)
+      if (parent.children === EMPTY_HOST_CHILDREN) parent.children = []
       const insertIndex = currentIndex >= 0 && currentIndex < targetIndex ? targetIndex - 1 : targetIndex
       parent.children.splice(insertIndex, 0, child)
       child.parent = parent
-      setEventsSuspended(child, Boolean(parent.eventsSuspended))
+      if (Boolean(parent.eventsSuspended) !== Boolean(child.eventsSuspended)) {
+        setEventsSuspended(child, Boolean(parent.eventsSuspended))
+      }
+      if (child.events !== undefined || child.eventBinding !== undefined || child.hasEventDescendants) {
+        markAncestorsHaveEvents(parent)
+      }
       markDirty(parent)
     },
     remove,
@@ -974,21 +1045,19 @@ export function makeHost(options?: Options): Instance {
       const prevHandlers = target.events?.handlers
       target.events = {
         handlers,
-        dispatch: (event, handler, payload, onMessage) => {
-          options?.onBeforeDispatch?.(payload)
-          return dispatch(event, handler, payload, onMessage)
-        },
+        dispatch,
         options: eventOptions
       }
+      markAncestorsHaveEvents(target.parent)
       if (target.eventBinding !== undefined) {
         target.eventBinding.current = target.eventsSuspended ? undefined : target.events
       }
       if (target.handlerCache !== undefined) {
-        for (const name of target.handlerCache.keys()) {
-          if (!(name in handlers)) target.handlerCache.delete(name)
+        for (const name in target.handlerCache) {
+          if (!(name in handlers)) delete target.handlerCache[name]
         }
       }
-      if (!sameKeys(prevHandlers ?? EMPTY_RECORD, handlers)) {
+      if (!target.dirty && !sameKeys(prevHandlers ?? EMPTY_RECORD, handlers)) {
         markDirty(target)
       }
     },

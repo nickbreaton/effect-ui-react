@@ -6,6 +6,9 @@ export interface ChildBatch {
   readonly children: ReadonlyArray<ReactNode>
 }
 
+/** Minimum sibling count before newly replaced keyed children are wrapped in a batch Fragment. */
+export const CHILD_BATCH_THRESHOLD = 32
+
 /**
  * Batch a completely new set of keyed siblings into one React placement.
  * Keep the group's key whenever any keyed child survives, so ordinary edits
@@ -18,7 +21,7 @@ export function batchReplacedChildren(
 ): ChildBatch | undefined {
   if (children.length === 0) return undefined
   if (batchKey === undefined && (
-    children.length < 2 || children.some((child) => !isValidElement(child) || child.key === null)
+    children.length < CHILD_BATCH_THRESHOLD || children.some((child) => !isValidElement(child) || child.key === null)
   )) return undefined
 
   if (isValidElement<{ children?: ReactNode }>(previous) &&

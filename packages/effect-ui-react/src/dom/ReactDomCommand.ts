@@ -39,24 +39,29 @@ const SelectOptionsSchema = Schema.Struct({
   end: Schema.optional(Schema.Number)
 })
 
-const withElement = Effect.fnUntraced(function* <A>(
-  ref: Renderer.Ref<any>,
-  f: (element: Element) => A
-) {
-  const element = yield* ReactRefs.lookup(ref)
-  if (Option.isNone(element) || !(element.value instanceof Element)) {
-    return Option.none<A>()
-  }
-  return Option.some(f(element.value))
-})
+const isDomElement = (node: unknown): node is Element => node instanceof Element
 
-const found = Effect.fnUntraced(function* (
+const lookupElement = (ref: Renderer.Ref<any>) =>
+  Effect.map(ReactRefs.lookup(ref), Option.filter(isDomElement))
+
+const withElement = <A>(ref: Renderer.Ref<any>, f: (element: Element) => A) =>
+  Effect.map(lookupElement(ref), Option.map(f))
+
+const found = (ref: Renderer.Ref<any>, f: (element: Element) => void) =>
+  Effect.map(withElement(ref, f), (result): Found => ({ found: Option.isSome(result) }))
+
+const foundFlag = <K extends string>(
   ref: Renderer.Ref<any>,
-  f: (element: Element) => void
-) {
-  const result = yield* withElement(ref, f)
-  return { found: Option.isSome(result) } satisfies Found
-})
+  key: K,
+  f: (element: Element) => boolean
+) =>
+  Effect.map(
+    withElement(ref, f),
+    Option.match({
+      onNone: () => ({ found: false, [key]: false }) as Found & Readonly<Record<K, boolean>>,
+      onSome: (value) => ({ found: true, [key]: value }) as Found & Readonly<Record<K, boolean>>
+    })
+  )
 
 export const Focus = Command.make(
   "ReactDomCommand.focus",
@@ -106,27 +111,13 @@ export const Select = Command.make(
 export const RequestSubmit = Command.make(
   "ReactDomCommand.requestSubmit",
   { args: { ref: Renderer.Ref } },
-  ({ ref }) =>
-    Effect.map(
-      withElement(ref, (el) => BrowserHost.htmlHost.requestSubmit(el)),
-      (done): Submitted => ({
-        found: Option.isSome(done),
-        submitted: Option.getOrElse(done, () => false)
-      })
-    )
+  ({ ref }) => foundFlag(ref, "submitted", (el) => BrowserHost.htmlHost.requestSubmit(el))
 )
 
 export const ShowPicker = Command.make(
   "ReactDomCommand.showPicker",
   { args: { ref: Renderer.Ref } },
-  ({ ref }) =>
-    Effect.map(
-      withElement(ref, (el) => BrowserHost.htmlHost.showPicker(el)),
-      (done): Opened => ({
-        found: Option.isSome(done),
-        opened: Option.getOrElse(done, () => false)
-      })
-    )
+  ({ ref }) => foundFlag(ref, "opened", (el) => BrowserHost.htmlHost.showPicker(el))
 )
 
 function isFiniteAnimation(animation: Animation): boolean {
@@ -144,12 +135,7 @@ const animationsSettled = (element: Element): Effect.Effect<Found> =>
         : []
     if (running.length === 0) return Effect.succeed(settled)
     return Effect.flatMap(
-      Effect.promise(() =>
-        Promise.all(running.map((animation) => animation.finished)).then(
-          () => true,
-          () => false
-        )
-      ),
+      Effect.isSuccess(Effect.tryPromise(() => Promise.all(running.map((animation) => animation.finished)))),
       (finished) => (finished || !element.isConnected ? Effect.succeed(settled) : animationsSettled(element))
     )
   })
@@ -158,18 +144,23 @@ export const WaitForAnimations = Command.make(
   "ReactDomCommand.waitForAnimations",
   { args: { ref: Renderer.Ref } },
   ({ ref }) =>
-    Effect.flatMap(ReactRefs.lookup(ref), (element) =>
-      Option.isNone(element) || !(element.value instanceof Element)
-        ? Effect.succeed<Found>({ found: false })
-        : animationsSettled(element.value)
+    Effect.flatMap(
+      lookupElement(ref),
+      Option.match({
+        onNone: () => Effect.succeed<Found>({ found: false }),
+        onSome: animationsSettled
+      })
     )
 )
+
+const refArgs = <N, O>(ref: Renderer.Ref<N>, options?: O) =>
+  options !== undefined ? { ref, options } : { ref }
 
 export const focus = <N extends HTMLElement | SVGElement, Msg>(
   ref: Renderer.Ref<N>,
   f: (result: Found) => Msg,
   options?: FocusOptions
-) => Command.map(Focus.make({ ref, ...(options !== undefined ? { options } : {}) }), f)
+) => Command.map(Focus.make(refArgs(ref, options)), f)
 
 export const blur = <N extends HTMLElement | SVGElement, Msg>(
   ref: Renderer.Ref<N>,
@@ -180,7 +171,7 @@ export const scrollIntoView = <N extends HTMLElement | SVGElement, Msg>(
   ref: Renderer.Ref<N>,
   f: (result: Found) => Msg,
   options?: ScrollOptions
-) => Command.map(ScrollIntoView.make({ ref, ...(options !== undefined ? { options } : {}) }), f)
+) => Command.map(ScrollIntoView.make(refArgs(ref, options)), f)
 
 export const measure = <N extends Element, Msg>(
   ref: Renderer.Ref<N>,
@@ -191,7 +182,7 @@ export const select = <N extends HTMLInputElement | HTMLTextAreaElement, Msg>(
   ref: Renderer.Ref<N>,
   f: (result: Found) => Msg,
   options?: SelectOptions
-) => Command.map(Select.make({ ref, ...(options !== undefined ? { options } : {}) }), f)
+) => Command.map(Select.make(refArgs(ref, options)), f)
 
 export const requestSubmit = <N extends HTMLFormElement, Msg>(
   ref: Renderer.Ref<N>,

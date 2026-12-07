@@ -23,29 +23,15 @@ interface PendingSelection {
 
 function isComposingEvent(value: unknown): boolean {
   if (!Predicate.isObject(value)) return false
-  const rec = value as Record<string, unknown>
-  if (rec.isComposing === true) return true
-  if (
-    Predicate.isObject(rec.nativeEvent) &&
-    (rec.nativeEvent as Record<string, unknown>).isComposing === true
-  ) {
-    return true
-  }
-  if (Predicate.isObject(rec.event)) {
-    return isComposingEvent(rec.event)
-  }
-  return false
+  return (
+    value.isComposing === true ||
+    (Predicate.isObject(value.nativeEvent) && value.nativeEvent.isComposing === true) ||
+    (Predicate.isObject(value.event) && isComposingEvent(value.event))
+  )
 }
 
-function isComposingPayload(payload: unknown): boolean {
-  if (Array.isArray(payload)) {
-    for (const item of payload) {
-      if (isComposingEvent(item)) return true
-    }
-    return false
-  }
-  return isComposingEvent(payload)
-}
+const isComposingPayload = (payload: unknown): boolean =>
+  Array.isArray(payload) ? payload.some(isComposingEvent) : isComposingEvent(payload)
 
 function offsetIn(current: string, next: string, offset: number): number {
   const max = Math.min(current.length, next.length)

@@ -1,4 +1,4 @@
-import type * as Component from "effect/ui/Component"
+import * as Component from "effect/ui/Component"
 import type * as View from "effect/ui/View"
 import * as Predicate from "effect/Predicate"
 import {
@@ -25,9 +25,10 @@ export interface EventMarker {
   }
 }
 
-export function isEventMarker(value: unknown): value is EventMarker {
-  return Predicate.isObject(value) && EventSymbol in value
-}
+export const isEventMarker = Predicate.hasProperty(EventSymbol) as Predicate.Refinement<
+  unknown,
+  EventMarker
+>
 
 // Separates the steps of a path to a marker nested in a prop, such as
 // `items\0` + `0\0onDismiss`. Top-level prop names never contain it.
@@ -48,9 +49,10 @@ export interface RenderMarker {
   readonly [RenderSymbol]: RenderSpec
 }
 
-export function isRenderMarker(value: unknown): value is RenderMarker {
-  return Predicate.isObject(value) && RenderSymbol in value
-}
+export const isRenderMarker = Predicate.hasProperty(RenderSymbol) as Predicate.Refinement<
+  unknown,
+  RenderMarker
+>
 
 // Arrays and object literals, never class instances or React objects (including
 // forwardRef and memo component types, which may carry circular metadata).
@@ -94,9 +96,10 @@ export interface ComponentMarker {
   readonly [ComponentSymbol]: ComponentSpec
 }
 
-export function isComponentMarker(value: unknown): value is ComponentMarker {
-  return Predicate.isObject(value) && ComponentSymbol in value
-}
+export const isComponentMarker = Predicate.hasProperty(ComponentSymbol) as Predicate.Refinement<
+  unknown,
+  ComponentMarker
+>
 
 /** Whether a prop value is, or nests inside arrays and object literals, an `h.component(...)` marker. */
 export function containsComponentMarker(value: unknown): boolean {
@@ -113,13 +116,7 @@ function containsComponentMarkerAtDepth(value: unknown, depth: number): boolean 
 }
 
 export function isEffectComponent(value: unknown): value is EffectComponentAny {
-  return (
-    typeof value === "function" &&
-    "definition" in value &&
-    "init" in value &&
-    "update" in value &&
-    "view" in value
-  )
+  return Component.isComponent(value) && Predicate.hasProperty(value, "view")
 }
 
 export interface BoundaryStore {

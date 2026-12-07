@@ -56,9 +56,7 @@ const useIsomorphicLayoutEffect =
 
 const HostNodeBrand = Symbol.for("effect-ui-react/host-node")
 
-function isHostNode(value: unknown): value is HostNode {
-  return Predicate.isObject(value) && HostNodeBrand in value
-}
+const isHostNode = Predicate.hasProperty(HostNodeBrand) as Predicate.Refinement<unknown, HostNode>
 
 interface MountArgsChannel {
   readonly make: (args: unknown) => unknown
@@ -462,8 +460,10 @@ interface SourceChanged {
   readonly [SourceChanged]: number
 }
 
-const isSourceChanged = (msg: unknown): msg is SourceChanged =>
-  Predicate.isObject(msg) && SourceChanged in msg
+const isSourceChanged = Predicate.hasProperty(SourceChanged) as Predicate.Refinement<
+  unknown,
+  SourceChanged
+>
 
 // Re-renders a shell when React hands its source a new value.
 const followSource = (source: Source<unknown>, name = "source") =>
@@ -479,9 +479,10 @@ const followSource = (source: Source<unknown>, name = "source") =>
 // The shells below receive live objects from React (sources, render callbacks,
 // mounted nodes), so their schemas check the shape instead of decoding data.
 const isSource = (input: unknown): input is Source<unknown> =>
-  Predicate.hasProperty(input, "current") && Predicate.isFunction(input.current) &&
-  Predicate.hasProperty(input, "version") && Predicate.isFunction(input.version) &&
-  Predicate.hasProperty(input, "subscribe") && Predicate.isFunction(input.subscribe)
+  Predicate.isObject(input) &&
+  Predicate.isFunction(input.current) &&
+  Predicate.isFunction(input.version) &&
+  Predicate.isFunction(input.subscribe)
 
 const SourceSchema = <S extends Source<any>>() => Schema.declare((input): input is S => isSource(input))
 
@@ -578,8 +579,8 @@ export function makeHost(options?: Options): Instance {
         if (typeof userRef === "function") {
           const cleanup = userRef(instance)
           userCleanup = typeof cleanup === "function" ? cleanup : undefined
-        } else if (Predicate.isObject(userRef) && "current" in userRef) {
-          ;(userRef as { current: unknown }).current = instance
+        } else if (Predicate.hasProperty(userRef, "current")) {
+          userRef.current = instance
         }
       }
     }

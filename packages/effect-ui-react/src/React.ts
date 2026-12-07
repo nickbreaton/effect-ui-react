@@ -143,8 +143,13 @@ export const component: Component.Define<Elements> = ((
     const userView = rest.view as (h: unknown, model: unknown) => View.Input<unknown, unknown>
     return makeBase({
       ...rest,
-      view: (h: unknown, model: unknown) =>
-        boundaryView(name, h as View.Helper<any, any>, userView(wrapHelper(h as object), model))
+      view: (h: unknown, model: unknown) => {
+        let lazyCandidates: Set<View.Element<any, any>> | undefined
+        const wrapped = wrapHelper(h as object, (node) => {
+          ;(lazyCandidates ??= new Set()).add(node)
+        })
+        return boundaryView(name, h as View.Helper<any, any>, userView(wrapped, model), lazyCandidates)
+      }
     })
   }
   return def

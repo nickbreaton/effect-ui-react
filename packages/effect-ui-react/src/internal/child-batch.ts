@@ -1,4 +1,5 @@
-import { createElement, Fragment, isValidElement, type ReactNode } from "react"
+import { Fragment, isValidElement, type ReactNode } from "react"
+import { jsx, jsxs } from "react/jsx-runtime"
 
 export interface ChildBatch {
   readonly key: number
@@ -42,8 +43,11 @@ export function batchReplacedChildren(
   if (retained && batchKey === undefined) return undefined
 
   const key = batchKey === undefined ? 0 : retained ? batchKey : batchKey + 1
+  const fragment = children.length === 1
+    ? jsx(Fragment, { children: children[0] }, `child-batch:${key}`)
+    : jsxs(Fragment, { children }, `child-batch:${key}`)
   return {
     key,
-    children: [createElement(Fragment, { key: `child-batch:${key}` }, ...children)]
+    children: [fragment]
   }
 }

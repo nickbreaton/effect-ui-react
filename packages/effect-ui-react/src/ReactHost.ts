@@ -33,12 +33,15 @@ import {
   type ReactPromise,
   type ReactNode
 } from "react"
+import { jsx, jsxs } from "react/jsx-runtime"
 import * as React from "./React.js"
 import {
-  containsComponentMarker,
   makeListeners,
   makeSource,
+  PROP_MARKER_COMPONENT,
+  PROP_MARKER_RENDER,
   ReactHostContext,
+  scanPropMarkers,
   type BoundaryStore,
   type BridgeTarget,
   type ComponentBridgeCache,
@@ -139,7 +142,7 @@ export interface Options {
   readonly onAfterCommit?: (() => void) | undefined
   /** Optional head sink invoked whenever Effect UI folds document/host head entries. */
   readonly head?: ((head: unknown) => void) | undefined
-  /** Controlled prop names; defaults to `new Set(["value", "checked", "selected"])`. */
+  /** Controlled prop names; defaults to an empty set since React restores controlled inputs itself. */
   readonly controlled?: ReadonlySet<string> | undefined
 }
 
@@ -430,9 +433,15 @@ interface MountAttempt<Model, Msg, Props> {
 }
 
 const EMPTY_RECORD: Record<PropertyKey, unknown> = {}
+const EMPTY_CHILDREN: ReadonlyArray<ReactNode> = []
 const sameKeys = Equivalence.Record<unknown>(() => true)
 
-const DEFAULT_CONTROLLED: ReadonlySet<string> = new Set(["value", "checked", "selected"])
+function hasOwnKeys(record: Readonly<Record<string, unknown>>): boolean {
+  for (const _ in record) return true
+  return false
+}
+
+const EMPTY_CONTROLLED: ReadonlySet<string> = new Set()
 
 const SourceChanged = Symbol.for("effect-ui-react/source-changed")
 
@@ -525,6 +534,9 @@ export function makeHost(options?: Options): Instance {
   let nextId = 0
   const dirtyBoundaries = new Set<HostNode>()
   const dirtyBridges = new Set<RenderBridgeCacheEntry>()
+  const onDirtyBridge = (entry: RenderBridgeCacheEntry) => {
+    dirtyBridges.add(entry)
+  }
   const pendingBoundaries = new Set<BoundaryState>()
   const commitLatch = Latch.makeUnsafe(true)
   const boundaryComponents = new Map<string, ComponentType<BoundaryProps>>()
@@ -608,7 +620,17 @@ export function makeHost(options?: Options): Instance {
     const boundary = target.boundary
     if (boundary === undefined || !boundary.dirty) return
     boundary.dirty = false
-    boundary.snapshot = createElement(Fragment, null, ...target.children.map(toReact))
+    const rawChildren = target.children
+    const count = rawChildren.length
+    if (count === 0) {
+      boundary.snapshot = jsx(Fragment, {})
+    } else if (count === 1) {
+      boundary.snapshot = jsx(Fragment, { children: toReact(rawChildren[0]!) })
+    } else {
+      const children = new Array<ReactNode>(count)
+      for (let i = 0; i < count; i++) children[i] = toReact(rawChildren[i]!)
+      boundary.snapshot = jsxs(Fragment, { children })
+    }
   }
 
   function createBoundary(target: HostNode): BoundaryState {
@@ -746,35 +768,49 @@ export function makeHost(options?: Options): Instance {
     }
     const result = children.length === 1 && isValidElement(children[0])
       ? children[0]
-      : createElement(Fragment, null, ...children)
+      : children.length === 0
+        ? jsx(Fragment, {})
+        : children.length === 1
+          ? jsx(Fragment, { children: children[0] })
+          : jsxs(Fragment, { children })
     propNode.cached = result
     propNode.dirty = false
     return result
   }
 
   function renderElement(target: HostNode): ReactElement {
-    const hasHandlers = target.events !== undefined && Object.keys(target.events.handlers).length > 0
-    if (hasHandlers && target.handlerCache === undefined) {
-      target.handlerCache = new Map()
+    const events = target.events
+    if (events !== undefined && (target.handlerCache === undefined || target.eventBinding === undefined)) {
+      if (hasOwnKeys(events.handlers)) {
+        target.handlerCache ??= new Map()
+        target.eventBinding ??= makeEventBinding(events)
+      }
     }
-    if (hasHandlers && target.eventBinding === undefined) {
-      target.eventBinding = makeEventBinding(target.events!)
-    }
-    if (target.componentCache === undefined && Object.values(target.props).some(containsComponentMarker)) {
+    const markers = scanPropMarkers(target.props)
+    if (target.componentCache === undefined && (markers & PROP_MARKER_COMPONENT) !== 0) {
       target.componentCache = new Map()
     }
     let propOverrides: Record<string, ReactNode> | undefined
-    const normalChildren: Array<ReactNode> = []
-    for (const child of target.children) {
-      if (child.tag === "$prop") {
-        const propName = child.props.$propName
-        if (typeof propName === "string") {
-          propOverrides ??= {}
-          propOverrides[propName] = renderPropNode(child)
+    const rawChildren = target.children
+    const childCount = rawChildren.length
+    let normalChildren: ReadonlyArray<ReactNode>
+    if (childCount === 0) {
+      normalChildren = EMPTY_CHILDREN
+    } else {
+      const list: Array<ReactNode> = []
+      for (let i = 0; i < childCount; i++) {
+        const child = rawChildren[i]!
+        if (child.tag === "$prop") {
+          const propName = child.props.$propName
+          if (typeof propName === "string") {
+            propOverrides ??= {}
+            propOverrides[propName] = renderPropNode(child)
+          }
+          continue
         }
-        continue
+        list.push(toReact(child))
       }
-      normalChildren.push(toReact(child))
+      normalChildren = list.length === 0 ? EMPTY_CHILDREN : list
     }
     const attachRef = target.props.$hasRef === true
     // React searches past every later pending sibling for each placement.
@@ -786,19 +822,19 @@ export function makeHost(options?: Options): Instance {
     if (batch !== undefined) target.childBatchKey = batch.key
     return toReactElement(target, batch?.children ?? normalChildren, {
       key: target.id,
-      binding: target.events,
+      binding: events,
       getBinding: target.eventBinding?.get,
       handlerCache: target.handlerCache,
       refCallback: attachRef ? getRefCallback(target) : undefined,
       componentCache: target.componentCache,
-      onDirtyBridge: (entry) => {
-        dirtyBridges.add(entry)
-      },
+      onDirtyBridge,
       propOverrides,
-      renderDynamic: (view) => renderView(view, {
-        getBinding: () => target.events,
-        dispatchMessage: getRenderDispatch(target)
-      })
+      renderDynamic: (markers & PROP_MARKER_RENDER) !== 0
+        ? (view) => renderView(view, {
+            getBinding: () => target.events,
+            dispatchMessage: getRenderDispatch(target)
+          })
+        : undefined
     })
   }
 
@@ -880,7 +916,7 @@ export function makeHost(options?: Options): Instance {
 
   const host: Renderer.Host<HostNode> = {
     elements: [React.name],
-    controlled: options?.controlled ?? DEFAULT_CONTROLLED,
+    controlled: options?.controlled ?? EMPTY_CONTROLLED,
     runsMounts: runMount,
     ...(options?.head !== undefined ? { head: options.head } : {}),
     createElement: node,

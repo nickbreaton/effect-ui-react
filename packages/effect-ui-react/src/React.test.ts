@@ -102,3 +102,67 @@ test("a React view of shared logic owns children placed through React component 
   }
   expect(CounterLogic.definition.reads).toBeUndefined()
 })
+
+test("onPropsChange runs shared logic before host fallback on React.component", async () => {
+  const LogicMessage = UiSchema.TaggedEnum({ SyncedStart: { start: Schema.Number } })
+  const HostMessage = UiSchema.TaggedEnum({ SyncedLabel: { label: Schema.String } })
+  const order: Array<string> = []
+  const Logic = Component.define({
+    name: "HostedPropsLogic",
+    props: Schema.Struct({ start: Schema.Number, label: Schema.String }),
+    model: Schema.Struct({ count: Schema.Number }),
+    message: LogicMessage
+  }).logic({
+    init: ($) => ({ count: $.props.start }),
+    onPropsChange: (props, previous) => {
+      order.push("logic")
+      return props.start === previous.start ? undefined : LogicMessage.SyncedStart({ start: props.start })
+    },
+    update: {
+      SyncedStart: (_, { start }) => ({ count: start })
+    }
+  })
+  const Hosted = React.component(Logic, {
+    model: Schema.Struct({ banner: Schema.String }),
+    message: HostMessage
+  }).make({
+    init: ($) => ({ banner: $.props.label }),
+    onPropsChange: (props, previous) => {
+      order.push("host")
+      return props.label === previous.label ? undefined : HostMessage.SyncedLabel({ label: props.label })
+    },
+    update: {
+      SyncedLabel: ($, { label }) => $.evolve({ banner: () => label })
+    },
+    view: (h, model) => h.span.children(`${model.banner}:${model.count}`)
+  })
+  const Embedded = ReactDomHost.make(Hosted, () => "hosted-props", Layer.empty)
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+  try {
+    await act(async () => {
+      root.render(createElement(Suspense, null, createElement(Embedded, { start: 1, label: "init" })))
+      await flush()
+    })
+    expect(element.textContent).toBe("init:1")
+    expect(order).toEqual([])
+
+    // Logic handles `start` change, so host `onPropsChange` is skipped.
+    await act(async () => {
+      root.render(createElement(Suspense, null, createElement(Embedded, { start: 5, label: "ignored" })))
+    })
+    expect(element.textContent).toBe("init:5")
+    expect(order).toEqual(["logic"])
+
+    // Logic returns undefined when `start` is unchanged, falling through to host `onPropsChange`.
+    await act(async () => {
+      root.render(createElement(Suspense, null, createElement(Embedded, { start: 5, label: "updated" })))
+    })
+    expect(element.textContent).toBe("updated:5")
+    expect(order).toEqual(["logic", "logic", "host"])
+  } finally {
+    await act(async () => { root.unmount() })
+    element.remove()
+  }
+})

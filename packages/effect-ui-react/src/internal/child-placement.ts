@@ -1,3 +1,4 @@
+import type * as Component from "effect/ui/Component"
 import * as View from "effect/ui/View"
 import * as UiAtom from "effect/ui/UiAtom"
 import * as Atom from "effect/reactivity/Atom"
@@ -53,10 +54,10 @@ function setEntries(
 /** The hidden `reads` entry every `React.component` declares. */
 export const placementsReadKey = "~reactPlacements"
 
-export function placementsRead(name: string) {
+export function placementsRead(name: string): Component.SharedRead {
   // Optional, so Scenes and direct `view` calls see no placements instead of
   // requiring a value for this internal key.
-  return { owner: Placements, optional: true, select: () => name }
+  return { provider: Placements, optional: true, select: () => name }
 }
 
 const ownerIdName = "~react-placements"

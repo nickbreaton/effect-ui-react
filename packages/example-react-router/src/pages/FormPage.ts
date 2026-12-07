@@ -81,7 +81,7 @@ const ProfileField = React.component({
   message: FieldMessage,
   reads: {
     form: {
-      owner: ProfileForm,
+      provider: ProfileForm,
       report: (model, props) => ({
         name: props.name,
         label: props.label,

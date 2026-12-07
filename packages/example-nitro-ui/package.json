@@ -11,7 +11,7 @@
     "ios": "bun run nitro-ui ios"
   },
   "dependencies": {
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "effect-ui-nitro": "workspace:*",
     "effect-ui-react": "workspace:*",
     "nitro-ui-cli": "0.3.0",

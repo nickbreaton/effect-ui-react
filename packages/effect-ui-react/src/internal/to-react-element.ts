@@ -159,9 +159,7 @@ export function toReactElement(
       return Wrapper
     }
     if (existing?.kind === "render") {
-      if (existing.latestFn !== spec.fn) {
-        existing.latestFn = spec.fn
-        existing.version++
+      if (existing.source.stage(spec.fn)) {
         onDirtyBridge?.(existing)
       }
       return existing.Wrapper

@@ -34,18 +34,18 @@ import {
 import * as React from "./React.js"
 import {
   containsComponentMarker,
+  makeSource,
   ReactHostContext,
   type BoundaryStore,
+  type BridgeTarget,
   type ComponentBridgeCache,
   type RenderBridgeCacheEntry,
   type EffectComponentAny,
   type HostBridgeContext,
-  type DynamicNodeSource,
-  type RenderSource,
   type Source,
   type SubtreeHandle
 } from "./internal/react-component-bridge.js"
-import { makePlacementBridge, type PlacementHandle, type PlacementTarget } from "./internal/child-placement.js"
+import { makePlacementBridge, type PlacementHandle } from "./internal/child-placement.js"
 import { renderView } from "./internal/render-view.js"
 import { type EventBinding, type EventHandlerCache, makeEventBinding, toReactElement } from "./internal/to-react-element.js"
 import { batchReplacedChildren } from "./internal/child-batch.js"
@@ -485,10 +485,7 @@ const isSource = (input: unknown): input is Source<unknown> =>
 
 const SourceSchema = <S extends Source<any>>() => Schema.declare((input): input is S => isSource(input))
 
-const RenderSourceSchema = SourceSchema<RenderSource>()
-const DynamicNodeSourceSchema = SourceSchema<DynamicNodeSource>()
-
-const PlacementTargetSchema = Schema.declare((input): input is PlacementTarget =>
+const BridgeTargetSchema = Schema.declare((input): input is BridgeTarget =>
   Predicate.hasProperty(input, "kind") && (
     input.kind === "component"
       ? Predicate.hasProperty(input, "component")
@@ -497,55 +494,21 @@ const PlacementTargetSchema = Schema.declare((input): input is PlacementTarget =
   )
 )
 
-// Shells forward whatever the content inside them dispatches, so their
-// messages are only known to be values.
-const ShellMessage = Schema.Unknown
-
-const RenderShell = React.component({
-  name: "ReactComponentBridge",
-  props: Schema.Struct({
-    render: RenderSourceSchema,
-    reactProps: Schema.Unknown
-  }),
-  model: Schema.Number,
-  message: ShellMessage
-}).make({
-  init: ($) => $.props.render.version(),
-  subscriptions: ($) => [followSource($.props.render)],
-  update: ($, msg) => isSourceChanged(msg) ? msg[SourceChanged] : $.model,
-  view: (h) =>
-    (h.props.render.current()(h, h.props.reactProps) ?? null) as View.Content<never, never>
-})
-
 const renderDispatchIdentity = (msg: unknown) => msg
 
-const DynamicNodeShell = React.component({
-  name: "DynamicNodeBridge",
-  props: Schema.Struct({ source: DynamicNodeSourceSchema }),
-  model: Schema.Number,
-  message: ShellMessage
-}).make({
-  init: ($) => $.props.source.version(),
-  subscriptions: ($) => [followSource($.props.source)],
-  update: ($, msg) => {
-    if (isSourceChanged(msg)) return msg[SourceChanged]
-    $.props.source.current().dispatch(msg)
-    return $.model
-  },
-  view: (h) => h.props.source.current().node as View.Content<any, never>
-})
-
-// Renders one React-created child inside its Effect owner. Its props, render
-// callback or node arrive through sources, so React updates re-render only
-// this shell, never the owner.
+// Renders one React-created child inside its Effect owner or as a direct
+// bridged subtree. Its props, render callback or node arrive through sources,
+// so React updates re-render only this shell, never the owner.
 const PlacementShell = React.component({
   name: "ReactPlacement",
   props: Schema.Struct({
-    target: PlacementTargetSchema,
+    target: BridgeTargetSchema,
     props: SourceSchema<Source<unknown>>()
   }),
   model: Schema.Number,
-  message: ShellMessage
+  // Shells forward whatever the content inside them dispatches, so their
+  // messages are only known to be values.
+  message: Schema.Unknown
 }).make({
   init: () => 0,
   subscriptions: ($) => {
@@ -1083,7 +1046,7 @@ export function makeHost(options?: Options): Instance {
         for (const listener of boundary.listeners) listener()
       }
       for (const bridge of bridgesToNotify) {
-        for (const listener of bridge.listeners) listener()
+        bridge.source.notify()
       }
     }
   }
@@ -1189,11 +1152,22 @@ export function makeHost(options?: Options): Instance {
     }
   }
 
-  function renderServerComponent(
-    component: EffectComponentAny,
-    initialProps: unknown
-  ): ReactNode {
-    const handle = mountComponent(component, initialProps)
+  function mountTarget(target: BridgeTarget, initialProps: unknown): SubtreeHandle {
+    if (target.kind === "component") {
+      return mountComponent(target.component, initialProps)
+    }
+    const handle = mountComponent(PlacementShell as unknown as EffectComponentAny, {
+      target,
+      props: makeSource(initialProps)
+    })
+    return {
+      ...handle,
+      setProps: (nextProps) => handle.setProps({ target, props: makeSource(nextProps) })
+    }
+  }
+
+  function renderServerTarget(target: BridgeTarget, initialProps: unknown): ReactNode {
+    const handle = mountTarget(target, initialProps)
     try {
       return handle.boundary.getSnapshot()
     } finally {
@@ -1202,19 +1176,8 @@ export function makeHost(options?: Options): Instance {
   }
 
   const bridgeContext: HostBridgeContext = {
-    mountComponent,
-    mountRender: (render, initialProps) => {
-      const handle = mountComponent(RenderShell, { render, reactProps: initialProps })
-      return {
-        ...handle,
-        setProps: (reactProps) => handle.setProps({ render, reactProps })
-      }
-    },
-    mountDynamicNode: (source) => mountComponent(DynamicNodeShell, { source }),
-    renderServerComponent,
-    renderServerRender: (render, initialProps) =>
-      renderServerComponent(RenderShell, { render, reactProps: initialProps }),
-    renderServerDynamicNode: (source) => renderServerComponent(DynamicNodeShell, { source })
+    mount: mountTarget,
+    renderServer: renderServerTarget
   }
 
   const rootBoundary = container.boundary!

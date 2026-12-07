@@ -5,10 +5,9 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import {
   makeSource,
   type BoundaryStore,
-  type DynamicNodeSource,
+  type BridgeTarget,
   type EffectComponentAny,
   type HostBridgeContext,
-  type RenderSource,
   type SubtreeHandle
 } from "./react-component-bridge.js"
 
@@ -79,7 +78,7 @@ export function makePlacementBridge(
   // React passes later go through the placement's own source to the shell:
   // re-rendering the owner for them would hand React libraries fresh inline
   // props, which would update the placement again, forever.
-  const mount = (target: PlacementTarget, initialProps: unknown): PlacementHandle => {
+  const mount = (target: BridgeTarget, initialProps: unknown): PlacementHandle => {
     const id = String(nextEntryId++)
     const props = makeSource(initialProps)
     let store: BoundaryStore | undefined
@@ -121,20 +120,11 @@ export function makePlacementBridge(
     return handle
   }
   return {
-    mountComponent: (target, initialProps) => mount({ kind: "component", component: target }, initialProps),
-    mountRender: (render, reactProps) => mount({ kind: "render", source: render }, reactProps),
-    mountDynamicNode: (node) => mount({ kind: "node", source: node }, undefined),
+    mount,
     // Server rendering never subscribes, so placements never register there.
-    renderServerComponent: parent.renderServerComponent,
-    renderServerRender: parent.renderServerRender,
-    renderServerDynamicNode: parent.renderServerDynamicNode
+    renderServer: parent.renderServer
   }
 }
-
-export type PlacementTarget =
-  | { readonly kind: "component"; readonly component: EffectComponentAny }
-  | { readonly kind: "render"; readonly source: RenderSource }
-  | { readonly kind: "node"; readonly source: DynamicNodeSource }
 
 function placedChildren(h: View.Helper<any, any>, entries: ReadonlyArray<Entry>) {
   return entries.map((entry) =>

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- Support `effect@4.2.1` by migrating internal placement `reads` from `owner` to `provider`, adopting the 3-argument `runsMounts` contract, and bumping the `effect` peer dependency to `~4.2.1`. ([ad51768](https://github.com/nickbreaton/effect-ui-react/commit/ad51768))
+
 ### Performance
 
 - Import Effect modules via direct subpaths instead of barrels so bundlers can pull in only the Effect modules `effect-ui-react` uses, potentially reducing consumer bundle size. ([d24dd6f](https://github.com/nickbreaton/effect-ui-react/commit/d24dd6f))

@@ -366,8 +366,13 @@ export function make<
       ),
       { onFiberStart: (fiber) => { Fiber.runIn(fiber, scope) } }
     )
+    const claim = () => {
+      if (releaseTimer === undefined) return
+      Effect.runFork(Fiber.interrupt(releaseTimer))
+      releaseTimer = undefined
+    }
     const close = () => {
-      if (releaseTimer !== undefined) Effect.runFork(Fiber.interrupt(releaseTimer))
+      claim()
       Effect.runFork(Scope.close(scope, Exit.void).pipe(Effect.provide(context)))
     }
     const attempt: MountAttempt<Model, Msg, Props> = {
@@ -375,21 +380,22 @@ export function make<
       root: undefined,
       mounted: Object.assign(
         new Promise<void>((resolve, reject) => {
-          settleMounted = (exit) => {
-            if (Exit.isSuccess(exit)) {
-              const root = exit.value
-              attempt.root = root
-              // React may have rendered new props while the tree was mounting.
-              const latest = latestProps()
-              if (latest !== props) root.setProps(latest as Props)
-              Object.assign(attempt.mounted, { status: "fulfilled", value: undefined })
-              resolve()
-            } else {
-              const reason = Cause.squash(exit.cause)
-              Object.assign(attempt.mounted, { status: "rejected", reason })
-              reject(reason)
-            }
-          }
+          settleMounted = (exit) =>
+            Exit.match(exit, {
+              onFailure: (cause) => {
+                const reason = Cause.squash(cause)
+                Object.assign(attempt.mounted, { status: "rejected", reason })
+                reject(reason)
+              },
+              onSuccess: (root) => {
+                attempt.root = root
+                // React may have rendered new props while the tree was mounting.
+                const latest = latestProps()
+                if (latest !== props) root.setProps(latest as Props)
+                Object.assign(attempt.mounted, { status: "fulfilled", value: undefined })
+                resolve()
+              }
+            })
         }),
         { status: "pending" as const }
       ),
@@ -402,11 +408,7 @@ export function make<
           }))
         ))
       },
-      claim: () => {
-        if (releaseTimer === undefined) return
-        Effect.runFork(Fiber.interrupt(releaseTimer))
-        releaseTimer = undefined
-      },
+      claim,
       close
     }
     // A tree closed before it mounted may never be rendered, so nothing else reads its failure.
@@ -702,7 +704,7 @@ export function makeHost(options?: Options): Instance {
   }
 
   function remove(child: HostNode) {
-    suspendEvents(child)
+    setEventsSuspended(child, true)
     if (child.tag === "$placement") {
       ;(child.props.$placementHandle as PlacementHandle | undefined)?.attach(undefined)
     }
@@ -717,18 +719,24 @@ export function makeHost(options?: Options): Instance {
     detach(child)
   }
 
-  function suspendEvents(target: HostNode) {
-    if (target.eventsSuspended) return
-    target.eventsSuspended = true
-    if (target.eventBinding !== undefined) target.eventBinding.current = undefined
-    for (const child of target.children) suspendEvents(child)
+  function setEventsSuspended(target: HostNode, suspended: boolean) {
+    if (Boolean(target.eventsSuspended) === suspended) return
+    target.eventsSuspended = suspended
+    if (target.eventBinding !== undefined) {
+      target.eventBinding.current = suspended ? undefined : target.events
+    }
+    for (const child of target.children) setEventsSuspended(child, suspended)
   }
 
-  function restoreEvents(target: HostNode) {
-    if (!target.eventsSuspended) return
-    target.eventsSuspended = false
-    if (target.eventBinding !== undefined) target.eventBinding.current = target.events
-    for (const child of target.children) restoreEvents(child)
+  function setRecordEntry<V>(record: Record<string, V>, name: string, value: V | undefined): boolean {
+    if (value === undefined) {
+      if (!(name in record)) return false
+      delete record[name]
+      return true
+    }
+    if (Object.is(record[name], value)) return false
+    record[name] = value
+    return true
   }
 
   function getRenderDispatch(target: HostNode): (msg: unknown) => void {
@@ -875,9 +883,7 @@ export function makeHost(options?: Options): Instance {
     if (boundary !== undefined) {
       yield* boundary.firstCommit.await
     }
-    return target.refTarget !== undefined
-      ? Option.some(target.refTarget as Node)
-      : Option.none()
+    return Option.fromUndefinedOr(target.refTarget as Node | undefined)
   })
 
   const runMount = Effect.fnUntraced(function* (
@@ -915,14 +921,7 @@ export function makeHost(options?: Options): Instance {
       markDirty(target)
     },
     setAttr: (target, name, value) => {
-      if (value === undefined) {
-        if (!(name in target.attrs)) return
-        delete target.attrs[name]
-      } else {
-        if (target.attrs[name] === value) return
-        target.attrs[name] = value
-      }
-      markDirty(target)
+      if (setRecordEntry(target.attrs, name, value)) markDirty(target)
     },
     setProp: (target, name, value) => {
       if (name === "$placementHandle" && value !== target.props[name]) {
@@ -936,13 +935,7 @@ export function makeHost(options?: Options): Instance {
       if (name === "$placementOwner" && value !== target.props[name]) {
         target.placementBridge = undefined
       }
-      if (value === undefined) {
-        if (!(name in target.props)) return
-        delete target.props[name]
-      } else {
-        if (Object.is(target.props[name], value)) return
-        target.props[name] = value
-      }
+      if (!setRecordEntry(target.props, name, value)) return
       if (target.boundary !== undefined) {
         target.dirty = true
         markDirty(target.parent)
@@ -962,8 +955,7 @@ export function makeHost(options?: Options): Instance {
       const insertIndex = currentIndex >= 0 && currentIndex < targetIndex ? targetIndex - 1 : targetIndex
       parent.children.splice(insertIndex, 0, child)
       child.parent = parent
-      if (parent.eventsSuspended) suspendEvents(child)
-      else restoreEvents(child)
+      setEventsSuspended(child, Boolean(parent.eventsSuspended))
       markDirty(parent)
     },
     remove,
@@ -1023,13 +1015,10 @@ export function makeHost(options?: Options): Instance {
 
   const reactHost: React.HostService = {
     afterCommit,
-    resolve: <Node>(target: Node) => {
-      if (isHostNode(target)) {
-        const instance = target.refTarget
-        return instance !== undefined ? Option.some(instance as Node) : Option.none()
-      }
-      return Option.some(target)
-    },
+    resolve: <Node>(target: Node) =>
+      isHostNode(target)
+        ? Option.fromUndefinedOr(target.refTarget as Node | undefined)
+        : Option.some(target),
     resolveRef
   }
 
@@ -1045,10 +1034,13 @@ export function makeHost(options?: Options): Instance {
       // Every React.component reads its placements through an Atom, so make
       // sure some AtomRegistry exists without replacing an app-provided one.
       const existing = yield* Effect.serviceOption(AtomRegistry.AtomRegistry)
-      if (Option.isSome(existing)) hostRegistry = existing.value
-      const built = Option.isSome(existing)
-        ? rendering
-        : Context.add(rendering, AtomRegistry.AtomRegistry, hostRegistry)
+      const built = Option.match(existing, {
+        onNone: () => Context.add(rendering, AtomRegistry.AtomRegistry, hostRegistry),
+        onSome: (registry) => {
+          hostRegistry = registry
+          return rendering
+        }
+      })
       attachedContext = Context.merge(outerContext, built)
       return built
     })

@@ -14,6 +14,15 @@ export interface RenderViewRuntime {
   readonly dispatchMessage: (msg: unknown) => void
 }
 
+const UNSUPPORTED_HANDLER_ERROR =
+  "renderView cannot bind Effect UI event handlers or headless parts without an owning runtime"
+const UNSUPPORTED_REF_OR_MOUNT_ERROR =
+  "renderView does not support Effect UI refs or onMount work"
+const DYNAMIC_REF_ERROR =
+  "Effect UI refs are not supported inside dynamic render callbacks; attach the ref to the outer element, use static h.render(view), or use onMount."
+const UNSUPPORTED_NODE_ERROR =
+  "renderView supports only text and elements, not Effect UI child components or slot outlets"
+
 /**
  * Convert Effect UI view content into a `ReactElement` for render props.
  * A single non-boundary element is returned directly (compatible with
@@ -30,36 +39,30 @@ export function renderView<Msg>(
   content: View.Input<Msg, any>,
   runtime?: RenderViewRuntime
 ): ReactElement {
+  function bridgeNode(
+    node: View.Node<Msg, unknown>,
+    key: Key | undefined,
+    missingRuntimeMessage = UNSUPPORTED_NODE_ERROR
+  ): ReactElement {
+    if (runtime === undefined) throw new Error(missingRuntimeMessage)
+    return createElement(DynamicNodeBridge, { key, node, dispatch: runtime.dispatchMessage })
+  }
+
   function renderElement(
     node: Extract<View.Node<Msg, unknown>, { readonly _tag: "Element" }>,
     key: Key | undefined
   ): ReactElement {
-    if ((node.owned?.length ?? 0) > 0) {
-      throw new Error(
-        "renderView cannot bind Effect UI event handlers or headless parts without an owning runtime"
-      )
-    }
+    if ((node.owned?.length ?? 0) > 0) throw new Error(UNSUPPORTED_HANDLER_ERROR)
     if (node.refKey !== undefined) {
-      if (runtime !== undefined) {
-        throw new Error(
-          "Effect UI refs are not supported inside dynamic render callbacks; attach the ref to the outer element, use static h.render(view), or use onMount."
-        )
-      }
-      throw new Error("renderView does not support Effect UI refs or onMount work")
+      throw new Error(runtime !== undefined ? DYNAMIC_REF_ERROR : UNSUPPORTED_REF_OR_MOUNT_ERROR)
     }
-    if (node.mount !== undefined && runtime === undefined) {
-      throw new Error("renderView does not support Effect UI refs or onMount work")
-    }
-    if (runtime !== undefined && (node.mount !== undefined || Object.values(node.props).some(containsComponentMarker))) {
-      return createElement(DynamicNodeBridge, { key, node, dispatch: runtime.dispatchMessage })
+    if (node.mount !== undefined) return bridgeNode(node, key, UNSUPPORTED_REF_OR_MOUNT_ERROR)
+    if (runtime !== undefined && Object.values(node.props).some(containsComponentMarker)) {
+      return bridgeNode(node, key)
     }
 
-    const userHandlerNames = Object.keys(node.handlers).filter((name) => !name.startsWith("$"))
-    if (userHandlerNames.length > 0 && runtime === undefined) {
-      throw new Error(
-        "renderView cannot bind Effect UI event handlers or headless parts without an owning runtime"
-      )
-    }
+    const hasUserHandlers = Object.keys(node.handlers).some((name) => !name.startsWith("$"))
+    if (hasUserHandlers && runtime === undefined) throw new Error(UNSUPPORTED_HANDLER_ERROR)
 
     let propOverrides: Record<string, ReactNode> | undefined
     const normalChildren: Array<View.Node<Msg, unknown>> = []
@@ -84,7 +87,7 @@ export function renderView<Msg>(
     }
 
     const elementBinding: Renderer.Events | undefined =
-      userHandlerNames.length > 0 && runtime !== undefined
+      hasUserHandlers && runtime !== undefined
         ? {
             handlers: node.handlers,
             options: node.eventOptions,
@@ -112,39 +115,26 @@ export function renderView<Msg>(
   }
 
   function render(node: View.Node<Msg, unknown>, index: number): ReactNode {
-    if (node._tag === "Text") return node.text
-    if (node._tag === "Child") {
-      if (runtime === undefined) {
-        throw new Error(
-          "renderView supports only text and elements, not Effect UI child components or slot outlets"
-        )
-      }
-      return createElement(DynamicNodeBridge, {
-        key: node.key !== "" ? node.key : index,
-        node,
-        dispatch: runtime.dispatchMessage
-      })
+    switch (node._tag) {
+      case "Text":
+        return node.text
+      case "Child":
+        return bridgeNode(node, node.key !== "" ? node.key : index)
+      case "Element":
+        return renderElement(node, node.elementKey ?? index)
+      default:
+        throw new Error(UNSUPPORTED_NODE_ERROR)
     }
-    if (node._tag !== "Element") {
-      throw new Error(
-        "renderView supports only text and elements, not Effect UI child components or slot outlets"
-      )
-    }
-    return renderElement(node, node.elementKey ?? index)
   }
 
   function renderNodes(nodes: ReadonlyArray<View.Node<Msg, unknown>>): ReactElement {
     if (nodes.length === 1) {
-      const only = nodes[0]
+      const only = nodes[0]!
       if (only._tag === "Element" && only.tag !== "$boundary" && only.tag !== "$prop") {
         return renderElement(only, only.elementKey)
       }
       if (only._tag === "Child" && runtime !== undefined) {
-        return createElement(DynamicNodeBridge, {
-          key: only.key !== "" ? only.key : undefined,
-          node: only,
-          dispatch: runtime.dispatchMessage
-        })
+        return bridgeNode(only, only.key !== "" ? only.key : undefined)
       }
     }
     return createElement(Fragment, null, ...nodes.map(render))

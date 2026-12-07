@@ -1,5 +1,6 @@
-import { type Component, type View } from "effect/ui"
-import { Effect } from "effect"
+import type * as Component from "effect/ui/Component"
+import type * as View from "effect/ui/View"
+import * as Effect from "effect/Effect"
 import { createElement } from "react"
 import { renderToString as renderReactToString } from "react-dom/server"
 import type * as React from "../../React.js"

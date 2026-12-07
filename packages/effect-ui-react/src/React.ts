@@ -1,5 +1,8 @@
-import { Component, View } from "effect/ui"
-import { Context, type Effect, type Option } from "effect"
+import * as Component from "effect/ui/Component"
+import type * as View from "effect/ui/View"
+import * as Context from "effect/Context"
+import type * as Effect from "effect/Effect"
+import type * as Option from "effect/Option"
 import type { IntrinsicElements } from "./Intrinsics.js"
 import {
   componentProp,

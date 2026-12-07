@@ -1,5 +1,6 @@
-import { Component, type View } from "effect/ui"
-import { Schema } from "effect"
+import * as Component from "effect/ui/Component"
+import type * as View from "effect/ui/View"
+import * as Schema from "effect/Schema"
 import { useColorScheme } from "nitro-ui-renderer"
 import type { ReactNode } from "react"
 import { React } from "effect-ui-react"

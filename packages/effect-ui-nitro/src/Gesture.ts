@@ -1,5 +1,9 @@
-import { Component, Mount } from "effect/ui"
-import { Effect, Queue, Schema, Stream } from "effect"
+import * as Component from "effect/ui/Component"
+import * as Mount from "effect/ui/Mount"
+import * as Effect from "effect/Effect"
+import * as Queue from "effect/Queue"
+import * as Schema from "effect/Schema"
+import * as Stream from "effect/Stream"
 import {
   type GestureRecognizerState,
   LongPressGestureRecognizer,

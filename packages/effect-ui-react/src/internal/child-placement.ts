@@ -1,5 +1,7 @@
-import { View, UiAtom } from "effect/ui"
-import { Atom, type AtomRegistry } from "effect/reactivity"
+import * as View from "effect/ui/View"
+import * as UiAtom from "effect/ui/UiAtom"
+import * as Atom from "effect/reactivity/Atom"
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import {
   makeSource,
   type BoundaryStore,

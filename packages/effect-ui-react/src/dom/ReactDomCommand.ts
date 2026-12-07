@@ -1,6 +1,10 @@
-import { Command, Renderer } from "effect/ui"
-import { BrowserHost, type Html } from "effect/ui/html"
-import { Effect, Option, Schema } from "effect"
+import * as Command from "effect/ui/Command"
+import * as Renderer from "effect/ui/Renderer"
+import * as BrowserHost from "effect/ui/html/BrowserHost"
+import type * as Html from "effect/ui/html/Html"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import * as ReactRefs from "../ReactRefs.js"
 
 export type FocusOptions = Html.FocusOptions

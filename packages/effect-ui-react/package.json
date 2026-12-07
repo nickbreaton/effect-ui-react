@@ -1,6 +1,6 @@
 {
   "name": "effect-ui-react",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -48,7 +48,8 @@
     "typescript"
   ],
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

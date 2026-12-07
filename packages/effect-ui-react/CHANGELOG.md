@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.2 (2026-12-06)
+
+### Breaking changes
+
+- Remove the element builder's `.spread()` method. Destructure forwarded React props and use `.props()`, `.ref()`, `.key()`, and `.children()` as appropriate. Children and child callback results are now checked against the wrapped element's declared children type, with Effect views supported where React elements are accepted. ([5c25a84](https://github.com/nickbreaton/effect-ui-react/commit/5c25a84))
+
+### Fixes
+
+- Register `data-*` attribute support for intrinsic elements through the `IntrinsicProps` type augmentation in `effect-ui-react/dom`. ([a7111de](https://github.com/nickbreaton/effect-ui-react/commit/a7111de), [3073f39](https://github.com/nickbreaton/effect-ui-react/commit/3073f39), [dbd9a83](https://github.com/nickbreaton/effect-ui-react/commit/dbd9a83))
+
 ## 0.3.1 (2026-12-06)
 
 ### Fixes

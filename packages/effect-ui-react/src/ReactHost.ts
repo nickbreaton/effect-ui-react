@@ -370,12 +370,12 @@ export function make<
     )
     const claim = () => {
       if (releaseTimer === undefined) return
-      Effect.runFork(Fiber.interrupt(releaseTimer))
+      releaseTimer.interruptUnsafe()
       releaseTimer = undefined
     }
     const close = () => {
       claim()
-      Effect.runFork(Scope.close(scope, Exit.void).pipe(Effect.provide(context)))
+      Effect.runForkWith(context)(Scope.close(scope, Exit.void))
     }
     const attempt: MountAttempt<Model, Msg, Props> = {
       host,
@@ -402,7 +402,7 @@ export function make<
         { status: "pending" as const }
       ),
       releaseUnlessClaimed: (forget) => {
-        releaseTimer = Effect.runFork(Effect.sleep(releaseUnclaimedAfter).pipe(
+        releaseTimer = Effect.runForkWith(context)(Effect.sleep(releaseUnclaimedAfter).pipe(
           Effect.andThen(Effect.sync(() => {
             releaseTimer = undefined
             forget()

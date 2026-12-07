@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Performance
+
+- Import Effect modules via direct subpaths instead of barrels so bundlers can pull in only the Effect modules `effect-ui-react` uses, potentially reducing consumer bundle size. ([d24dd6f](https://github.com/nickbreaton/effect-ui-react/commit/d24dd6f))
+- Batch plain React props in `.props(...)` into a single builder copy instead of copying the builder and props record per property. ([7e66948](https://github.com/nickbreaton/effect-ui-react/commit/7e66948))
+
 ## 0.3.2 (2026-12-06)
 
 ### Breaking changes

@@ -8,6 +8,7 @@ import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Equivalence from "effect/Equivalence"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import * as Latch from "effect/Latch"
@@ -439,18 +440,8 @@ interface MountAttempt<Model, Msg, Props> {
   readonly close: () => void
 }
 
-function sameKeys(
-  a: Readonly<Record<string, unknown>> | undefined,
-  b: Readonly<Record<string, unknown>> | undefined
-): boolean {
-  const aKeys = a === undefined ? [] : Object.keys(a)
-  const bKeys = b === undefined ? [] : Object.keys(b)
-  if (aKeys.length !== bKeys.length) return false
-  for (const key of aKeys) {
-    if (b === undefined || !(key in b)) return false
-  }
-  return true
-}
+const EMPTY_RECORD: Record<PropertyKey, unknown> = {}
+const sameKeys = Equivalence.Record<unknown>(() => true)
 
 const DEFAULT_CONTROLLED: ReadonlySet<string> = new Set(["value", "checked", "selected"])
 
@@ -999,7 +990,7 @@ export function makeHost(options?: Options): Instance {
           if (!(name in handlers)) target.handlerCache.delete(name)
         }
       }
-      if (!sameKeys(prevHandlers, handlers)) {
+      if (!sameKeys(prevHandlers ?? EMPTY_RECORD, handlers)) {
         markDirty(target)
       }
     },

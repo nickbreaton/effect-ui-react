@@ -1,5 +1,6 @@
 import * as Component from "effect/ui/Component"
 import type * as View from "effect/ui/View"
+import * as Equivalence from "effect/Equivalence"
 import * as Predicate from "effect/Predicate"
 import {
   createContext,
@@ -200,18 +201,10 @@ export interface HostBridgeContext {
 
 export const ReactHostContext = createContext<HostBridgeContext | undefined>(undefined)
 
+const shallowRecordEqual = Equivalence.Record(Equivalence.make<unknown>(Object.is))
+
 function shallowEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true
-  if (!Predicate.isObject(a) || !Predicate.isObject(b)) return false
-  const aRec = a as Record<string, unknown>
-  const bRec = b as Record<string, unknown>
-  const aKeys = Object.keys(aRec)
-  const bKeys = Object.keys(bRec)
-  if (aKeys.length !== bKeys.length) return false
-  for (const key of aKeys) {
-    if (!(key in bRec) || !Object.is(aRec[key], bRec[key])) return false
-  }
-  return true
+  return Object.is(a, b) || (Predicate.isObject(a) && Predicate.isObject(b) && shallowRecordEqual(a, b))
 }
 
 interface BridgeInstanceBox extends BoundaryStore {

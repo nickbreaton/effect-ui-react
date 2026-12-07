@@ -3,6 +3,7 @@ import * as Mount from "effect/ui/Mount"
 import type * as Renderer from "effect/ui/Renderer"
 import * as View from "effect/ui/View"
 import * as Predicate from "effect/Predicate"
+import * as Record from "effect/Record"
 import {
   Fragment,
   isValidElement,
@@ -443,23 +444,26 @@ const renderDispatchIdentity = (msg: unknown) => msg
 
 type AnyBuilder = View.ElementBuilder<any, any, any, any>
 
+const baseProto = View.ElementBuilder.prototype
+
 function applyRef(builder: AnyBuilder, ref: unknown): AnyBuilder {
   if (isEffectRef(ref)) {
-    return View.ElementBuilder.prototype.prop.call(
-      View.ElementBuilder.prototype.ref.call(builder, ref),
-      "$hasRef",
-      true
-    )
+    return baseProto.prop.call(baseProto.ref.call(builder, ref), "$hasRef", true)
   }
-  return ref === undefined ? builder : View.ElementBuilder.prototype.prop.call(builder, "ref", ref)
+  return ref === undefined ? builder : baseProto.prop.call(builder, "ref", ref)
+}
+
+function applyOnMount(builder: AnyBuilder, mount: unknown): AnyBuilder {
+  if (mount === undefined) return builder
+  return baseProto.prop.call(baseProto.onMount.call(builder, mount as any), "$hasRef", true)
 }
 
 function withRenderCallback(
   builder: AnyBuilder,
   marker: unknown
 ): AnyBuilder {
-  return View.ElementBuilder.prototype.on.call(
-    View.ElementBuilder.prototype.prop.call(builder, "children", marker),
+  return baseProto.on.call(
+    baseProto.prop.call(builder, "children", marker),
     "$renderDispatch",
     renderDispatchIdentity
   )
@@ -489,7 +493,7 @@ function applyChildren(
         : View.withContent(builder, [spec.view])
     }
     if (!isViewInput(only) && !hasViewContent(only)) {
-      return View.ElementBuilder.prototype.prop.call(builder, "children", only)
+      return baseProto.prop.call(builder, "children", only)
     }
   }
   return View.withContent(builder, inputs.map(toViewInput) as ReadonlyArray<View.Input<any, any>>)
@@ -507,11 +511,7 @@ function toViewInput(input: unknown): unknown {
       input.props as Readonly<Record<string, unknown>>
     )
   }
-  return View.ElementBuilder.prototype.prop.call(
-    reactEl(Fragment) as AnyBuilder,
-    "children",
-    input
-  )
+  return baseProto.prop.call(reactEl(Fragment) as AnyBuilder, "children", input)
 }
 
 /**
@@ -523,8 +523,15 @@ function applyReactProps(
   rawProps: Readonly<Record<string, unknown>>
 ): AnyBuilder {
   let current = builder
+  let nextProps: Record<string, unknown> | undefined
   let propNodes: Array<View.Input<any, any>> | undefined
   let hasRenderCallback = false
+
+  const flushProps = () => {
+    if (nextProps === undefined) return
+    current = View.withFields(current, { elementProps: nextProps })
+    nextProps = undefined
+  }
 
   // Collect static views, callbacks and events in one bounded walk. Static
   // views use host nodes; only callbacks need the dynamic dispatch handler.
@@ -546,7 +553,7 @@ function applyReactProps(
     }
     if (isEventMarker(value)) {
       const { handler, options } = value[EventSymbol]
-      current = View.ElementBuilder.prototype.on.call(current, path, wrapEventHandler(handler), options)
+      current = baseProto.on.call(current, path, wrapEventHandler(handler), options)
       return
     }
     if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return
@@ -555,40 +562,38 @@ function applyReactProps(
     }
   }
 
-  for (const [name, value] of Object.entries(rawProps)) {
-    if (name === "key") {
-      if (typeof value === "string") current = current.key(value)
-      continue
-    }
-    if (name === "ref") {
-      current = applyRef(current, value)
-      continue
-    }
-    if (name === "onMount") {
-      if (Mount.isMount(value)) {
-        current = View.ElementBuilder.prototype.onMount.call(current, value as any)
-        current = View.ElementBuilder.prototype.prop.call(current, "$hasRef", true)
+  for (const name in rawProps) {
+    if (!Object.hasOwn(rawProps, name)) continue
+    const value = rawProps[name]
+    switch (name) {
+      case "key":
+        if (Predicate.isString(value)) current = current.key(value)
         continue
-      }
-      if (value === undefined) {
+      case "ref":
+        flushProps()
+        current = applyRef(current, value)
         continue
-      }
-    }
-    if (name === "children") {
-      current = applyChildren(current, [value])
-      continue
+      case "onMount":
+        if (value === undefined || Mount.isMount(value)) {
+          flushProps()
+          current = applyOnMount(current, value)
+          continue
+        }
+        break
+      case "children":
+        flushProps()
+        current = applyChildren(current, [value])
+        continue
     }
     visitProp(value, name)
     if (isEventMarker(value) || (isRenderMarker(value) && value[RenderSymbol].kind === "view")) continue
-    current = View.ElementBuilder.prototype.prop.call(current, name, value)
+    nextProps ??= { ...current.elementProps }
+    Record.assignProperty(nextProps, name, value)
   }
 
+  flushProps()
   if (hasRenderCallback) {
-    current = View.ElementBuilder.prototype.on.call(
-      current,
-      "$renderDispatch",
-      renderDispatchIdentity
-    )
+    current = baseProto.on.call(current, "$renderDispatch", renderDispatchIdentity)
   }
   if (propNodes !== undefined) {
     current = View.withContent(current, propNodes)
@@ -620,12 +625,7 @@ Object.defineProperties(ReactElementBuilder.prototype, {
   },
   onMount: {
     value(this: AnyBuilder, mount: unknown) {
-      if (mount === undefined) return this
-      return View.ElementBuilder.prototype.prop.call(
-        View.ElementBuilder.prototype.onMount.call(this, mount as any),
-        "$hasRef",
-        true
-      )
+      return applyOnMount(this, mount)
     },
     writable: true,
     configurable: true
@@ -668,10 +668,6 @@ export function reactEl(
   const builder: any =
     typeof type === "string"
       ? new ReactElementBuilder(type)
-      : View.ElementBuilder.prototype.prop.call(
-          new ReactElementBuilder("$react"),
-          "$component",
-          type
-        )
+      : baseProto.prop.call(new ReactElementBuilder("$react"), "$component", type)
   return children.length === 0 ? builder : builder.children(...children)
 }

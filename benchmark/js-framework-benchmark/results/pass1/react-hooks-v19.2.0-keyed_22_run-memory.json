@@ -1,1 +1,1 @@
-{"framework":"react-hooks-v19.2.0-keyed","keyed":true,"benchmark":"22_run-memory","type":"memory","values":{"DEFAULT":{"min":4.319247245788574,"max":4.319247245788574,"median":4.319247245788574,"mean":4.319247245788574,"stddev":null,"values":[4.319247245788574]}}}
+{"framework":"react-hooks-v19.2.0-keyed","keyed":true,"benchmark":"22_run-memory","type":"memory","values":{"DEFAULT":{"min":4.4111433029174805,"max":4.4111433029174805,"median":4.4111433029174805,"mean":4.4111433029174805,"stddev":null,"values":[4.4111433029174805]}}}

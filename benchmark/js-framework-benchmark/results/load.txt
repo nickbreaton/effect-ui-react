@@ -1,0 +1,10 @@
+pass 1 vanillajs 2026-12-08T02:28:33Z 15.72 7.25 7.42
+pass 1 react-hooks 2026-12-08T02:32:49Z 5.21 6.63 7.15
+pass 1 effect-ui 2026-12-08T02:37:29Z 2.58 4.65 6.12
+pass 1 effect-ui-react-main 2026-12-08T02:41:56Z 4.88 4.39 5.58
+pass 1 effect-ui-react-npm 2026-12-08T02:46:51Z 2.97 3.89 5.00
+pass 2 vanillajs 2026-12-08T02:52:00Z 2.26 3.05 4.28
+pass 2 react-hooks 2026-12-08T02:56:17Z 3.01 3.04 3.93
+pass 2 effect-ui 2026-12-08T03:00:53Z 3.62 3.33 3.81
+pass 2 effect-ui-react-main 2026-12-08T03:05:17Z 2.69 3.09 3.56
+pass 2 effect-ui-react-npm 2026-12-08T03:10:16Z 2.70 3.10 3.45

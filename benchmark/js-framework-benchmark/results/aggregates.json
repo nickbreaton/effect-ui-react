@@ -1,0 +1,16 @@
+{
+  "script": {
+    "vanillajs": 1.0,
+    "react-hooks": 7.9896448599549394,
+    "effect-ui": 4.716328980148699,
+    "effect-ui-react-main": 12.520907993402878,
+    "effect-ui-react-npm": 14.967774907923605
+  },
+  "total": {
+    "vanillajs": 1.0,
+    "react-hooks": 1.7143596971728183,
+    "effect-ui": 1.2627657976700426,
+    "effect-ui-react-main": 2.007050433900961,
+    "effect-ui-react-npm": 2.1671026968803186
+  }
+}

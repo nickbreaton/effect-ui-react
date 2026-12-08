@@ -10,8 +10,11 @@
 #                                 uncommitted and untracked files included (repeatable). Packing
 #                                 builds that tree's gitignored `dist/`; its source is not changed.
 #                                 With no --ref or --worktree, the current checkout is used.
+#   --npm <version>[=<label>]   Include a published effect-ui-react package (repeatable).
+#   --order <a,b,...>            Explicit framework order (entry directory names).
+#   --pass-order <mode>          alternate (default) or cycle (repeat the same order).
 #   --with <a,b,...>              Harness frameworks to compare against: vanillajs, react-hooks,
-#                                 vue, svelte, solid (or "" for none). Default: react-hooks.
+#                                 effect-ui, vue, svelte, solid (or "" for none). Default: react-hooks.
 #   --passes <n>                  Full passes over every framework (default 2). Even passes run
 #                                 in reverse order, so slow drift on the machine hits both ends.
 #   --harness <dir>               Where the harness is cloned and built. Default:
@@ -22,16 +25,16 @@
 #                                 or -- --benchmark 01_ 04_
 #
 # The browser is $CHROMIUM, else the newest Chromium Playwright installed, else `chromium` on PATH.
-# Every effect-ui-react build uses the `effect` version this checkout's
-# packages/effect-ui-react/package.json pins, so builds differ only in effect-ui-react itself.
+# Git and working-tree builds use this checkout's pinned Effect version. Published npm
+# builds use their original build-time Effect version, recorded in the manifest.
 #
 # Needs git, node, npm, pnpm and curl, plus `pnpm install` in this repository (and in any
 # --worktree). Takes about 5 minutes per framework per pass.
 set -euo pipefail
 
 HARNESS_REV=0f4e78932bf85ed60b163b801bbdbd720fdda54f
-HARNESS_FRAMEWORKS="vanillajs react-hooks vue svelte solid"
-PORT=8080
+HARNESS_FRAMEWORKS="vanillajs react-hooks effect-ui vue svelte solid"
+export PORT=${PORT:-8080}
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
@@ -51,12 +54,17 @@ harness="$cache/harness"
 out=""
 passes=2
 with="react-hooks"
+run_order=""
+pass_order=alternate
 specs=()
 bench_args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref) [ $# -ge 2 ] || die "--ref needs a value"; specs+=("ref:$2"); shift 2 ;;
     --worktree) [ $# -ge 2 ] || die "--worktree needs a value"; specs+=("tree:$2"); shift 2 ;;
+    --npm) [ $# -ge 2 ] || die "--npm needs a value"; specs+=("npm:$2"); shift 2 ;;
+    --order) [ $# -ge 2 ] || die "--order needs a value"; run_order=$2; shift 2 ;;
+    --pass-order) [ $# -ge 2 ] || die "--pass-order needs a value"; pass_order=$2; shift 2 ;;
     --with) [ $# -ge 2 ] || die "--with needs a value"; with=$2; shift 2 ;;
     --passes) [ $# -ge 2 ] || die "--passes needs a value"; passes=$2; shift 2 ;;
     --harness) [ $# -ge 2 ] || die "--harness needs a value"; harness=$2; shift 2 ;;
@@ -68,6 +76,8 @@ while [ $# -gt 0 ]; do
 done
 [ ${#specs[@]} -gt 0 ] || specs=("tree:$repo")
 case "$passes" in '' | *[!0-9]* | 0) die "--passes must be a positive integer" ;; esac
+
+case "$pass_order" in alternate | cycle) ;; *) die "--pass-order must be alternate or cycle" ;; esac
 
 for tool in git node npm pnpm curl; do
   command -v "$tool" > /dev/null || die "$tool is not on PATH"
@@ -135,6 +145,10 @@ for spec in "${specs[@]}"; do
     sha=$(git -C "$repo" rev-parse --verify --quiet "$target^{commit}") || die "unknown ref: $target"
     label=${label:-$(git -C "$repo" rev-parse --short=7 "$sha")}
     source="ref:$sha"
+  elif [ "$kind" = npm ]; then
+    target=$(npm view "effect-ui-react@$target" version)
+    label=${label:-"npm-$target"}
+    source="npm:$target"
   else
     [ -f "$target/packages/effect-ui-react/package.json" ] || die "not an effect-ui-react checkout: $target"
     [ -d "$target/packages/effect-ui-react/node_modules" ] || die "run pnpm install in $target first"
@@ -164,6 +178,29 @@ for f in $(printf '%s' "$with" | tr ',' ' '); do
   sources+=("")
 done
 
+if [ -n "$run_order" ]; then
+  ordered_names=()
+  ordered_sources=()
+  for f in $(printf '%s' "$run_order" | tr ',' ' '); do
+    found=false
+    for ((j = 0; j < ${#names[@]}; j++)); do
+      if [ "${names[$j]}" = "$f" ]; then
+        for existing in ${ordered_names[@]+"${ordered_names[@]}"}; do
+          [ "$existing" != "$f" ] || die "duplicate in --order: $f"
+        done
+        ordered_names+=("$f")
+        ordered_sources+=("${sources[$j]}")
+        found=true
+        break
+      fi
+    done
+    $found || die "unknown entry in --order: $f"
+  done
+  [ ${#ordered_names[@]} = ${#names[@]} ] || die "--order must list every entry"
+  names=("${ordered_names[@]}")
+  sources=("${ordered_sources[@]}")
+fi
+
 # --- harness -------------------------------------------------------------------------------------
 
 echo "== harness at $harness"
@@ -172,7 +209,9 @@ if [ ! -d "$harness/.git" ]; then
 fi
 git -C "$harness" checkout --quiet "$HARNESS_REV"
 sparse=('/*' '!/frameworks/')
-for f in ${harness_frameworks[@]+"${harness_frameworks[@]}"}; do sparse+=("/frameworks/keyed/$f/"); done
+for f in ${harness_frameworks[@]+"${harness_frameworks[@]}"}; do
+  [ "$f" = effect-ui ] || sparse+=("/frameworks/keyed/$f/")
+done
 git -C "$harness" sparse-checkout set --no-cone "${sparse[@]}"
 
 marker="$harness/.effect-ui-react-setup"
@@ -191,7 +230,7 @@ fi
 
 # install_app <entry name> <frameworkVersion> <effect-ui-react tarball>
 install_app() {
-  local name=$1 version=$2 tarball=$3
+  local name=$1 version=$2 tarball=$3 app_effect=$4
   local dir="$harness/frameworks/keyed/$name"
   rm -rf "${harness:?}/frameworks/keyed/${name:?}"
   mkdir -p "$dir"
@@ -205,7 +244,7 @@ install_app() {
     pkg["js-framework-benchmark"].frameworkVersion = version
     pkg.dependencies.effect = effect
     fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n")
-  ' "$dir/package.json" "$name" "$version" "$effect_version"
+  ' "$dir/package.json" "$name" "$version" "$app_effect"
   (cd "$dir" && npm install --no-audit --no-fund && npm run build-prod) > "$logs/build-$name.log" 2>&1 ||
     die "building $name failed: see $logs/build-$name.log"
 }
@@ -224,6 +263,11 @@ pack() {
       ln -s "$repo/node_modules" "$dir/node_modules"
       ln -s "$lib/node_modules" "$dir/packages/effect-ui-react/node_modules"
       ;;
+    npm:*)
+      (cd "$dest" && npm pack "effect-ui-react@${source#npm:}" --json > pack.json)
+      mv "$dest"/effect-ui-react-*.tgz "$dest/effect-ui-react.tgz"
+      return
+      ;;
     tree:*) dir=${source#tree:} ;;
   esac
   (cd "$dir/packages/effect-ui-react" && pnpm pack --pack-destination "$dest") > "$dest/pack.log" 2>&1 ||
@@ -239,6 +283,11 @@ manifest="$out/manifest.txt"
   echo "harness: krausest/js-framework-benchmark $HARNESS_REV"
   echo "effect: $effect_version"
   echo "passes: $passes"
+  echo "pass order: $pass_order"
+  echo "framework order: ${names[*]}"
+  echo "port: $PORT"
+  echo "node: $(node --version)"
+  echo "os: $(sw_vers -productVersion 2>/dev/null || uname -r)"
   echo "bench args: ${bench_args[*]-}"
   echo "builds:"
 } > "$manifest"
@@ -251,15 +300,34 @@ for name in "${names[@]}"; do
     effect-ui-react-*)
       echo "== packing and building $name from ${source#*:}"
       pack "$source" "$work/pack-$name"
-      install_app "$name" "$lib_version" "$work/pack-$name/effect-ui-react.tgz"
+      build_version=$lib_version
+      build_effect=$effect_version
+      if [ "${source%%:*}" = npm ]; then
+        build_version=${source#npm:}
+        build_effect=$(npm view "effect-ui-react@$build_version" devDependencies.effect)
+        [ -n "$build_effect" ] || die "published package has no build-time Effect version"
+      fi
+      install_app "$name" "$build_version" "$work/pack-$name/effect-ui-react.tgz" "$build_effect"
       if [ "${source%%:*}" = tree ]; then
         detail="worktree ${source#tree:} at $(git -C "${source#tree:}" rev-parse --short=7 HEAD)"
         changes=$(git -C "${source#tree:}" status --porcelain | wc -l | xargs)
         if [ "$changes" != 0 ]; then detail="$detail + $changes uncommitted/untracked paths"; fi
+      elif [ "${source%%:*}" = npm ]; then
+        detail="npm effect-ui-react@${source#npm:}; $(npm view "effect-ui-react@${source#npm:}" dist.integrity)"
       else
         detail="commit ${source#ref:}"
       fi
-      echo "  $name: $detail" >> "$manifest"
+      echo "  $name: $detail; effect $build_effect" >> "$manifest"
+      ;;
+    effect-ui)
+      echo "== building effect-ui"
+      dir="$harness/frameworks/keyed/effect-ui"
+      rm -rf "${dir:?}"
+      mkdir -p "$dir"
+      cp -R "$here/effect-ui/." "$dir/"
+      (cd "$dir" && npm install --no-audit --no-fund && npm run build-prod) > "$logs/build-$name.log" 2>&1 ||
+        die "building $name failed: see $logs/build-$name.log"
+      echo "  effect-ui: effect $(node -p 'require(process.argv[1]).dependencies.effect' "$dir/package.json")" >> "$manifest"
       ;;
     *)
       echo "== building $name"
@@ -303,7 +371,7 @@ cpus=$(getconf _NPROCESSORS_ONLN)
 failed=()
 for pass in $(seq "$passes"); do
   order=()
-  if [ $((pass % 2)) = 1 ]; then
+  if [ "$pass_order" = cycle ] || [ $((pass % 2)) = 1 ]; then
     order=("${names[@]}")
   else
     for ((j = ${#names[@]} - 1; j >= 0; j--)); do order+=("${names[$j]}"); done

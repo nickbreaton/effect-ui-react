@@ -1,0 +1,18 @@
+date: 2026-12-08T02:28:07Z
+machine: Darwin arm64, Apple M1 Pro, 8 CPUs
+chromium: Google Chrome for Testing 159.0.8154.6 
+harness: krausest/js-framework-benchmark 0f4e78932bf85ed60b163b801bbdbd720fdda54f
+effect: 4.2.1
+passes: 2
+pass order: cycle
+framework order: vanillajs react-hooks effect-ui effect-ui-react-main effect-ui-react-npm
+port: 8088
+node: v26.13.1
+os: 27.2.1
+bench args: 
+builds:
+  vanillajs: harness entry at 0f4e78932bf85ed60b163b801bbdbd720fdda54f
+  react-hooks: harness entry at 0f4e78932bf85ed60b163b801bbdbd720fdda54f
+  effect-ui: effect 4.2.1
+  effect-ui-react-main: commit c4bcc0b70dcffec4ff39730364c175c3477eae22; effect 4.2.1
+  effect-ui-react-npm: npm effect-ui-react@0.3.2; sha512-7mXOEcWjuIPQWljNbvKbzIwhUk7/2vfNPRtKlp8t9IDK62kSOOpJ/ICOp7bLI2BCeQh+mfpvoupnix8alkui5A==; effect 4.2.0

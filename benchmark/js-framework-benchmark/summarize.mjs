@@ -231,11 +231,9 @@ if (chartFile !== undefined) {
 }
 
 function chart() {
-  // The reference categorical palette from the dataviz skill, light and dark steps, in fixed
-  // order: a framework keeps its color for as long as it keeps its position in the run.
-  const light = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-  const dark = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
-  if (frameworks.length > light.length) fail(`--chart supports up to ${light.length} frameworks`)
+  const colors = ["#257de0", "#f47230", "#00b894", "#6a4ce2", "#ee7fac", "#008a17", "#9887ef", "#ec4647"]
+    .map((color, i) => `var(--chart-${i + 1}, ${color})`)
+  if (frameworks.length > colors.length) fail(`--chart supports up to ${colors.length} frameworks`)
   const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c])
   const vars = (steps) => steps.slice(0, frameworks.length).map((c, i) => `--s${i}: ${c};`).join(" ")
   const legend = frameworks.map((f, i) => `<span><i style="background:var(--s${i})"></i>${escape(f)}</span>`).join("")
@@ -265,10 +263,10 @@ function chart() {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Benchmark Results</title>
 <style>
-  :root { color-scheme: light; --bg: #ffffff; --fg: #191919; --muted: #666666; --good: #008a17; --bad: #d03b3c; ${vars(light)} }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg: #191919; --fg: #efefef; --muted: #9c9c9c; --good: #0aac23; --bad: #eb6263; ${vars(dark)} } }
-  :root[data-theme="dark"] { color-scheme: dark; --bg: #191919; --fg: #efefef; --muted: #9c9c9c; --good: #0aac23; --bad: #eb6263; ${vars(dark)} }
-  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
+  :root { color-scheme: light dark; --fg: var(--foreground, CanvasText); --muted: var(--muted-foreground, GrayText); --good: var(--success, green); --bad: var(--destructive, red); ${vars(colors)} }
+  html, body { background: transparent; }
+  body { margin: 0; padding: 0; color: var(--fg); font: 14px/1.4 var(--font-sans, system-ui), sans-serif; }
+
   main { max-width: 960px; margin: 0 auto; display: grid; gap: 28px; }
   h1 { font-size: 18px; margin: 0; } h2 { font-size: 15px; margin: 0 0 2px; }
   p { margin: 0 0 12px; font-size: 12px; color: var(--muted); }

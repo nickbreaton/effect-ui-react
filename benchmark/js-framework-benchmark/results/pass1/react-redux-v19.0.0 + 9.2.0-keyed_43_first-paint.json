@@ -1,0 +1,1 @@
+{"framework":"react-redux-v19.0.0 + 9.2.0-keyed","keyed":true,"benchmark":"43_first-paint","type":"size","values":{"DEFAULT":{"min":342.8,"max":342.8,"median":342.8,"mean":342.8,"stddev":null,"values":[342.8]}}}

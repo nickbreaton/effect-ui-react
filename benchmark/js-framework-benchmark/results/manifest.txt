@@ -16,3 +16,5 @@ builds:
   effect-ui: effect 4.2.1
   effect-ui-react-main: commit c4bcc0b70dcffec4ff39730364c175c3477eae22; effect 4.2.1
   effect-ui-react-npm: npm effect-ui-react@0.3.2; sha512-7mXOEcWjuIPQWljNbvKbzIwhUk7/2vfNPRtKlp8t9IDK62kSOOpJ/ICOp7bLI2BCeQh+mfpvoupnix8alkui5A==; effect 4.2.0
+later runs:
+  react-redux: harness entry at 0f4e78932bf85ed60b163b801bbdbd720fdda54f; react 19.0.0, react-redux 9.2.0; two passes from 2026-12-08T13:31:50Z on the same machine, chromium and port

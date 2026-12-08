@@ -1,5 +1,6 @@
 vanillajs
 react-hooks
+react-redux
 effect-ui
 effect-ui-react-main
 effect-ui-react-npm

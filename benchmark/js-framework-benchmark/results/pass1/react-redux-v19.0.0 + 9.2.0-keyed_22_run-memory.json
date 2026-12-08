@@ -1,0 +1,1 @@
+{"framework":"react-redux-v19.0.0 + 9.2.0-keyed","keyed":true,"benchmark":"22_run-memory","type":"memory","values":{"DEFAULT":{"min":8.67821216583252,"max":8.67821216583252,"median":8.67821216583252,"mean":8.67821216583252,"stddev":null,"values":[8.67821216583252]}}}

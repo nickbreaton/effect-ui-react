@@ -1,0 +1,1 @@
+{"framework":"react-redux-v19.0.0 + 9.2.0-keyed","keyed":true,"benchmark":"42_size-compressed","type":"size","values":{"DEFAULT":{"min":52.9,"max":52.9,"median":52.9,"mean":52.9,"stddev":null,"values":[52.9]}}}

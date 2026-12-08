@@ -14,7 +14,7 @@
 #   --order <a,b,...>            Explicit framework order (entry directory names).
 #   --pass-order <mode>          alternate (default) or cycle (repeat the same order).
 #   --with <a,b,...>              Harness frameworks to compare against: vanillajs, react-hooks,
-#                                 effect-ui, vue, svelte, solid (or "" for none). Default: react-hooks.
+#                                 react-redux, effect-ui, vue, svelte, solid (or "" for none). Default: react-hooks.
 #   --passes <n>                  Full passes over every framework (default 2). Even passes run
 #                                 in reverse order, so slow drift on the machine hits both ends.
 #   --harness <dir>               Where the harness is cloned and built. Default:
@@ -33,7 +33,7 @@
 set -euo pipefail
 
 HARNESS_REV=0f4e78932bf85ed60b163b801bbdbd720fdda54f
-HARNESS_FRAMEWORKS="vanillajs react-hooks effect-ui vue svelte solid"
+HARNESS_FRAMEWORKS="vanillajs react-hooks react-redux effect-ui vue svelte solid"
 export PORT=${PORT:-8080}
 
 here=$(cd "$(dirname "$0")" && pwd)

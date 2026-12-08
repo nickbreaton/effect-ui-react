@@ -241,7 +241,7 @@ const App = React.component({
 
 - **`mount`:** a scoped Layer; closing its scope unmounts the tree.
 - **`mountEffect`:** a scoped Effect returning the mounted `Renderer.Root`.
-- **`make`:** turns a component into a React component to embed in an existing React app.
+- **`toReactComponent`:** turns an Effect UI component into a React component to embed in an existing React app.
 
 ### Refs
 

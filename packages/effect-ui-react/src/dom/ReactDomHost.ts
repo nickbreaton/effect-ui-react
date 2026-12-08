@@ -259,11 +259,11 @@ export function mount<
  * anywhere, inside a `<Suspense>`. Each rendered instance starts its own Effect
  * tree, with browser services and the services `layer` builds, suspends while
  * they build and the tree mounts, and releases everything when React unmounts
- * it. `key` names each instance's tree; see `ReactHost.make`. React props
+ * it. `key` names each instance's tree; see `ReactHost.toReactComponent`. React props
  * become the component's props. Server rendering always shows
  * the nearest `<Suspense>` fallback, and the client renders the tree.
  */
-export function make<
+export function toReactComponent<
   Name extends string,
   Props,
   Model,
@@ -277,10 +277,13 @@ export function make<
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
   key: (props: ReactHost.EmbeddedProps<Props>) => string,
   layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
-  options?: Omit<ReactHost.MakeOptions<V, RF, Events>, "makeHost">
+  options?: Omit<ReactHost.ToReactComponentOptions<V, RF, Events>, "makeHost">
 ): ComponentType<ReactHost.EmbeddedProps<Props>> {
-  return ReactHost.make(component, key, layer, { ...options, makeHost: () => makeHost() })
+  return ReactHost.toReactComponent(component, key, layer, { ...options, makeHost: () => makeHost() })
 }
+
+/** @deprecated Use `toReactComponent` instead. */
+export const make = toReactComponent
 
 /**
  * Like `mountEffect`, but hydrates markup that `effect-ui-react/dom/server`

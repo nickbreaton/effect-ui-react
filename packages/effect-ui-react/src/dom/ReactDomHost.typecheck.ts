@@ -29,7 +29,7 @@ export function checkReactDomHostMount(container: HTMLElement) {
   ReactDomHost.mount(Widget, {}, container)
 }
 
-export function checkReactDomHostMake() {
+export function checkReactDomHostToReactComponent() {
   const Widget = React.component({ name: "Widget", model: Schema.Void, message: Schema.Never }).make({
     init: () => undefined,
     update: {},
@@ -46,8 +46,8 @@ export function checkReactDomHostMake() {
     view: (h) => h.span.children(h.props.label)
   })
   // React props are the component's props, or none when it takes none.
-  const EmbeddedWidget = ReactDomHost.make(Widget, () => "widget", Layer.empty)
-  const EmbeddedLabeled = ReactDomHost.make(Labeled, ({ label }) => label, Layer.empty)
+  const EmbeddedWidget = ReactDomHost.toReactComponent(Widget, () => "widget", Layer.empty)
+  const EmbeddedLabeled = ReactDomHost.toReactComponent(Labeled, ({ label }) => label, Layer.empty)
   createElement(EmbeddedWidget)
   createElement(EmbeddedLabeled, { label: "Products" })
   // @ts-expect-error a component's required props are required in React too

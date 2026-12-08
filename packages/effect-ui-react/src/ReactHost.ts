@@ -203,15 +203,15 @@ export function mount<
 }
 
 /**
- * React props for a component made with `make`: the Effect component's props,
+ * React props for a component made with `toReactComponent`: the Effect component's props,
  * or none when it takes none.
  */
 export type EmbeddedProps<Props> = [Props] extends [never] ? {}
   : [Props] extends [void | undefined] ? {}
   : Props
 
-/** Options for `make`: the mount options, plus how long an unclaimed tree lives. */
-export interface MakeOptions<V extends View.Elements, RF = never, Events = unknown>
+/** Options for `toReactComponent`: the mount options, plus how long an unclaimed tree lives. */
+export interface ToReactComponentOptions<V extends View.Elements, RF = never, Events = unknown>
   extends Omit<MountOptions<V, RF, Events>, "key">
 {
   /**
@@ -245,13 +245,13 @@ export interface MakeOptions<V extends View.Elements, RF = never, Events = unkno
  * Server rendering always shows the nearest `<Suspense>` fallback, and the
  * client renders the tree.
  */
-export function make<
+export function toReactComponent<
   Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, E, RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
   key: (props: EmbeddedProps<Props>) => string,
   layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
-  options?: MakeOptions<V, RF, Events>
+  options?: ToReactComponentOptions<V, RF, Events>
 ): ComponentType<EmbeddedProps<Props>> {
   const name = component.definition.name
   const createHost = options?.makeHost ?? (() => makeHost())
@@ -414,6 +414,9 @@ export function make<
 
   return Embedded as ComponentType<EmbeddedProps<Props>>
 }
+
+/** @deprecated Use `toReactComponent` instead. */
+export const make = toReactComponent
 
 const ServerRender = Symbol.for("effect-ui-react/server-render")
 

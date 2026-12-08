@@ -51,7 +51,7 @@ test("renderToString output hydrates in place and becomes interactive", async ()
 })
 
 test("a made component shows its Suspense fallback on the server and renders on the client after hydration", async () => {
-  const EmbeddedCounter = ReactDomHost.make(Counter, () => "counter", Layer.empty)
+  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, () => "counter", Layer.empty)
   const page = createElement(
     "main",
     null,

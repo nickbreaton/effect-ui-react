@@ -504,8 +504,6 @@ const BridgeTargetSchema = Schema.declare((input): input is BridgeTarget =>
   )
 )
 
-const renderDispatchIdentity = (msg: unknown) => msg
-
 // Renders one React-created child inside its Effect owner or as a direct
 // bridged subtree. Its props, render callback or node arrive through sources,
 // so React updates re-render only this shell, never the owner.
@@ -779,7 +777,10 @@ export function makeHost(options?: Options): Instance {
   function getRenderDispatch(target: HostNode): (msg: unknown) => void {
     if (target.renderDispatch === undefined) {
       target.renderDispatch = (msg: unknown) => {
-        target.events?.dispatch("$renderDispatch", renderDispatchIdentity, msg)
+        const binding = target.eventsSuspended ? undefined : target.events
+        const handler = binding?.handlers.$renderDispatch
+        if (handler === undefined) return
+        binding!.dispatch("$renderDispatch", handler, () => msg)
       }
     }
     return target.renderDispatch
@@ -866,7 +867,7 @@ export function makeHost(options?: Options): Instance {
       propOverrides,
       renderDynamic: (markers & PROP_MARKER_RENDER) !== 0
         ? (view) => renderView(view, {
-            getBinding: () => target.events,
+            getBinding: () => (target.eventsSuspended ? undefined : target.events),
             dispatchMessage: getRenderDispatch(target),
             onBeforeDispatch: options?.onBeforeDispatch
           })

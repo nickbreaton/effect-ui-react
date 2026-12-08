@@ -94,11 +94,12 @@ export function renderView<Msg>(
             options: node.eventOptions,
             dispatch: (event, handler, payload, onMessage) => {
               const parentBinding = runtime.getBinding()
-              if (parentBinding === undefined) return false
+              const parentHandler = parentBinding?.handlers.$renderDispatch
+              if (parentBinding === undefined || parentHandler === undefined) return false
               return parentBinding.dispatch(
-                event,
-                handler,
-                payload,
+                "$renderDispatch",
+                parentHandler,
+                () => (typeof handler === "function" ? handler(payload) : handler),
                 onMessage !== undefined
                   ? () => onMessage(node.eventOptions[event] ?? {})
                   : undefined

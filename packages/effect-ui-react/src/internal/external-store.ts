@@ -2,12 +2,8 @@ import * as Component from "effect/ui/Component"
 import * as Context from "effect/Context"
 import * as Schema from "effect/Schema"
 
-// Effect UI has no public external-store API. Keep its synthetic shared-provider
-// protocol (Effect 4.2.1) here, without importing internal modules.
-// Like UiAtom, these providers are never mounted or recorded as components.
-// We use our own store to avoid the Atom/AtomRegistry bundle cost. If maintaining
-// this internal integration becomes problematic, we can return to public UiAtom
-// APIs and let Effect own the runtime integration.
+// Use Effect UI internals to avoid the Atom bundle cost and extra DevTools nodes.
+// We can return to public UiAtom APIs if compatibility becomes problematic.
 interface Tree {
   readonly follow?: (() => <A>(run: () => A) => A) | undefined
 }

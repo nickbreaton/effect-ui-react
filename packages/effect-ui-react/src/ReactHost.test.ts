@@ -1809,7 +1809,7 @@ test("an embedded component mounts in StrictMode without errors or warnings, fol
     update: { Incremented: ($) => $.model + 1 },
     view: (h, count) => h.button.props({ onClick: h.event(Message.Incremented()) }).children(`${h.props.label}: ${count}`)
   })
-  const EmbeddedCounter = ReactHost.make(Counter, () => "counter", Layer.effectDiscard(Effect.acquireRelease(
+  const EmbeddedCounter = ReactHost.toReactComponent(Counter, () => "counter", Layer.effectDiscard(Effect.acquireRelease(
     Effect.promise(() => ready).pipe(Effect.andThen(Effect.sync(() => { acquired++ }))),
     () => Effect.sync(() => { released++ })
   )))
@@ -1854,13 +1854,13 @@ test("an embedded component mounts in StrictMode without errors or warnings, fol
   }
 })
 
-test("make releases acquired services when mounting fails", async () => {
+test("toReactComponent releases acquired services when mounting fails", async () => {
   let released = 0
   const layer = Layer.effectDiscard(Effect.gen(function* () {
     yield* Effect.acquireRelease(Effect.void, () => Effect.sync(() => { released++ }))
     return yield* Effect.fail("build failed")
   }))
-  const Embedded = ReactHost.make(RuntimeAuditEmpty, () => "empty", layer)
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", layer)
   const element = document.createElement("div")
   const caught: Array<unknown> = []
   class Boundary extends ReactComponent<{ readonly children: ReactNode }, { readonly failed: boolean }> {
@@ -1903,7 +1903,7 @@ test("a tree whose render never commits is released after releaseUnclaimedAfter"
     )
     yield* Effect.never
   }))
-  const Embedded = ReactHost.make(RuntimeAuditEmpty, () => "empty", layer, { releaseUnclaimedAfter: "30 millis" })
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", layer, { releaseUnclaimedAfter: "30 millis" })
   const element = document.createElement("div")
   const root = createRoot(element)
   await act(async () => {
@@ -1921,7 +1921,7 @@ test("a tree whose render never commits is released after releaseUnclaimedAfter"
 test("a transition that renders an embedded component waits for its tree to mount", async () => {
   let release!: () => void
   const ready = new Promise<void>((resolve) => { release = resolve })
-  const Embedded = ReactHost.make(RuntimeAuditEmpty, () => "empty", Layer.effectDiscard(Effect.promise(() => ready)))
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", Layer.effectDiscard(Effect.promise(() => ready)))
   let show!: () => void
   function App() {
     const [visible, setVisible] = useState(false)
@@ -1955,7 +1955,7 @@ test("a transition that renders an embedded component waits for its tree to moun
 })
 
 test("an embedded component whose Layer needs nothing asynchronous renders without showing the fallback", async () => {
-  const Embedded = ReactHost.make(RuntimeAuditEmpty, () => "empty", Layer.empty)
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", Layer.empty)
   const element = document.createElement("div")
   const root = createRoot(element)
   const shown: Array<string> = []

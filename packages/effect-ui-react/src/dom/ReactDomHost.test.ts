@@ -211,7 +211,7 @@ test("preserves caret position when controlled input transforms text (e.g. upper
   }
 })
 
-test("make gives each rendered instance its own tree, suspending while its Layer builds and releasing it on unmount", async () => {
+test("toReactComponent gives each rendered instance its own tree, suspending while its Layer builds and releasing it on unmount", async () => {
   const lifecycle: Array<string> = []
   let release!: () => void
   const ready = new Promise<void>((resolve) => { release = resolve })
@@ -234,7 +234,7 @@ test("make gives each rendered instance its own tree, suspending while its Layer
       h.button.props({ type: "button", onClick: h.event(Msg.Clicked()) }).children(`${h.props.label} ${count}`)
   })
 
-  const EmbeddedCounter = ReactDomHost.make(Counter, ({ label }) => label, Services)
+  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, ({ label }) => label, Services)
   const app = (labels: ReadonlyArray<string>) => createElement(
     "main",
     null,
@@ -297,7 +297,7 @@ test("make gives each rendered instance its own tree, suspending while its Layer
   expect(lifecycle).toEqual(["acquired", "acquired", "released", "released"])
 })
 
-test("make throws a failed Layer to the nearest error boundary", async () => {
+test("toReactComponent throws a failed Layer to the nearest error boundary", async () => {
   class Boundary extends ReactComponent<{ readonly children: ReactNode }, { readonly error: boolean }> {
     override state = { error: false }
     static getDerivedStateFromError() {
@@ -313,7 +313,7 @@ test("make throws a failed Layer to the nearest error boundary", async () => {
     update: {},
     view: (h) => h.div
   })
-  const EmbeddedEmpty = ReactDomHost.make(Empty, () => "empty", Failing)
+  const EmbeddedEmpty = ReactDomHost.toReactComponent(Empty, () => "empty", Failing)
   const element = document.createElement("div")
   document.body.append(element)
   const reactRoot = createRoot(element)

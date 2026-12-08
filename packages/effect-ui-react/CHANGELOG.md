@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 (2026-12-08)
+
+### Deprecations
+
+- Rename `ReactHost.make` and `ReactDomHost.make` to `toReactComponent`. `make` still works as a deprecated alias. ([#8](https://github.com/nickbreaton/effect-ui-react/pull/8))
+
 ## 0.4.0 (2026-12-08)
 
 ### Fixes

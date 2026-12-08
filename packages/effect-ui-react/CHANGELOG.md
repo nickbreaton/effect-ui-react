@@ -4,12 +4,15 @@
 
 ### Fixes
 
-- Support `effect@4.2.1` by migrating internal placement `reads` from `owner` to `provider`, adopting the 3-argument `runsMounts` contract, and bumping the `effect` peer dependency to `~4.2.1`. ([ad51768](https://github.com/nickbreaton/effect-ui-react/commit/ad51768))
+- Support `effect@4.2.1` by migrating internal placement `reads` from `owner` to `provider`, adopting the 3-argument `runsMounts` contract, and bumping the `effect` peer dependency to `~4.2.1`. ([#3](https://github.com/nickbreaton/effect-ui-react/pull/3))
 
 ### Performance
 
-- Import Effect modules via direct subpaths instead of barrels so bundlers can pull in only the Effect modules `effect-ui-react` uses, potentially reducing consumer bundle size. ([d24dd6f](https://github.com/nickbreaton/effect-ui-react/commit/d24dd6f))
-- Batch plain React props in `.props(...)` into a single builder copy instead of copying the builder and props record per property. ([7e66948](https://github.com/nickbreaton/effect-ui-react/commit/7e66948))
+- Import Effect modules via direct subpaths instead of barrels so bundlers can pull in only the Effect modules `effect-ui-react` uses, potentially reducing consumer bundle size. ([#2](https://github.com/nickbreaton/effect-ui-react/pull/2))
+- Batch plain React props in `.props(...)` into a single builder copy instead of copying the builder and props record per property. ([#2](https://github.com/nickbreaton/effect-ui-react/pull/2))
+- Reduce React bridge rendering and view-building overhead by switching element creation to `react/jsx-runtime`, avoiding unnecessary copies in child/prop builders and static `h.event(...)` handlers, skipping unchanged `h.lazy` subtrees without nested placements, and removing no-op controlled-input restore walks. ([#4](https://github.com/nickbreaton/effect-ui-react/pull/4))
+- Lower host-tree memory footprint and update overhead by sharing empty node sentinels with copy-on-write, pruning event suspension on eventless subtrees, simplifying event binding caches, and raising the keyed child-replacement batch threshold to 32. ([#4](https://github.com/nickbreaton/effect-ui-react/pull/4))
+- Replace internal placement atoms with a host-owned external store so apps no longer pull in Effect's `Atom` / `AtomRegistry` runtime unless they use it directly, reducing bundle size while preserving targeted updates, cleanup, and DevTools visibility. ([#6](https://github.com/nickbreaton/effect-ui-react/pull/6))
 
 ## 0.3.2 (2026-12-06)
 

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import "../dom/intrinsics"
-import { Component, Renderer, Subscription, UiSchema } from "effect/ui"
+import { Component, Renderer, Subscription, UiSchema, View } from "effect/ui"
 import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
 import { act, createElement, StrictMode, useState, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test } from "vitest"
+import { boundaryView } from "./child-placement"
 import { createBridgedEffectComponent } from "./react-component-bridge"
 import { React, ReactHost } from "../index"
 
@@ -497,4 +498,61 @@ test("onPropsChange fires when a React host updates props on a bridged h.compone
     })
     container.remove()
   }
+})
+
+test("boundaryView skips descending into cached lazy subtrees without scoped children", () => {
+  const leafChildren: ReadonlyArray<View.Node<never>> = [View.text("row")]
+  let leafReads = 0
+  const leaf: View.Element<never> = {
+    _tag: "Element",
+    tag: "td",
+    elementKey: undefined,
+    attrs: {},
+    props: {},
+    handlers: {},
+    eventOptions: {},
+    refKey: undefined,
+    mount: undefined,
+    children: leafChildren
+  }
+  Object.defineProperty(leaf, "children", {
+    enumerable: true,
+    get() {
+      leafReads++
+      return leafChildren
+    }
+  })
+  const cachedRow: View.Element<never> = {
+    _tag: "Element",
+    tag: "tr",
+    elementKey: "1",
+    attrs: {},
+    props: {},
+    handlers: {},
+    eventOptions: {},
+    refKey: undefined,
+    mount: undefined,
+    children: [leaf]
+  }
+
+  const helper = {
+    id: (name: string) => `lazy-test-${name}`,
+    reads: undefined
+  } as unknown as View.Helper<never, unknown> & { readonly reads?: Record<string, unknown> }
+  const lazyCandidates = new Set<View.Element<any, any>>([cachedRow])
+
+  const first = View.toNode(boundaryView("LazySkip", helper, cachedRow, lazyCandidates)) as View.Element<never>
+  expect(first.children[0]).toBe(cachedRow)
+  expect(leafReads).toBe(1)
+
+  leafReads = 0
+  const second = View.toNode(boundaryView("LazySkip", helper, cachedRow, lazyCandidates)) as View.Element<never>
+  expect(second.children[0]).toBe(cachedRow)
+  expect(leafReads).toBe(0)
+
+  // Clearing lazy candidates drops the owner's cached set so subsequent renders scan again.
+  boundaryView("LazySkip", helper, View.text("empty"), undefined)
+  leafReads = 0
+  boundaryView("LazySkip", helper, cachedRow, lazyCandidates)
+  expect(leafReads).toBe(1)
 })

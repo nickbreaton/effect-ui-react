@@ -42,34 +42,57 @@ function isRenderCallback(
   return Predicate.isFunction(value) && !View.isElementBuilder(value)
 }
 
-const isViewNode = Predicate.some([
-  Predicate.isTagged("Element"),
-  Predicate.isTagged("Text"),
-  Predicate.isTagged("Child"),
-  Predicate.isTagged("Outlet")
-])
-
-const isViewContent = Predicate.or(View.isElementBuilder, isViewNode) as Predicate.Refinement<
-  unknown,
-  View.Content<any, any>
->
-
-function hasViewContent(value: unknown): boolean {
-  return Array.isArray(value) ? value.some(hasViewContent) : isViewContent(value)
+function isViewNode(value: unknown): value is View.Node<any, any> {
+  if (!Predicate.isObject(value)) return false
+  const tag = value._tag
+  return tag === "Element" || tag === "Text" || tag === "Child" || tag === "Outlet"
 }
 
-function isViewInput(value: unknown): boolean {
-  if (Array.isArray(value)) return value.every(isViewInput)
-  return Predicate.isString(value) || value === false || Predicate.isNullish(value) || isViewContent(value)
+function isViewContent(value: unknown): value is View.Content<any, any> {
+  return View.isElementBuilder(value) || isViewNode(value)
+}
+
+const ARRAY_ALL_VALID = 1
+const ARRAY_HAS_VIEW = 2
+
+function inspectArrayChildren(items: ReadonlyArray<unknown>): number {
+  let flags = ARRAY_ALL_VALID
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (Predicate.isString(item) || item === false || Predicate.isNullish(item)) {
+      continue
+    }
+    if (isViewContent(item)) {
+      flags |= ARRAY_HAS_VIEW
+      continue
+    }
+    if (Array.isArray(item)) {
+      const nested = inspectArrayChildren(item)
+      if ((nested & ARRAY_ALL_VALID) === 0) flags &= ~ARRAY_ALL_VALID
+      if ((nested & ARRAY_HAS_VIEW) !== 0) flags |= ARRAY_HAS_VIEW
+      continue
+    }
+    flags &= ~ARRAY_ALL_VALID
+  }
+  return flags
+}
+
+function isSimpleViewInput(value: unknown): boolean {
+  return (
+    Predicate.isString(value) ||
+    value === false ||
+    Predicate.isNullish(value) ||
+    isViewContent(value)
+  )
 }
 
 function wrapEventHandler(handler: unknown): View.Handler<any, any> {
-  return typeof handler === "function"
+  return Predicate.isFunction(handler)
     ? (args: unknown) =>
         (handler as (...args: ReadonlyArray<unknown>) => unknown)(
           ...(Array.isArray(args) ? args : [args])
         )
-    : () => handler
+    : handler
 }
 
 type IsAny<T> = 0 extends 1 & T ? true : false
@@ -422,7 +445,7 @@ export function eventHandler(
   handler: unknown,
   options?: View.EventOptions | undefined
 ): (...args: ReadonlyArray<any>) => void {
-  return { [EventSymbol]: { handler, options } } as unknown as (...args: ReadonlyArray<any>) => void
+  return { [EventSymbol]: true, handler, options } as unknown as (...args: ReadonlyArray<any>) => void
 }
 
 export function renderProp<Msg, const Out extends View.Input<Msg, unknown>>(
@@ -445,6 +468,7 @@ const renderDispatchIdentity = (msg: unknown) => msg
 type AnyBuilder = View.ElementBuilder<any, any, any, any>
 
 const baseProto = View.ElementBuilder.prototype
+const emptyElementProps = new View.ElementBuilder("").elementProps
 
 function applyRef(builder: AnyBuilder, ref: unknown): AnyBuilder {
   if (isEffectRef(ref)) {
@@ -474,9 +498,23 @@ function applyChildren(
   builder: AnyBuilder,
   inputs: ReadonlyArray<unknown>
 ): AnyBuilder {
-  if (inputs.length === 1) {
+  const count = inputs.length
+  if (count === 1) {
     const only = inputs[0]
     if (only === undefined) return builder
+    if (isSimpleViewInput(only)) {
+      return View.withContent(builder, inputs as ReadonlyArray<View.Input<any, any>>)
+    }
+    if (Array.isArray(only)) {
+      const flags = inspectArrayChildren(only)
+      if ((flags & ARRAY_ALL_VALID) !== 0) {
+        return View.withContent(builder, inputs as ReadonlyArray<View.Input<any, any>>)
+      }
+      if ((flags & ARRAY_HAS_VIEW) === 0) {
+        return baseProto.prop.call(builder, "children", only)
+      }
+      return View.withContent(builder, [toViewInput(only) as View.Input<any, any>])
+    }
     if (isRenderCallback(only)) {
       return withRenderCallback(builder, {
         [RenderSymbol]: {
@@ -492,17 +530,36 @@ function applyChildren(
         ? withRenderCallback(builder, only)
         : View.withContent(builder, [spec.view])
     }
-    if (!isViewInput(only) && !hasViewContent(only)) {
-      return baseProto.prop.call(builder, "children", only)
-    }
+    return baseProto.prop.call(builder, "children", only)
   }
-  return View.withContent(builder, inputs.map(toViewInput) as ReadonlyArray<View.Input<any, any>>)
+  let converted: Array<unknown> | undefined
+  for (let i = 0; i < count; i++) {
+    const item = inputs[i]
+    if (isSimpleViewInput(item)) {
+      if (converted !== undefined) converted[i] = item
+      continue
+    }
+    if (Array.isArray(item) && (inspectArrayChildren(item) & ARRAY_ALL_VALID) !== 0) {
+      if (converted !== undefined) converted[i] = item
+      continue
+    }
+    if (converted === undefined) {
+      converted = inputs.slice()
+    }
+    converted[i] = toViewInput(item)
+  }
+  return View.withContent(builder, (converted ?? inputs) as ReadonlyArray<View.Input<any, any>>)
 }
 
 // Keep Effect inputs in the view tree, and carry other values through to React.
 function toViewInput(input: unknown): unknown {
-  if (Array.isArray(input)) return input.map(toViewInput)
-  if (isViewInput(input)) return input
+  if (isSimpleViewInput(input)) return input
+  if (Array.isArray(input)) {
+    if ((inspectArrayChildren(input) & ARRAY_ALL_VALID) !== 0) return input
+    const out = new Array<unknown>(input.length)
+    for (let i = 0; i < input.length; i++) out[i] = toViewInput(input[i])
+    return out
+  }
   if (isValidElement(input)) {
     // Any tag a React element carries is one `reactEl` can build, intrinsic or not.
     const builder = reactEl(input.type as ElementType) as AnyBuilder
@@ -514,6 +571,112 @@ function toViewInput(input: unknown): unknown {
   return baseProto.prop.call(reactEl(Fragment) as AnyBuilder, "children", input)
 }
 
+function makePropNode(path: string, view: View.Input<any, any>): View.Input<any, any> {
+  return new View.ContainerBuilder<any, any, Record<string, unknown>>("$prop")
+    .key(`$prop:${path}`)
+    .prop("$propName", path)
+    .children(view)
+}
+
+interface NestedPropCollector {
+  current: AnyBuilder
+  propNodes: Array<View.Input<any, any>> | undefined
+  hasRenderCallback: boolean
+}
+
+function collectNestedPropMarkers(
+  collector: NestedPropCollector,
+  value: unknown,
+  path: string,
+  depth: number
+): void {
+  if (!Predicate.isObjectOrArray(value)) return
+  if (isRenderMarker(value)) {
+    const spec = value[RenderSymbol]
+    if (spec.kind === "view") {
+      ;(collector.propNodes ??= []).push(makePropNode(path, spec.view))
+    } else {
+      collector.hasRenderCallback = true
+    }
+    return
+  }
+  if (isEventMarker(value)) {
+    collector.current = baseProto.on.call(
+      collector.current,
+      path,
+      wrapEventHandler(value.handler),
+      value.options
+    )
+    return
+  }
+  if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      collectNestedPropMarkers(collector, value[i], `${path}${PROP_PATH_SEPARATOR}${i}`, depth + 1)
+    }
+    return
+  }
+  const record = value as Record<string, unknown>
+  for (const key in record) {
+    if (Object.hasOwn(record, key)) {
+      collectNestedPropMarkers(collector, record[key], `${path}${PROP_PATH_SEPARATOR}${key}`, depth + 1)
+    }
+  }
+}
+
+/**
+ * Applies a single React prop without allocating a temporary props bag.
+ */
+function applyReactProp(builder: AnyBuilder, name: string, value: unknown): AnyBuilder {
+  switch (name) {
+    case "key":
+      return Predicate.isString(value) ? builder.key(value) : builder
+    case "ref":
+      return applyRef(builder, value)
+    case "onMount":
+      if (value === undefined || Mount.isMount(value)) {
+        return applyOnMount(builder, value)
+      }
+      break
+    case "children":
+      return applyChildren(builder, [value])
+  }
+  if (!Predicate.isObjectOrArray(value)) {
+    return baseProto.prop.call(builder, name, value)
+  }
+  if (isEventMarker(value)) {
+    return baseProto.on.call(builder, name, wrapEventHandler(value.handler), value.options)
+  }
+  if (isRenderMarker(value)) {
+    const spec = value[RenderSymbol]
+    if (spec.kind === "view") {
+      return View.withContent(builder, [makePropNode(name, spec.view)])
+    }
+    return baseProto.on.call(
+      baseProto.prop.call(builder, name, value),
+      "$renderDispatch",
+      renderDispatchIdentity
+    )
+  }
+  if (!isNestedPropsContainer(value)) {
+    return baseProto.prop.call(builder, name, value)
+  }
+  const collector: NestedPropCollector = {
+    current: builder,
+    propNodes: undefined,
+    hasRenderCallback: false
+  }
+  collectNestedPropMarkers(collector, value, name, 0)
+  let current = baseProto.prop.call(collector.current, name, value)
+  if (collector.hasRenderCallback) {
+    current = baseProto.on.call(current, "$renderDispatch", renderDispatchIdentity)
+  }
+  if (collector.propNodes !== undefined) {
+    current = View.withContent(current, collector.propNodes)
+  }
+  return current
+}
+
 /**
  * Applies a React props object (handling `key`, `ref`, `onMount`, `children`,
  * `h.render`, and `h.event` markers) onto an Effect UI `ElementBuilder`.
@@ -522,44 +685,17 @@ function applyReactProps(
   builder: AnyBuilder,
   rawProps: Readonly<Record<string, unknown>>
 ): AnyBuilder {
-  let current = builder
+  const collector: NestedPropCollector = {
+    current: builder,
+    propNodes: undefined,
+    hasRenderCallback: false
+  }
   let nextProps: Record<string, unknown> | undefined
-  let propNodes: Array<View.Input<any, any>> | undefined
-  let hasRenderCallback = false
 
   const flushProps = () => {
     if (nextProps === undefined) return
-    current = View.withFields(current, { elementProps: nextProps })
+    collector.current = View.withFields(collector.current, { elementProps: nextProps })
     nextProps = undefined
-  }
-
-  // Collect static views, callbacks and events in one bounded walk. Static
-  // views use host nodes; only callbacks need the dynamic dispatch handler.
-  const visitProp = (value: unknown, path: string, depth = 0): void => {
-    if (isRenderMarker(value)) {
-      const spec = value[RenderSymbol]
-      if (spec.kind === "view") {
-        propNodes ??= []
-        propNodes.push(
-          new View.ContainerBuilder<any, any, Record<string, unknown>>("$prop")
-            .key(`$prop:${path}`)
-            .prop("$propName", path)
-            .children(spec.view)
-        )
-      } else {
-        hasRenderCallback = true
-      }
-      return
-    }
-    if (isEventMarker(value)) {
-      const { handler, options } = value[EventSymbol]
-      current = baseProto.on.call(current, path, wrapEventHandler(handler), options)
-      return
-    }
-    if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return
-    for (const [key, entry] of Object.entries(value)) {
-      visitProp(entry, `${path}${PROP_PATH_SEPARATOR}${key}`, depth + 1)
-    }
   }
 
   for (const name in rawProps) {
@@ -567,44 +703,65 @@ function applyReactProps(
     const value = rawProps[name]
     switch (name) {
       case "key":
-        if (Predicate.isString(value)) current = current.key(value)
+        if (Predicate.isString(value)) collector.current = collector.current.key(value)
         continue
       case "ref":
         flushProps()
-        current = applyRef(current, value)
+        collector.current = applyRef(collector.current, value)
         continue
       case "onMount":
         if (value === undefined || Mount.isMount(value)) {
           flushProps()
-          current = applyOnMount(current, value)
+          collector.current = applyOnMount(collector.current, value)
           continue
         }
         break
       case "children":
         flushProps()
-        current = applyChildren(current, [value])
+        collector.current = applyChildren(collector.current, [value])
         continue
     }
-    visitProp(value, name)
-    if (isEventMarker(value) || (isRenderMarker(value) && value[RenderSymbol].kind === "view")) continue
-    nextProps ??= { ...current.elementProps }
+    if (Predicate.isObjectOrArray(value)) {
+      if (isEventMarker(value)) {
+        collector.current = baseProto.on.call(
+          collector.current,
+          name,
+          wrapEventHandler(value.handler),
+          value.options
+        )
+        continue
+      }
+      if (isRenderMarker(value)) {
+        const spec = value[RenderSymbol]
+        if (spec.kind === "view") {
+          ;(collector.propNodes ??= []).push(makePropNode(name, spec.view))
+          continue
+        }
+        collector.hasRenderCallback = true
+      } else if (isNestedPropsContainer(value)) {
+        collectNestedPropMarkers(collector, value, name, 0)
+      }
+    }
+    nextProps ??= collector.current.elementProps === emptyElementProps
+      ? {}
+      : { ...collector.current.elementProps }
     Record.assignProperty(nextProps, name, value)
   }
 
   flushProps()
-  if (hasRenderCallback) {
-    current = baseProto.on.call(current, "$renderDispatch", renderDispatchIdentity)
+  if (collector.hasRenderCallback) {
+    collector.current = baseProto.on.call(collector.current, "$renderDispatch", renderDispatchIdentity)
   }
-  if (propNodes !== undefined) {
-    current = View.withContent(current, propNodes)
+  if (collector.propNodes !== undefined) {
+    collector.current = View.withContent(collector.current, collector.propNodes)
   }
-  return current
+  return collector.current
 }
 
 Object.defineProperties(ReactElementBuilder.prototype, {
   prop: {
     value(this: AnyBuilder, name: string, value: unknown) {
-      return applyReactProps(this, { [name]: value })
+      return applyReactProp(this, name, value)
     },
     writable: true,
     configurable: true

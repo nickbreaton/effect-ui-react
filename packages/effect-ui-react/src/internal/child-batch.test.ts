@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { act, Children, createElement, isValidElement, useState, type ReactNode } from "react"
+import { act, Children, createElement, Fragment, isValidElement, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test } from "vitest"
 import { makeHost } from "../ReactHost"
+import { CHILD_BATCH_THRESHOLD } from "./child-batch"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -122,6 +123,66 @@ test("React components keep receiving their original direct children", async () 
     })
     expect(seen.at(-1)!.map((child) => isValidElement(child) ? child.type : child)).toEqual(["span", "span"])
     expect(element.textContent).toBe("ab")
+  } finally {
+    await act(async () => { root.unmount() })
+  }
+})
+
+test("large replacement batches into a keyed Fragment and preserves surviving child state across edits", async () => {
+  const { host, container, Root } = makeHost()
+  const element = document.createElement("div")
+  const root = createRoot(element)
+  function Counter({ id }: { id: string }) {
+    const [count, setCount] = useState(0)
+    return createElement("button", { "data-id": id, onClick: () => setCount(count + 1) }, `${id}:${count}`)
+  }
+  const parent = host.createElement("div", {})
+  const makeCounter = (id: string) => {
+    const node = host.createElement("$react", {})
+    host.setProp(node, "$component", Counter)
+    host.setProp(node, "id", id)
+    return node
+  }
+  const change = async (edit: () => void) => {
+    await act(async () => { edit(); host.commit?.() })
+  }
+  try {
+    await act(async () => {
+      host.insertBefore(container, parent, undefined)
+      host.commit?.()
+      root.render(createElement(Root))
+    })
+    const batch1 = Array.from({ length: CHILD_BATCH_THRESHOLD }, (_, i) => makeCounter(`r${i}`))
+    await change(() => {
+      for (const child of batch1) host.insertBefore(parent, child, undefined)
+    })
+    expect(parent.childBatchKey).toBe(0)
+    expect(
+      isValidElement<{ children?: ReactNode }>(parent.cached) &&
+        isValidElement(parent.cached.props.children) &&
+        parent.cached.props.children.type === Fragment
+    ).toBe(true)
+
+    // Mutate state in one surviving row, then delete the first row and prepend a new one.
+    const surviving = element.querySelector<HTMLButtonElement>('[data-id="r5"]')!
+    await act(async () => { surviving.click() })
+    expect(surviving.textContent).toBe("r5:1")
+    await change(() => {
+      host.remove(batch1[0]!)
+      host.insertBefore(parent, makeCounter("prepended"), batch1[1]!)
+    })
+    expect(parent.childBatchKey).toBe(0)
+    expect(element.querySelector('[data-id="r5"]')).toBe(surviving)
+    expect(surviving.textContent).toBe("r5:1")
+
+    // Full replacement advances the batch key.
+    await change(() => {
+      for (const child of [...parent.children]) host.remove(child)
+      for (let i = 0; i < CHILD_BATCH_THRESHOLD; i++) {
+        host.insertBefore(parent, makeCounter(`n${i}`), undefined)
+      }
+    })
+    expect(parent.childBatchKey).toBe(1)
   } finally {
     await act(async () => { root.unmount() })
   }

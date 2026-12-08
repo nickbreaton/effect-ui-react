@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Component, UiSchema } from "effect/ui"
+import { Component, UiSchema, View } from "effect/ui"
 import { Effect, Layer, Schema } from "effect"
 import { act, createElement, Suspense, type ComponentType } from "react"
 import { createRoot } from "react-dom/client"
@@ -165,4 +165,20 @@ test("onPropsChange runs shared logic before host fallback on React.component", 
     await act(async () => { root.unmount() })
     element.remove()
   }
+})
+
+test("static h.event stores message values directly without closure wrapping", () => {
+  const msg = Message.Incremented()
+  const Comp = React.component({
+    name: "DirectEvent",
+    model: Schema.Null,
+    message: Message
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => h.button.prop("onClick", h.event(msg)).children("Go")
+  })
+  const root = Comp.view(null, {}) as View.Element<unknown>
+  const button = root.children[0] as View.Element<unknown>
+  expect(button.handlers.onClick).toBe(msg)
 })

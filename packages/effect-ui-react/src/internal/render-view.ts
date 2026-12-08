@@ -12,6 +12,7 @@ import { toReactElement } from "./to-react-element.js"
 export interface RenderViewRuntime {
   readonly getBinding: () => Renderer.Events | undefined
   readonly dispatchMessage: (msg: unknown) => void
+  readonly onBeforeDispatch?: ((payload: unknown) => void) | undefined
 }
 
 const UNSUPPORTED_HANDLER_ERROR =
@@ -109,6 +110,7 @@ export function renderView<Msg>(
     return toReactElement(node, normalChildren.map(render), {
       key,
       binding: elementBinding,
+      onBeforeDispatch: runtime?.onBeforeDispatch,
       propOverrides,
       renderDynamic: (nested) => renderView(nested, runtime)
     })

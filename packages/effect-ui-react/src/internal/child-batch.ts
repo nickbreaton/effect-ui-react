@@ -1,9 +1,13 @@
-import { createElement, Fragment, isValidElement, type ReactNode } from "react"
+import { Fragment, isValidElement, type ReactNode } from "react"
+import { jsx, jsxs } from "react/jsx-runtime"
 
 export interface ChildBatch {
   readonly key: number
   readonly children: ReadonlyArray<ReactNode>
 }
+
+/** Minimum sibling count before newly replaced keyed children are wrapped in a batch Fragment. */
+export const CHILD_BATCH_THRESHOLD = 32
 
 /**
  * Batch a completely new set of keyed siblings into one React placement.
@@ -17,7 +21,7 @@ export function batchReplacedChildren(
 ): ChildBatch | undefined {
   if (children.length === 0) return undefined
   if (batchKey === undefined && (
-    children.length < 2 || children.some((child) => !isValidElement(child) || child.key === null)
+    children.length < CHILD_BATCH_THRESHOLD || children.some((child) => !isValidElement(child) || child.key === null)
   )) return undefined
 
   if (isValidElement<{ children?: ReactNode }>(previous) &&
@@ -42,8 +46,11 @@ export function batchReplacedChildren(
   if (retained && batchKey === undefined) return undefined
 
   const key = batchKey === undefined ? 0 : retained ? batchKey : batchKey + 1
+  const fragment = children.length === 1
+    ? jsx(Fragment, { children: children[0] }, `child-batch:${key}`)
+    : jsxs(Fragment, { children }, `child-batch:${key}`)
   return {
     key,
-    children: [createElement(Fragment, { key: `child-batch:${key}` }, ...children)]
+    children: [fragment]
   }
 }

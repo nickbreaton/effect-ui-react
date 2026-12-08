@@ -2,12 +2,12 @@ import type * as Renderer from "effect/ui/Renderer"
 import type * as View from "effect/ui/View"
 import * as Predicate from "effect/Predicate"
 import {
-  createElement,
   type ElementType,
   type Key,
   type ReactElement,
   type ReactNode
 } from "react"
+import { jsx, jsxs } from "react/jsx-runtime"
 import {
   ComponentSymbol,
   createBridgedEffectComponent,
@@ -25,18 +25,16 @@ import {
   type RenderMarker
 } from "./react-component-bridge.js"
 
-export type EventHandlerCache = Map<string, (...args: ReadonlyArray<any>) => void>
+export type EventHandlerCache = Record<string, (...args: ReadonlyArray<any>) => void>
 
 export interface EventBinding {
   current: Renderer.Events | undefined
-  readonly get: () => Renderer.Events | undefined
 }
 
 // React may retain the previous props in an alternate fiber after removal.
 // Its callbacks should keep a binding cell, not a HostNode and its subtree.
-export function makeEventBinding(current: Renderer.Events): EventBinding {
-  const binding: EventBinding = { current, get: () => binding.current }
-  return binding
+export function makeEventBinding(current: Renderer.Events | undefined): EventBinding {
+  return { current }
 }
 
 const hasPreventDefault = (value: unknown): value is { preventDefault(): void } =>
@@ -44,16 +42,18 @@ const hasPreventDefault = (value: unknown): value is { preventDefault(): void } 
 
 function makeEventWrapper(
   name: string,
-  getBinding: () => Renderer.Events | undefined
+  source: EventBinding | (() => Renderer.Events | undefined),
+  onBeforeDispatch?: ((payload: unknown) => void) | undefined
 ): (...args: ReadonlyArray<any>) => void {
   return (...args: ReadonlyArray<unknown>) => {
-    const binding = getBinding()
+    const binding = Predicate.isFunction(source) ? source() : source.current
     if (binding === undefined || !(name in binding.handlers)) return
     const first = args[0]
     const options = binding.options[name]
     if (options?.preventDefault === "always" && hasPreventDefault(first)) {
       first.preventDefault()
     }
+    onBeforeDispatch?.(args)
     binding.dispatch(
       name,
       binding.handlers[name],
@@ -80,29 +80,111 @@ function resolveRenderMarker(
     : renderDynamic(spec.view)
 }
 
+function getEventHandler(
+  name: string,
+  handlerCache: EventHandlerCache | undefined,
+  eventBinding: EventBinding | undefined,
+  getBinding: (() => Renderer.Events | undefined) | undefined,
+  binding: Renderer.Events | undefined,
+  onBeforeDispatch: ((payload: unknown) => void) | undefined
+): (...args: ReadonlyArray<any>) => void {
+  let wrapper = handlerCache?.[name]
+  if (wrapper === undefined) {
+    wrapper = makeEventWrapper(name, eventBinding ?? getBinding ?? (() => binding), onBeforeDispatch)
+    if (handlerCache !== undefined) handlerCache[name] = wrapper
+  }
+  return wrapper
+}
+
+function resolveComponentEntry(
+  path: string,
+  marker: ComponentMarker,
+  componentCache: ComponentBridgeCache | undefined,
+  onDirtyBridge: ((entry: RenderBridgeCacheEntry) => void) | undefined
+): unknown {
+  if (componentCache === undefined) {
+    throw new Error(
+      "renderView cannot mount Effect UI h.component(...) props without an owning ReactHost"
+    )
+  }
+  const spec = marker[ComponentSymbol]
+  const existing = componentCache.get(path)
+  if (spec.kind === "component") {
+    if (existing?.kind === "component" && existing.target === spec.component) {
+      return existing.Wrapper
+    }
+    const Wrapper = createBridgedEffectComponent(spec.component)
+    componentCache.set(path, { kind: "component", target: spec.component, Wrapper })
+    return Wrapper
+  }
+  if (existing?.kind === "render") {
+    if (existing.source.stage(spec.fn)) {
+      onDirtyBridge?.(existing)
+    }
+    return existing.Wrapper
+  }
+  const entry = createRenderBridgeEntry(spec.fn)
+  componentCache.set(path, entry)
+  return entry.Wrapper
+}
+
+interface MarkerContext {
+  readonly options: ElementOptions
+  seenComponentProps: Set<string> | undefined
+}
+
 function resolveMarkers(
   value: unknown,
   path: string,
-  renderDynamic: ((view: View.Input<any, any>) => ReactElement) | undefined,
-  resolveComponent: (path: string, marker: ComponentMarker) => unknown,
-  resolveEvent: (path: string) => unknown,
-  propOverrides: Readonly<Record<string, ReactNode>> | undefined,
+  ctx: MarkerContext,
   depth = 0
 ): unknown {
+  const { options } = ctx
+  const propOverrides = options.propOverrides
   if (propOverrides !== undefined && Object.hasOwn(propOverrides, path)) return propOverrides[path]
-  if (isRenderMarker(value)) return resolveRenderMarker(value, renderDynamic)
-  if (isComponentMarker(value)) return resolveComponent(path, value)
+  if (!Predicate.isObjectOrArray(value)) return value
+  if (isRenderMarker(value)) return resolveRenderMarker(value, options.renderDynamic)
+  if (isComponentMarker(value)) {
+    const resolved = resolveComponentEntry(path, value, options.componentCache, options.onDirtyBridge)
+    ;(ctx.seenComponentProps ??= new Set()).add(path)
+    return resolved
+  }
   // Only nested markers reach here: top-level ones became handlers already.
-  if (isEventMarker(value)) return resolveEvent(path)
+  if (isEventMarker(value)) {
+    return getEventHandler(
+      path,
+      options.handlerCache,
+      options.eventBinding,
+      options.getBinding,
+      options.binding,
+      options.onBeforeDispatch
+    )
+  }
   if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return value
   // Copy only the containers on the path to a marker; untouched data keeps
   // its identity.
-  let resolved: Record<string, unknown> | Array<unknown> | undefined
-  for (const [key, entry] of Object.entries(value)) {
-    const next = resolveMarkers(entry, `${path}${PROP_PATH_SEPARATOR}${key}`, renderDynamic, resolveComponent, resolveEvent, propOverrides, depth + 1)
+  if (Array.isArray(value)) {
+    let resolved: Array<unknown> | undefined
+    for (let i = 0; i < value.length; i++) {
+      const entry = value[i]
+      if (propOverrides === undefined && !Predicate.isObjectOrArray(entry)) continue
+      const next = resolveMarkers(entry, `${path}${PROP_PATH_SEPARATOR}${i}`, ctx, depth + 1)
+      if (next === entry) continue
+      resolved ??= value.slice()
+      resolved[i] = next
+    }
+    return resolved ?? value
+  }
+  let resolved: Record<string, unknown> | undefined
+  const record = value as Record<string, unknown>
+  for (const key in record) {
+    if (!Object.hasOwn(record, key)) continue
+    const entry = record[key]
+    if (propOverrides === undefined && !Predicate.isObjectOrArray(entry)) continue
+    const next = resolveMarkers(entry, `${path}${PROP_PATH_SEPARATOR}${key}`, ctx, depth + 1)
     if (next === entry) continue
-    resolved ??= Array.isArray(value) ? [...value] : { ...(value as Record<string, unknown>) }
-    ;(resolved as Record<string, unknown>)[key] = next
+    resolved ??= { ...record }
+    resolved[key] = next
   }
   return resolved ?? value
 }
@@ -110,7 +192,9 @@ function resolveMarkers(
 export interface ElementOptions {
   readonly key?: Key | undefined
   readonly binding?: Renderer.Events | undefined
+  readonly eventBinding?: EventBinding | undefined
   readonly getBinding?: (() => Renderer.Events | undefined) | undefined
+  readonly onBeforeDispatch?: ((payload: unknown) => void) | undefined
   readonly handlerCache?: EventHandlerCache | undefined
   readonly refCallback?: ((instance: unknown) => void) | undefined
   readonly componentCache?: ComponentBridgeCache | undefined
@@ -127,96 +211,77 @@ export function toReactElement(
     readonly props: Readonly<Record<string, unknown>>
   },
   children: ReadonlyArray<ReactNode>,
-  {
-    key, binding, getBinding, handlerCache, refCallback,
-    componentCache, onDirtyBridge, propOverrides, renderDynamic
-  }: ElementOptions
+  options: ElementOptions
 ): ReactElement {
+  const {
+    key, binding, eventBinding, getBinding, onBeforeDispatch, handlerCache, refCallback,
+    componentCache, propOverrides
+  } = options
   const isReactComponent = node.tag === "$react"
-  const props: Record<string, unknown> = { ...node.attrs }
-  let seenComponentProps: Set<string> | undefined
+  const props: Record<string, unknown> = {}
+  let effectiveKey: Key | undefined = key
 
-  // Each `h.component(...)` marker is cached by its path through the props
-  // (`Component`, or `config\0components\0Hero\0render` when nested), so the
-  // bridged React component keeps its identity across re-renders.
-  const resolveComponent = (path: string, marker: ComponentMarker): unknown => {
-    if (componentCache === undefined) {
-      throw new Error(
-        "renderView cannot mount Effect UI h.component(...) props without an owning ReactHost"
-      )
+  for (const name in node.attrs) {
+    if (name === "key") {
+      effectiveKey ??= node.attrs[name]
+      continue
     }
-    seenComponentProps ??= new Set()
-    seenComponentProps.add(path)
-    const spec = marker[ComponentSymbol]
-    const existing = componentCache.get(path)
-    if (spec.kind === "component") {
-      if (existing?.kind === "component" && existing.target === spec.component) {
-        return existing.Wrapper
-      }
-      const Wrapper = createBridgedEffectComponent(spec.component)
-      componentCache.set(path, { kind: "component", target: spec.component, Wrapper })
-      return Wrapper
-    }
-    if (existing?.kind === "render") {
-      if (existing.source.stage(spec.fn)) {
-        onDirtyBridge?.(existing)
-      }
-      return existing.Wrapper
-    }
-    const entry = createRenderBridgeEntry(spec.fn)
-    componentCache.set(path, entry)
-    return entry.Wrapper
+    props[name] = node.attrs[name]
   }
 
-  const readBinding = getBinding ?? (() => binding)
-
-  // Handlers are cached by name, or by path when nested in a prop, so React
-  // sees the same callback on every render while each call runs the latest
-  // handler.
-  const handlerFor = (name: string) => {
-    let wrapper = handlerCache?.get(name)
-    if (wrapper === undefined) {
-      wrapper = makeEventWrapper(name, readBinding)
-      handlerCache?.set(name, wrapper)
+  let markerCtx: MarkerContext | undefined
+  for (const name in node.props) {
+    if (name.charCodeAt(0) === 36) continue // "$"
+    const value = node.props[name]
+    if (name === "key") {
+      effectiveKey ??= value as Key | undefined
+      continue
     }
-    return wrapper
-  }
-
-  for (const [name, value] of Object.entries(node.props)) {
-    if (name.startsWith("$")) continue
-    props[name] = resolveMarkers(value, name, renderDynamic, resolveComponent, handlerFor, propOverrides)
+    if (!Predicate.isObjectOrArray(value)) {
+      props[name] = value
+    } else {
+      markerCtx ??= { options, seenComponentProps: undefined }
+      props[name] = resolveMarkers(value, name, markerCtx)
+    }
   }
 
   if (componentCache !== undefined) {
+    const seen = markerCtx?.seenComponentProps
     for (const name of componentCache.keys()) {
-      if (!seenComponentProps?.has(name)) {
+      if (!seen?.has(name)) {
         componentCache.delete(name)
       }
     }
   }
 
-  for (const [path, value] of Object.entries(propOverrides ?? {})) {
-    if (!path.includes(PROP_PATH_SEPARATOR)) props[path] = value
-  }
-
-  if (key !== undefined) {
-    props.key = key
+  if (propOverrides !== undefined) {
+    for (const path in propOverrides) {
+      if (!path.includes(PROP_PATH_SEPARATOR)) props[path] = propOverrides[path]
+    }
   }
 
   if (refCallback !== undefined && node.props.$hasRef === true) {
     props.ref = refCallback
   }
 
-  for (const name of Object.keys(binding?.handlers ?? {})) {
-    if (name.startsWith("$") || name.includes(PROP_PATH_SEPARATOR)) continue
-    props[name] = handlerFor(name)
+  if (binding !== undefined) {
+    const handlers = binding.handlers
+    for (const name in handlers) {
+      if (name.charCodeAt(0) === 36 || name.includes(PROP_PATH_SEPARATOR)) continue
+      props[name] = getEventHandler(name, handlerCache, eventBinding, getBinding, binding, onBeforeDispatch)
+    }
   }
 
   const type: ElementType = isReactComponent
     ? (node.props.$component as ElementType)
     : (node.tag as ElementType)
-  // Omit the children argument when absent, preserving function-as-child or props.children.
-  return children.length === 0
-    ? createElement(type, props)
-    : createElement(type, props, ...children)
+  // Omit props.children when absent, preserving function-as-child or explicit props.children.
+  const count = children.length
+  if (count === 0) return jsx(type, props, effectiveKey)
+  if (count === 1) {
+    props.children = children[0]
+    return jsx(type, props, effectiveKey)
+  }
+  props.children = children
+  return jsxs(type, props, effectiveKey)
 }

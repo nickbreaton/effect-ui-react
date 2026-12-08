@@ -1,0 +1,1 @@
+{"framework":"effect-ui-v4.2.0-keyed","keyed":true,"benchmark":"22_run-memory","type":"memory","values":{"DEFAULT":{"min":4.221190452575684,"max":4.221190452575684,"median":4.221190452575684,"mean":4.221190452575684,"stddev":null,"values":[4.221190452575684]}}}

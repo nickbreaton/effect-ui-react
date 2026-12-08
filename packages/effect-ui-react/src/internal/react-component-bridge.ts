@@ -20,10 +20,9 @@ export const RenderSymbol = Symbol.for("effect-ui-react/render")
 export const EventSymbol = Symbol.for("effect-ui-react/event")
 
 export interface EventMarker {
-  readonly [EventSymbol]: {
-    readonly handler: unknown
-    readonly options?: View.EventOptions | undefined
-  }
+  readonly [EventSymbol]: true
+  readonly handler: unknown
+  readonly options?: View.EventOptions | undefined
 }
 
 export const isEventMarker = Predicate.hasProperty(EventSymbol) as Predicate.Refinement<
@@ -102,18 +101,55 @@ export const isComponentMarker = Predicate.hasProperty(ComponentSymbol) as Predi
   ComponentMarker
 >
 
+/** Bitmask returned by `scanPropMarkers`. */
+export const PROP_MARKER_COMPONENT = 1
+export const PROP_MARKER_RENDER = 2
+
 /** Whether a prop value is, or nests inside arrays and object literals, an `h.component(...)` marker. */
 export function containsComponentMarker(value: unknown): boolean {
-  return containsComponentMarkerAtDepth(value, 0)
+  return (scanMarkerAtDepth(value, 0, PROP_MARKER_COMPONENT) & PROP_MARKER_COMPONENT) !== 0
 }
 
-function containsComponentMarkerAtDepth(value: unknown, depth: number): boolean {
-  if (isComponentMarker(value)) return true
-  if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return false
-  for (const entry of Object.values(value)) {
-    if (containsComponentMarkerAtDepth(entry, depth + 1)) return true
+/**
+ * Scans a props record for `h.component(...)` and/or `h.render(...)` markers
+ * in one zero-allocation pass, skipping primitive prop values immediately.
+ */
+export function scanPropMarkers(props: Readonly<Record<string, unknown>>): number {
+  let found = 0
+  for (const name in props) {
+    if (name.charCodeAt(0) === 36) continue // "$"
+    const value = props[name]
+    if (!Predicate.isObjectOrArray(value)) continue
+    found |= scanMarkerAtDepth(value, 0, PROP_MARKER_COMPONENT | PROP_MARKER_RENDER)
+    if (found === (PROP_MARKER_COMPONENT | PROP_MARKER_RENDER)) return found
   }
-  return false
+  return found
+}
+
+function scanMarkerAtDepth(value: unknown, depth: number, target: number): number {
+  if (!Predicate.isObjectOrArray(value)) return 0
+  if ((target & PROP_MARKER_COMPONENT) !== 0 && isComponentMarker(value)) return PROP_MARKER_COMPONENT
+  if ((target & PROP_MARKER_RENDER) !== 0 && isRenderMarker(value)) return PROP_MARKER_RENDER
+  if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return 0
+  let found = 0
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const entry = value[i]
+      if (!Predicate.isObjectOrArray(entry)) continue
+      found |= scanMarkerAtDepth(entry, depth + 1, target & ~found)
+      if (found === target) return found
+    }
+    return found
+  }
+  const record = value as Record<string, unknown>
+  for (const key in record) {
+    if (!Object.hasOwn(record, key)) continue
+    const entry = record[key]
+    if (!Predicate.isObjectOrArray(entry)) continue
+    found |= scanMarkerAtDepth(entry, depth + 1, target & ~found)
+    if (found === target) return found
+  }
+  return found
 }
 
 export function isEffectComponent(value: unknown): value is EffectComponentAny {

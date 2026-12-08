@@ -4,7 +4,7 @@ A React host for [Effect UI](https://ui.effect.website/). Write Effect UI, rende
 
 Take full advantage of the React ecosystem without your agents tripping over the rules and idiosyncrasies of hooks on every prompt.
 
-**Note: This library is still experimental.**
+**Note: Like Effect UI, this library is also still unstable.**
 
 ## Installation
 

@@ -266,6 +266,7 @@ export function toReactComponent<
     const [instance] = useState(() => makeEmbeddedInstance(key(props), props))
     instance.update(props)
     const attempt = useSyncExternalStore(instance.subscribe, instance.getSnapshot, getServerSnapshot)
+    // TODO: Support SSR via streaming responses. ReactDOMServer.renderToString should always suspend.
     if (attempt === ServerRender) {
       // React's way to leave a subtree to the client: the server shows the
       // nearest Suspense fallback, and the client renders the boundary.

@@ -3,7 +3,6 @@ import * as Subscription from "effect/ui/Subscription"
 import type * as View from "effect/ui/View"
 import type * as Component from "effect/ui/Component"
 import type * as AsyncResult from "effect/reactivity/AsyncResult"
-import * as AtomRegistry from "effect/reactivity/AtomRegistry"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -51,7 +50,7 @@ import {
   type Source,
   type SubtreeHandle
 } from "./internal/react-component-bridge.js"
-import { makePlacementBridge, type PlacementHandle } from "./internal/child-placement.js"
+import { Placements, makePlacementBridge, type PlacementHandle } from "./internal/child-placement.js"
 import { renderView } from "./internal/render-view.js"
 import { type EventBinding, type EventHandlerCache, makeEventBinding, toReactElement } from "./internal/to-react-element.js"
 import { batchReplacedChildren } from "./internal/child-batch.js"
@@ -558,9 +557,7 @@ export function makeHost(options?: Options): Instance {
   const commitLatch = Latch.makeUnsafe(true)
   const boundaryComponents = new Map<string, ComponentType<BoundaryProps>>()
   let attachedContext: Context.Context<any> | undefined
-  // Placements are written to the registry React.component readers resolve:
-  // the app's own when one is provided above the host, otherwise this one.
-  let hostRegistry: AtomRegistry.AtomRegistry = AtomRegistry.make()
+  const placements = Placements.make()
 
   function markBoundaryPending(boundary: BoundaryState) {
     pendingBoundaries.add(boundary)
@@ -908,7 +905,7 @@ export function makeHost(options?: Options): Instance {
     const owner = target.props.$placementOwner
     if (typeof owner !== "string") return undefined
     target.placementBridge ??= makePlacementBridge(
-      name, owner, bridgeContext, hostRegistry, PlacementShell as unknown as EffectComponentAny
+      name, owner, bridgeContext, placements, PlacementShell as unknown as EffectComponentAny
     )
     return target.placementBridge
   }
@@ -1099,25 +1096,16 @@ export function makeHost(options?: Options): Instance {
 
   const rawLayer = Layer.mergeAll(
     Renderer.layer(host),
-    Layer.succeed(React.Host, reactHost)
+    Layer.succeed(React.Host, reactHost),
+    Layer.succeed(Placements.Service, placements)
   )
 
   const layer: Layer.Layer<Renderer.Renderer | React.Host> = Layer.effectContext(
     Effect.gen(function* () {
       const outerContext = yield* Effect.context<never>()
       const rendering = yield* Layer.build(rawLayer)
-      // Every React.component reads its placements through an Atom, so make
-      // sure some AtomRegistry exists without replacing an app-provided one.
-      const existing = yield* Effect.serviceOption(AtomRegistry.AtomRegistry)
-      const built = Option.match(existing, {
-        onNone: () => Context.add(rendering, AtomRegistry.AtomRegistry, hostRegistry),
-        onSome: (registry) => {
-          hostRegistry = registry
-          return rendering
-        }
-      })
-      attachedContext = Context.merge(outerContext, built)
-      return built
+      attachedContext = Context.merge(outerContext, rendering)
+      return rendering
     })
   )
 

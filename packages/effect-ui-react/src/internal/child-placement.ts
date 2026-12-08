@@ -1,8 +1,7 @@
 import type * as Component from "effect/ui/Component"
 import * as View from "effect/ui/View"
-import * as UiAtom from "effect/ui/UiAtom"
-import * as Atom from "effect/reactivity/Atom"
-import type * as AtomRegistry from "effect/reactivity/AtomRegistry"
+import * as Schema from "effect/Schema"
+import { externalStore, type ExternalStore } from "./external-store.js"
 import {
   makeListeners,
   makeSource,
@@ -29,26 +28,24 @@ type Owners = ReadonlyMap<string, ReadonlyArray<Entry>>
 const EMPTY: ReadonlyArray<Entry> = []
 const NO_OWNERS: Owners = new Map()
 
-// React-created children waiting to be declared by their Effect owner, grouped
-// by the owner's component name, then by the owner instance's `h.id`. Values
-// live in the host's AtomRegistry, so each registry (and each test) starts
-// empty, and a member is dropped once its last reader unmounts.
-const placementsAtom = Atom.family((_name: string) => Atom.make<Owners>(NO_OWNERS))
-
-const Placements = UiAtom.family(placementsAtom, { name: "ReactPlacements" })
+// Values belong to one host, partitioned by the component name. Effect UI
+// readers subscribe without mounting an infrastructure component.
+export const Placements = externalStore("ReactPlacements", NO_OWNERS,
+  Schema.declare((value): value is Owners => value instanceof Map))
 
 function setEntries(
-  registry: AtomRegistry.AtomRegistry,
+  store: ExternalStore<Owners>,
   name: string,
   owner: string,
   update: (entries: ReadonlyArray<Entry>) => ReadonlyArray<Entry>
 ) {
-  const atom = placementsAtom(name)
-  const owners = new Map(registry.get(atom))
-  const next = update(owners.get(owner) ?? EMPTY)
-  if (next.length === 0) owners.delete(owner)
-  else owners.set(owner, next)
-  registry.set(atom, owners)
+  store.update(name, (previous) => {
+    const owners = new Map(previous)
+    const next = update(owners.get(owner) ?? EMPTY)
+    if (next.length === 0) owners.delete(owner)
+    else owners.set(owner, next)
+    return owners.size === 0 ? NO_OWNERS : owners
+  })
 }
 
 /** The hidden `reads` entry every `React.component` declares. */
@@ -57,7 +54,7 @@ export const placementsReadKey = "~reactPlacements"
 export function placementsRead(name: string): Component.SharedRead {
   // Optional, so Scenes and direct `view` calls see no placements instead of
   // requiring a value for this internal key.
-  return { provider: Placements, optional: true, select: () => name }
+  return { provider: Placements.read(name), optional: true }
 }
 
 const ownerIdName = "~react-placements"
@@ -73,7 +70,7 @@ export function makePlacementBridge(
   name: string,
   owner: string,
   parent: HostBridgeContext,
-  registry: AtomRegistry.AtomRegistry,
+  placements: ExternalStore<Owners>,
   shell: EffectComponentAny
 ): HostBridgeContext {
   // The owner re-renders only when a placement is added or removed. Props
@@ -106,11 +103,11 @@ export function makePlacementBridge(
         unsubscribe?.()
         unsubscribe = undefined
         store = undefined
-        setEntries(registry, name, owner, (entries) => entries.filter((entry) => entry.id !== id))
+        setEntries(placements, name, owner, (entries) => entries.filter((entry) => entry.id !== id))
       }
     }
     const entry: Entry = { id, component: shell, props: { target, props }, handle }
-    setEntries(registry, name, owner, (entries) => [...entries, entry])
+    setEntries(placements, name, owner, (entries) => [...entries, entry])
     return handle
   }
   return {

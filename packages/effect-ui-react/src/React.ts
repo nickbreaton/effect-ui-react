@@ -92,8 +92,10 @@ export const name = "react" as const
 
 export const vocabulary: View.Vocabulary<Elements> = {
   name,
-  // Static helpers installed on the helper prototype; intrinsic JSX tags are
-  // resolved lazily by `wrapHelper` inside `React.component`.
+  // INTERNAL EFFECT UI API: `View.Vocabulary.tags` is typed for `ElementBuilder`s,
+  // but `View.makeHelper` installs it onto the helper prototype via `Object.assign`.
+  // Needed to override `h.el` and expose `h.event` / `h.render` / `h.component` on `h`;
+  // intrinsic JSX tags are resolved lazily by `wrapHelper` inside `React.component`.
   tags: {
     el: reactEl,
     event: eventHandler,
@@ -117,6 +119,12 @@ export const component: Component.Define<Elements> = ((
   options: Parameters<Component.Define<Elements>>[0] | Component.Any,
   extra?: object
 ) => {
+  // INTERNAL EFFECT UI API: Inspects the non-enumerable `"~logic"` marker, clones
+  // `Logic` via `Object.create` to preserve internal markers while injecting a hidden
+  // `"~reactPlacements"` entry into `definition.reads`, and overrides `def.make` to
+  // wrap `h` and `view`. Needed because `Component.withElements` has no public hook
+  // for per-component `$boundary` wrapping, lazy intrinsic shorthands, or host-managed
+  // child placements.
   const isLogic = Component.isComponent(options) && "~logic" in options
   const definition = isLogic ? options.definition : options as Parameters<Component.Define<Elements>>[0]
   const name = definition.name

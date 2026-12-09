@@ -463,12 +463,11 @@ export function renderProp(value: unknown): unknown {
   return { [RenderSymbol]: { kind: "view", view: value } }
 }
 
-const renderDispatchIdentity = (msg: unknown) => msg
+const renderDispatch = (call: () => unknown) => call()
 
 type AnyBuilder = View.ElementBuilder<any, any, any, any>
 
 const baseProto = View.ElementBuilder.prototype
-const emptyElementProps = new View.ElementBuilder("").elementProps
 
 function applyRef(builder: AnyBuilder, ref: unknown): AnyBuilder {
   if (isEffectRef(ref)) {
@@ -489,7 +488,7 @@ function withRenderCallback(
   return baseProto.on.call(
     baseProto.prop.call(builder, "children", marker),
     "$renderDispatch",
-    renderDispatchIdentity
+    renderDispatch
   )
 }
 
@@ -655,7 +654,7 @@ function applyReactProp(builder: AnyBuilder, name: string, value: unknown): AnyB
     return baseProto.on.call(
       baseProto.prop.call(builder, name, value),
       "$renderDispatch",
-      renderDispatchIdentity
+      renderDispatch
     )
   }
   if (!isNestedPropsContainer(value)) {
@@ -669,7 +668,7 @@ function applyReactProp(builder: AnyBuilder, name: string, value: unknown): AnyB
   collectNestedPropMarkers(collector, value, name, 0)
   let current = baseProto.prop.call(collector.current, name, value)
   if (collector.hasRenderCallback) {
-    current = baseProto.on.call(current, "$renderDispatch", renderDispatchIdentity)
+    current = baseProto.on.call(current, "$renderDispatch", renderDispatch)
   }
   if (collector.propNodes !== undefined) {
     current = View.withContent(current, collector.propNodes)
@@ -742,15 +741,13 @@ function applyReactProps(
         collectNestedPropMarkers(collector, value, name, 0)
       }
     }
-    nextProps ??= collector.current.elementProps === emptyElementProps
-      ? {}
-      : { ...collector.current.elementProps }
+    nextProps ??= { ...collector.current.elementProps }
     Record.assignProperty(nextProps, name, value)
   }
 
   flushProps()
   if (collector.hasRenderCallback) {
-    collector.current = baseProto.on.call(collector.current, "$renderDispatch", renderDispatchIdentity)
+    collector.current = baseProto.on.call(collector.current, "$renderDispatch", renderDispatch)
   }
   if (collector.propNodes !== undefined) {
     collector.current = View.withContent(collector.current, collector.propNodes)

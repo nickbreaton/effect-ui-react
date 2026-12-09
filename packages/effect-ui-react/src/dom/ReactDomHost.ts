@@ -114,6 +114,10 @@ export interface Instance extends ReactHost.Instance {
  */
 function browserServicesLayer(doc: Document | undefined): Layer.Layer<never> {
   if (doc === undefined) return Layer.empty
+  // INTERNAL EFFECT UI API: Builds `BrowserHost.layer` and omits `Renderer` and
+  // `Html.Host` to harvest the unexported browser `documentServices` it bundles
+  // outside its declared type. Needed because `effect/ui/html` does not export a
+  // standalone document-services layer.
   return Layer.effectContext(
     Effect.map(Layer.build(BrowserHost.layer({ document: doc })), (context) =>
       Context.omit(Renderer.Renderer, Html.Host)(context) as Context.Context<never>

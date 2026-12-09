@@ -315,3 +315,41 @@ test("nested marker resolution copies only changed prop containers", () => {
   expect(received!.reactElement).toBe(reactElement)
   expect(config.entries[0].icon).toBe(marker)
 })
+
+test("dynamic renderView dispatches strictly through the parent binding's opaque $renderDispatch handler", () => {
+  const opaqueHandler = (call: () => unknown) => call()
+  const dispatched: Array<{ readonly event: string; readonly handler: unknown; readonly message: unknown }> = []
+  const parentBinding: Renderer.Events = {
+    handlers: { $renderDispatch: opaqueHandler },
+    options: {},
+    dispatch: (event, handler, payload, onMessage) => {
+      expect(event).toBe("$renderDispatch")
+      expect(handler).toBe(opaqueHandler)
+      const message = (handler as (call: () => unknown) => unknown)(payload as () => unknown)
+      if (message === undefined) return false
+      onMessage?.({})
+      dispatched.push({ event, handler, message })
+      return true
+    }
+  }
+
+  const button = new View.ContainerBuilder<string>("button").on(
+    "onClick",
+    (args: ReadonlyArray<{ readonly allow: boolean }>) => (args[0]?.allow ? "Clicked" : undefined),
+    { preventDefault: true }
+  )
+  const rendered = renderView(button, {
+    getBinding: () => parentBinding,
+    dispatchMessage: () => {}
+  })
+  const onClick = (rendered.props as { onClick: (event: { allow: boolean; preventDefault: () => void }) => void }).onClick
+
+  let prevented = 0
+  onClick({ allow: false, preventDefault: () => { prevented++ } })
+  expect(dispatched).toEqual([])
+  expect(prevented).toBe(0)
+
+  onClick({ allow: true, preventDefault: () => { prevented++ } })
+  expect(dispatched).toEqual([{ event: "$renderDispatch", handler: opaqueHandler, message: "Clicked" }])
+  expect(prevented).toBe(1)
+})

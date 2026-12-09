@@ -62,6 +62,10 @@ const HostNodeBrand = Symbol.for("effect-ui-react/host-node")
 
 const isHostNode = Predicate.hasProperty(HostNodeBrand) as Predicate.Refinement<unknown, HostNode>
 
+// INTERNAL EFFECT UI API: Mirrors `@internal` `Mount.Issued.run`. Needed because
+// `Renderer.Host.runsMounts` receives our virtual `HostNode` rather than the mounted
+// React ref target, and `effect/ui/Mount` exposes no public way to invoke an issued
+// mount against a resolved node after React commits.
 interface InternalIssuedMount {
   readonly args: unknown
   readonly run: (
@@ -504,8 +508,6 @@ const BridgeTargetSchema = Schema.declare((input): input is BridgeTarget =>
   )
 )
 
-const renderDispatchIdentity = (msg: unknown) => msg
-
 // Renders one React-created child inside its Effect owner or as a direct
 // bridged subtree. Its props, render callback or node arrive through sources,
 // so React updates re-render only this shell, never the owner.
@@ -779,7 +781,10 @@ export function makeHost(options?: Options): Instance {
   function getRenderDispatch(target: HostNode): (msg: unknown) => void {
     if (target.renderDispatch === undefined) {
       target.renderDispatch = (msg: unknown) => {
-        target.events?.dispatch("$renderDispatch", renderDispatchIdentity, msg)
+        const binding = target.eventsSuspended ? undefined : target.events
+        const handler = binding?.handlers.$renderDispatch
+        if (handler === undefined) return
+        binding!.dispatch("$renderDispatch", handler, () => msg)
       }
     }
     return target.renderDispatch
@@ -866,7 +871,7 @@ export function makeHost(options?: Options): Instance {
       propOverrides,
       renderDynamic: (markers & PROP_MARKER_RENDER) !== 0
         ? (view) => renderView(view, {
-            getBinding: () => target.events,
+            getBinding: () => (target.eventsSuspended ? undefined : target.events),
             dispatchMessage: getRenderDispatch(target),
             onBeforeDispatch: options?.onBeforeDispatch
           })
@@ -946,6 +951,8 @@ export function makeHost(options?: Options): Instance {
   ): Effect.fn.Return<void> {
     const resolved = yield* resolveRef(hostMount.node)
     if (Option.isNone(resolved)) return
+    // INTERNAL EFFECT UI API: Invokes `@internal` `Mount.Issued.run` once React
+    // commits and resolves the virtual `HostNode` to its mounted ref target.
     const issued = hostMount.mount as unknown as InternalIssuedMount
     return yield* issued.run(resolved.value, issued.args, changes, send)
   })

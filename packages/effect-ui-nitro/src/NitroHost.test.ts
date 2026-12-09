@@ -54,7 +54,7 @@ test("NitroHost preserves effectful props, application services, root events and
     update: ($, greeting) => $.set(greeting).emit(greeting),
     view: (h, greeting) => Text(h).children(`${h.props.label}/${greeting}/${h.reads.scheme}`)
   })
-  const host = NitroHost.makeHost()
+  const Root = NitroHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -63,12 +63,12 @@ test("NitroHost preserves effectful props, application services, root events and
   const Main = NitroHost.mount(
     App,
     Effect.map(Greeting, (service) => ({ label: service.text })),
-    host,
+    Root,
     { onEmit: (event) => { events.push(event) } }
   ).pipe(Layer.provide(GreetingLayer))
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
+      root.render(createElement(Root))
       await Effect.runPromise(Layer.buildWithScope(Main, scope))
       await flush()
     })

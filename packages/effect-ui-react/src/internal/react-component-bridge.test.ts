@@ -18,6 +18,7 @@ import {
   createBridgedEffectComponent,
   createRenderBridgeEntry
 } from "./react-component-bridge"
+import { makeInternalHost } from "./host"
 import { React, ReactHost } from "../index"
 import { ReactDomCommand, ReactDomHost } from "../dom/index"
 
@@ -570,15 +571,15 @@ test("SSR renderToStaticMarkup renders bridged h.component and internal componen
       )
   })
 
-  const host = ReactHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   try {
     await Effect.runPromise(
-      ReactHost.mountEffect(SsrApp, {}, host).pipe(
+      ReactHost.mountEffect(SsrApp, {}, Root).pipe(
         Effect.provideService(Scope.Scope, scope)
       )
     )
-    const html = renderToStaticMarkup(createElement(host.Root))
+    const html = renderToStaticMarkup(createElement(Root))
     expect(html).toBe(
       "<div><main><article>page:/docs</article><footer>foot:footer</footer></main><main><article>page:wrapped:/about</article><footer>foot:footer</footer></main></div>"
     )
@@ -608,7 +609,7 @@ test.each(["component", "render"] as const)("direct root %s bridges update props
   const Wrapper = kind === "component"
     ? createBridgedEffectComponent(Counter)
     : createRenderBridgeEntry((h, props) => Counter(h, { props })).Wrapper
-  const host = ReactHost.makeHost()
+  const host = makeInternalHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   const root = createRoot(element)
@@ -660,7 +661,7 @@ test("standalone React bridges inherit app services and references and close wit
     )))],
     view: (h) => h.span.children("Child")
   }).pipe(Component.provide(layer))
-  const host = ReactHost.makeHost()
+  const host = makeInternalHost()
   const scope = Scope.makeUnsafe()
   const element = document.createElement("div")
   const root = createRoot(element)

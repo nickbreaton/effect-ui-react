@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Input } from "@base-ui/react/input"
-import { Renderer, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { act, Component as ReactComponent, createElement, Suspense, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
@@ -56,20 +56,11 @@ test("preserves caret position when editing in the middle of a controlled React 
         )
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(ControlledApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    })
-  )
+  const layer = ReactDomHost.mount(ControlledApp, {}, element)
 
   try {
     await act(async () => {
@@ -144,20 +135,11 @@ test("preserves caret position when controlled input transforms text (e.g. upper
       })
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(UppercaseApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    })
-  )
+  const layer = ReactDomHost.mount(UppercaseApp, {}, element)
 
   try {
     await act(async () => {
@@ -234,7 +216,10 @@ test("toReactComponent gives each rendered instance its own tree, suspending whi
       h.button.props({ type: "button", onClick: h.event(Msg.Clicked()) }).children(`${h.props.label} ${count}`)
   })
 
-  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, ({ label }) => label, Services)
+  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, {
+    key: ({ label }) => label,
+    layer: Services
+  })
   const app = (labels: ReadonlyArray<string>) => createElement(
     "main",
     null,
@@ -313,7 +298,10 @@ test("toReactComponent throws a failed Layer to the nearest error boundary", asy
     update: {},
     view: (h) => h.div
   })
-  const EmbeddedEmpty = ReactDomHost.toReactComponent(Empty, () => "empty", Failing)
+  const EmbeddedEmpty = ReactDomHost.toReactComponent(Empty, {
+    key: () => "empty",
+    layer: Failing
+  })
   const element = document.createElement("div")
   document.body.append(element)
   const reactRoot = createRoot(element)

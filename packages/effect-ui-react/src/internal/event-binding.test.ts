@@ -2,12 +2,12 @@
 import { act, createElement, isValidElement } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test } from "vitest"
-import { makeHost } from "../ReactHost"
+import { makeInternalHost } from "./host"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 test("retained handlers read fresh bindings, stop after removal and work after reinsertion", async () => {
-  const { host, container, Root } = makeHost()
+  const { host, container, Root } = makeInternalHost()
   const element = document.createElement("div")
   const root = createRoot(element)
   const parent = host.createElement("div", {})

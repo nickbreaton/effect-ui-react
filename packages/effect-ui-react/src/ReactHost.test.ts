@@ -24,6 +24,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test, vi } from "vitest"
 import { React, ReactHost, ReactRefs } from "./index"
 import { ReactDomCommand, ReactDomHost } from "./dom/index"
+import { getInternalHost, makeInternalHost, type HostNode } from "./internal/host"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -78,18 +79,18 @@ test("untouched React subtrees bail out and keep stable handler references acros
       )
   })
 
-  const renderer = ReactDomHost.makeHost()
+  const Root = ReactHost.makeRoot()
+  const renderer = getInternalHost(Root)
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
   const layer = Layer.effectDiscard(
     Effect.gen(function*() {
-      yield* Renderer.mount(App, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+      yield* ReactHost.mountEffect(App, {}, Root)
+      const reactRoot = createRoot(element)
+      reactRoot.render(createElement(Root))
+      yield* Effect.addFinalizer(() => Effect.sync(() => reactRoot.unmount()))
     })
   )
 
@@ -132,7 +133,7 @@ test("untouched React subtrees bail out and keep stable handler references acros
 })
 
 test("host supports moving and removing existing nodes", () => {
-  const { host, container } = ReactHost.makeHost()
+  const { host, container } = makeInternalHost()
   const a = host.createElement("div", {})
   const b = host.createElement("span", {})
   host.insertBefore(container, a, undefined)
@@ -158,7 +159,7 @@ test.each([
   ["c", "b", "acb"],
   ["c", undefined, "abc"]
 ])("moves %s before %s without duplicating children", (name, before, expected) => {
-  const { host, container } = ReactHost.makeHost()
+  const { host, container } = makeInternalHost()
   const nodes = Object.fromEntries(["a", "b", "c"].map((tag) => [tag, host.createElement(tag, {})]))
   for (const child of Object.values(nodes)) host.insertBefore(container, child, undefined)
   host.insertBefore(container, nodes[name!], before === undefined ? undefined : nodes[before])
@@ -167,7 +168,7 @@ test.each([
 })
 
 test("moves children between parents and rejects a foreign reference before detaching", () => {
-  const { host, container } = ReactHost.makeHost()
+  const { host, container } = makeInternalHost()
   const parent = host.createElement("section", {})
   const child = host.createElement("button", {})
   const sibling = host.createElement("span", {})
@@ -247,18 +248,18 @@ test("per-component React boundaries isolate updates, preserve names, and pass R
         )
   })
 
-  const renderer = ReactDomHost.makeHost()
+  const Root = ReactHost.makeRoot()
+  const renderer = getInternalHost(Root)
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
   const layer = Layer.effectDiscard(
     Effect.gen(function*() {
-      yield* Renderer.mount(ParentApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
+      yield* ReactHost.mountEffect(ParentApp, {}, Root)
+      const reactRoot = createRoot(element)
+      reactRoot.render(createElement(Root))
+      yield* Effect.addFinalizer(() => Effect.sync(() => reactRoot.unmount()))
     })
   )
 
@@ -361,20 +362,11 @@ test("Effect UI slots update cleanly across per-component React boundaries", asy
       })
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(Page, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    })
-  )
+  const layer = ReactDomHost.mount(Page, {}, element)
 
   try {
     await act(async () => {
@@ -403,12 +395,13 @@ test("Effect UI slots update cleanly across per-component React boundaries", asy
 })
 
 test("detached keepAlive boundaries do not notify while hidden and render fresh state on re-attach", async () => {
-  const { host, container, renderInto } = ReactDomHost.makeHost()
+  const { host, container, Root } = makeInternalHost()
   const element = document.createElement("div")
   document.body.append(element)
-  let unmount!: () => void
+  const reactRoot = createRoot(element)
+  const unmount = () => reactRoot.unmount()
   await act(async () => {
-    unmount = renderInto(element)
+    reactRoot.render(createElement(Root))
   })
 
   try {
@@ -660,7 +653,7 @@ test("onMount supports Mount.makeStream with repeated messages and cleanup under
       )
   })
 
-  const renderer = ReactDomHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -670,12 +663,9 @@ test("onMount supports Mount.makeStream with repeated messages and cleanup under
     let root!: Renderer.Root<any, any, any>
     await act(async () => {
       root = await Effect.runPromise(
-        Renderer.mount(App, {}, renderer.container).pipe(
-          Effect.provide(renderer.layer),
-          Scope.provide(scope)
-        )
+        ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope))
       )
-      reactRoot.render(createElement(StrictMode, null, createElement(renderer.Root)))
+      reactRoot.render(createElement(StrictMode, null, createElement(Root)))
       await flush()
     })
 
@@ -791,15 +781,15 @@ test("onMount works with useImperativeHandle, composed refs, bridged h.component
   })
 
   // 1. SSR renders markup without ever executing `onMount` bodies.
-  const ssrRenderer = ReactHost.makeHost()
+  const SsrRoot = ReactHost.makeRoot()
   const ssrScope = Effect.runSync(Scope.make())
   try {
     await Effect.runPromise(
-      ReactHost.mountEffect(Shell, {}, ssrRenderer).pipe(
+      ReactHost.mountEffect(Shell, {}, SsrRoot).pipe(
         Scope.provide(ssrScope)
       )
     )
-    const html = renderToStaticMarkup(createElement(ssrRenderer.Root))
+    const html = renderToStaticMarkup(createElement(SsrRoot))
     expect(html).toContain('data-handle-box="true"')
     expect(ssrMountCalls).toBe(0)
   } finally {
@@ -1190,15 +1180,15 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
   })
 
   // 1. SSR renders Base UI render callback, nested Effect child, function-as-child, and list items without running onMount.
-  const ssrRenderer = ReactHost.makeHost()
+  const SsrRoot = ReactHost.makeRoot()
   const ssrScope = Effect.runSync(Scope.make())
   try {
     await Effect.runPromise(
-      ReactHost.mountEffect(App, {}, ssrRenderer).pipe(
+      ReactHost.mountEffect(App, {}, SsrRoot).pipe(
         Scope.provide(ssrScope)
       )
     )
-    const html = renderToStaticMarkup(createElement(ssrRenderer.Root))
+    const html = renderToStaticMarkup(createElement(SsrRoot))
     expect(html).toContain('data-dyn-link="true"')
     expect(html).toContain("dynamic-base-btn")
     expect(html).toContain('data-badge="true">on(0)</span>')
@@ -1212,7 +1202,7 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
 
   // 2. Live DOM mount under StrictMode: verify events, Base UI cloneElement, child preservation, onMount changes, and zero React errors.
   const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
-  const renderer = ReactDomHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
@@ -1222,12 +1212,9 @@ test("dynamic h.render(fn) and function-as-child support h.event, Base UI cloneE
     let root!: Renderer.Root<any, any, any>
     await act(async () => {
       root = await Effect.runPromise(
-        Renderer.mount(App, {}, renderer.container).pipe(
-          Effect.provide(renderer.layer),
-          Scope.provide(scope)
-        )
+        ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope))
       )
-      reactRoot.render(createElement(StrictMode, null, createElement(renderer.Root)))
+      reactRoot.render(createElement(StrictMode, null, createElement(Root)))
       await flush()
     })
 
@@ -1309,16 +1296,13 @@ test("dynamic render callbacks reject Effect UI refs with an actionable error", 
     view: (h) => h.el(Box).children(() => h.div.ref(BadRef))
   })
 
-  const renderer = ReactHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   try {
     Effect.runSync(
-      Renderer.mount(App, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer),
-        Scope.provide(scope)
-      )
+      ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope))
     )
-    expect(() => renderToStaticMarkup(createElement(renderer.Root))).toThrow(
+    expect(() => renderToStaticMarkup(createElement(Root))).toThrow(
       "Effect UI refs are not supported inside dynamic render callbacks"
     )
   } finally {
@@ -1809,10 +1793,13 @@ test("an embedded component mounts in StrictMode without errors or warnings, fol
     update: { Incremented: ($) => $.model + 1 },
     view: (h, count) => h.button.props({ onClick: h.event(Message.Incremented()) }).children(`${h.props.label}: ${count}`)
   })
-  const EmbeddedCounter = ReactHost.toReactComponent(Counter, () => "counter", Layer.effectDiscard(Effect.acquireRelease(
-    Effect.promise(() => ready).pipe(Effect.andThen(Effect.sync(() => { acquired++ }))),
-    () => Effect.sync(() => { released++ })
-  )))
+  const EmbeddedCounter = ReactHost.toReactComponent(Counter, {
+    key: () => "counter",
+    layer: Layer.effectDiscard(Effect.acquireRelease(
+      Effect.promise(() => ready).pipe(Effect.andThen(Effect.sync(() => { acquired++ }))),
+      () => Effect.sync(() => { released++ })
+    ))
+  })
   const element = document.createElement("div")
   document.body.append(element)
   const root = createRoot(element)
@@ -1860,7 +1847,7 @@ test("toReactComponent releases acquired services when mounting fails", async ()
     yield* Effect.acquireRelease(Effect.void, () => Effect.sync(() => { released++ }))
     return yield* Effect.fail("build failed")
   }))
-  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", layer)
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, { key: () => "empty", layer })
   const element = document.createElement("div")
   const caught: Array<unknown> = []
   class Boundary extends ReactComponent<{ readonly children: ReactNode }, { readonly failed: boolean }> {
@@ -1903,7 +1890,11 @@ test("a tree whose render never commits is released after releaseUnclaimedAfter"
     )
     yield* Effect.never
   }))
-  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", layer, { releaseUnclaimedAfter: "30 millis" })
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, {
+    key: () => "empty",
+    layer,
+    releaseUnclaimedAfter: "30 millis"
+  })
   const element = document.createElement("div")
   const root = createRoot(element)
   await act(async () => {
@@ -1921,7 +1912,10 @@ test("a tree whose render never commits is released after releaseUnclaimedAfter"
 test("a transition that renders an embedded component waits for its tree to mount", async () => {
   let release!: () => void
   const ready = new Promise<void>((resolve) => { release = resolve })
-  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", Layer.effectDiscard(Effect.promise(() => ready)))
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, {
+    key: () => "empty",
+    layer: Layer.effectDiscard(Effect.promise(() => ready))
+  })
   let show!: () => void
   function App() {
     const [visible, setVisible] = useState(false)
@@ -1955,7 +1949,7 @@ test("a transition that renders an embedded component waits for its tree to moun
 })
 
 test("an embedded component whose Layer needs nothing asynchronous renders without showing the fallback", async () => {
-  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", Layer.empty)
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, { key: () => "empty" })
   const element = document.createElement("div")
   const root = createRoot(element)
   const shown: Array<string> = []
@@ -2021,14 +2015,14 @@ test.each([
       ? Slot(h, { slots: { content: h.span("Content") } })
       : Slot(h, {})
   })
-  const host = ReactHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   const root = createRoot(element)
   try {
     await act(async () => {
-      await Effect.runPromise(ReactHost.mountEffect(App, {}, host).pipe(Scope.provide(scope)))
-      root.render(createElement(host.Root))
+      await Effect.runPromise(ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope)))
+      root.render(createElement(Root))
     })
     expect(element.innerHTML).toBe(supplied
       ? "<section><span>Content</span></section>"
@@ -2062,15 +2056,15 @@ test.each([
       NestedSlot(h, { slots: { content: supplied ? content : null } })
     )
   })
-  const host = ReactHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   const root = createRoot(element)
   try {
     let app!: Renderer.Root<boolean, "Toggle", {}>
     await act(async () => {
-      app = await Effect.runPromise(ReactHost.mountEffect(App, {}, host).pipe(Scope.provide(scope)))
-      root.render(createElement(host.Root))
+      app = await Effect.runPromise(ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope)))
+      root.render(createElement(Root))
     })
     expect(Array.from(element.querySelectorAll("section"), (section) => section.textContent))
       .toEqual([expected, expected])
@@ -2122,14 +2116,14 @@ test("static render props in nested arrays preserve child state and events acros
       })
     )
   })
-  const host = ReactHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   const root = createRoot(element)
   try {
     await act(async () => {
-      await Effect.runPromise(ReactHost.mountEffect(App, {}, host).pipe(Scope.provide(scope)))
-      root.render(createElement(host.Root))
+      await Effect.runPromise(ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope)))
+      root.render(createElement(Root))
     })
     const counter = element.querySelector("section button")!
     await act(async () => { (counter as HTMLButtonElement).click() })
@@ -2176,15 +2170,15 @@ test("nested static render props preserve lazy content identity without allocati
       options: { content: h.render([h.lazy(lazyContent), h.lazy(lazyTail)]) }
     })
   })
-  const host = ReactHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   const root = createRoot(element)
   try {
     let app!: Renderer.Root<number, "Increment", {}>
     await act(async () => {
-      app = await Effect.runPromise(ReactHost.mountEffect(App, {}, host).pipe(Scope.provide(scope)))
-      root.render(createElement(host.Root))
+      app = await Effect.runPromise(ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope)))
+      root.render(createElement(Root))
     })
     await act(async () => { app.send("Increment") })
     await act(async () => { app.send("Increment") })
@@ -2193,12 +2187,12 @@ test("nested static render props preserve lazy content identity without allocati
     expect(leafRenders).toBe(1)
     expect(receivedContent).toHaveLength(3)
     expect(receivedContent.every((content) => content === receivedContent[0])).toBe(true)
-    const checkDispatch = (node: ReactHost.HostNode): void => {
+    const checkDispatch = (node: HostNode): void => {
       expect(node.renderDispatch).toBeUndefined()
       expect(node.events?.handlers["$renderDispatch"]).toBeUndefined()
       node.children.forEach(checkDispatch)
     }
-    checkDispatch(host.container)
+    checkDispatch(getInternalHost(Root).container)
   } finally {
     await act(async () => {
       root.unmount()

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { Renderer } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { act, createElement, type ComponentType } from "react"
 import { createRoot } from "react-dom/client"
@@ -106,7 +105,7 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
     update: ($) => $.model,
     view: (h) => ColorSchemeProvider(h, { view: () => RootApp(h, {}) })
   })
-  const host = ReactHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
 
   const container = document.createElement("div")
@@ -118,10 +117,10 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
+      root.render(createElement(Root))
       const Main = mode === "host"
-        ? NitroHost.mount(RootApp, {}, host)
-        : ReactHost.mount(App, {}, host)
+        ? NitroHost.mount(RootApp, {}, Root)
+        : ReactHost.mount(App, {}, Root)
       await Effect.runPromise(Layer.buildWithScope(Main, scope))
       await flush()
     })
@@ -155,7 +154,7 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
   }
 })
 
-test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees", async () => {
+test("ColorSchemeProvider discharges ColorScheme for ReactHost.mountEffect trees", async () => {
   const Reader = React.component({
     name: "ManualSchemeReader",
     model: Schema.Null,
@@ -181,7 +180,7 @@ test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees
       })
   })
 
-  const host = ReactHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -189,15 +188,12 @@ test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
+      root.render(createElement(Root))
     })
 
     await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(Wrapper, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(Wrapper, {}, Root).pipe(Scope.provide(scope))
       )
       await flush()
     })

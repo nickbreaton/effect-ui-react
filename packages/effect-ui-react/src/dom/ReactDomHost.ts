@@ -11,7 +11,13 @@ import type * as Scope from "effect/Scope"
 import { createElement, type ComponentType } from "react"
 import { createRoot, hydrateRoot } from "react-dom/client"
 import type * as React from "../React.js"
-import * as ReactHost from "../ReactHost.js"
+import type * as ReactHost from "../ReactHost.js"
+import {
+  makeInternalHost,
+  makeToReactComponent,
+  mountInternalEffect,
+  type InternalHost
+} from "../internal/host.js"
 
 interface PendingSelection {
   readonly element: HTMLInputElement | HTMLTextAreaElement
@@ -89,22 +95,18 @@ function createCaretPreserver(doc: Document | undefined) {
  */
 export type ReactRoot<V> = ReactHost.ReactRoot<V>
 
-export interface Options extends ReactHost.Options {
-  /** Target document for caret preservation and browser services; defaults to `globalThis.document`. */
-  readonly document?: Document | undefined
-}
-
 export type MountOptions<V extends View.Elements, RF = never, Events = unknown> = ReactHost.MountOptions<V, RF, Events>
 
-export interface Instance extends ReactHost.Instance {
-  /** Mounts the React subscription root into `element` and returns its unmount cleanup function. */
-  readonly renderInto: (element: Element | DocumentFragment) => () => void
-  /**
-   * Hydrates server-rendered markup in `element` with the React subscription
-   * root and returns its unmount cleanup function. The tree must already be
-   * mounted with the same props the server rendered with.
-   */
-  readonly hydrateInto: (element: Element | Document) => () => void
+export type ToReactComponentOptions<
+  Props,
+  V extends View.Elements,
+  R = never,
+  E = never,
+  RF = never,
+  Events = unknown
+> = ReactHost.ToReactComponentOptions<Props, V, R, E, RF, Events> & {
+  /** Target document for caret preservation and browser services; defaults to `globalThis.document`. */
+  readonly document?: Document | undefined
 }
 
 /**
@@ -121,53 +123,14 @@ function browserServicesLayer(doc: Document | undefined): Layer.Layer<never> {
   )
 }
 
-/**
- * Creates a DOM-backed React host instance layered over `ReactHost.makeHost`,
- * adding `react-dom/client` mounting, controlled input caret restoration,
- * and scoped browser document services.
- */
-export function makeHost(options?: Options): Instance {
-  const doc = options?.document ?? (typeof document !== "undefined" ? document : undefined)
-  const caret = createCaretPreserver(doc)
-
-  const base = ReactHost.makeHost({
-    ...options,
-    onBeforeDispatch: (payload) => {
-      caret.capture(payload)
-      options?.onBeforeDispatch?.(payload)
-    },
-    onAfterCommit: () => {
-      caret.restore()
-      options?.onAfterCommit?.()
-    }
+function makeDomHost(doc: Document | undefined): InternalHost {
+  const resolvedDoc = doc ?? (typeof document !== "undefined" ? document : undefined)
+  const caret = createCaretPreserver(resolvedDoc)
+  return makeInternalHost({
+    onBeforeDispatch: caret.capture,
+    onAfterCommit: caret.restore,
+    services: browserServicesLayer(resolvedDoc)
   })
-
-  const rawLayer = Layer.mergeAll(browserServicesLayer(doc), base.layer)
-  const layer = Layer.effectContext(
-    Effect.gen(function* () {
-      const built = yield* Layer.build(rawLayer)
-      base.setContext(Context.merge(yield* Effect.context<never>(), built))
-      return built
-    })
-  )
-
-  function renderInto(element: Element | DocumentFragment): () => void {
-    const root = createRoot(element)
-    root.render(createElement(base.Root))
-    return () => root.unmount()
-  }
-
-  function hydrateInto(element: Element | Document): () => void {
-    const root = hydrateRoot(element, createElement(base.Root))
-    return () => root.unmount()
-  }
-
-  return {
-    ...base,
-    layer,
-    renderInto,
-    hydrateInto
-  }
 }
 
 const attachDom = Effect.fnUntraced(function* <
@@ -184,16 +147,16 @@ const attachDom = Effect.fnUntraced(function* <
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
   props: Component.PropsInput<Props, never, RP>,
   doc: Document | null | undefined,
-  attach: (renderer: Instance) => () => void,
+  attach: (internal: InternalHost) => () => void,
   options?: MountOptions<V, RF, Events>
 ): Effect.fn.Return<
   Renderer.Root<Model, Msg, Props>,
   never,
   Exclude<R | RF | RP, React.Host> | Scope.Scope
 > {
-  const renderer = makeHost({ document: doc ?? undefined })
-  const root = yield* ReactHost.mountEffect(component, props, renderer, options)
-  const unmount = attach(renderer)
+  const internal = makeDomHost(doc ?? undefined)
+  const root = yield* mountInternalEffect(component, props, internal, options)
+  const unmount = attach(internal)
   yield* Effect.addFinalizer(() => Effect.sync(unmount))
   return root
 })
@@ -226,7 +189,11 @@ export function mountEffect<
     component,
     props,
     element.ownerDocument,
-    (renderer) => renderer.renderInto(element),
+    (internal) => {
+      const root = createRoot(element)
+      root.render(createElement(internal.Root))
+      return () => root.unmount()
+    },
     options
   )
 }
@@ -257,11 +224,12 @@ export function mount<
 /**
  * Turns `component` into a React component an existing React app renders
  * anywhere, inside a `<Suspense>`. Each rendered instance starts its own Effect
- * tree, with browser services and the services `layer` builds, suspends while
- * they build and the tree mounts, and releases everything when React unmounts
- * it. `key` names each instance's tree; see `ReactHost.toReactComponent`. React props
- * become the component's props. Server rendering always shows
- * the nearest `<Suspense>` fallback, and the client renders the tree.
+ * tree, with browser services and the services `options.layer` builds (optional
+ * when the component has no requirements), suspends while they build and the
+ * tree mounts, and releases everything when React unmounts it. `options.key`
+ * names each instance's tree; see `ReactHost.toReactComponent`. React props
+ * become the component's props. Server rendering always shows the nearest
+ * `<Suspense>` fallback, and the client renders the tree.
  */
 export function toReactComponent<
   Name extends string,
@@ -271,19 +239,14 @@ export function toReactComponent<
   Events,
   R,
   V extends View.Elements,
-  E,
+  E = never,
   RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
-  key: (props: ReactHost.EmbeddedProps<Props>) => string,
-  layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
-  options?: Omit<ReactHost.ToReactComponentOptions<V, RF, Events>, "makeHost">
+  options: ToReactComponentOptions<Props, V, R, E, RF, Events>
 ): ComponentType<ReactHost.EmbeddedProps<Props>> {
-  return ReactHost.toReactComponent(component, key, layer, { ...options, makeHost: () => makeHost() })
+  return makeToReactComponent(component, options, () => makeDomHost(options.document))
 }
-
-/** @deprecated Use `toReactComponent` instead. */
-export const make = toReactComponent
 
 /**
  * Like `mountEffect`, but hydrates markup that `effect-ui-react/dom/server`
@@ -314,7 +277,10 @@ export function hydrateEffect<
     component,
     props,
     "documentElement" in element ? element : element.ownerDocument,
-    (renderer) => renderer.hydrateInto(element),
+    (internal) => {
+      const root = hydrateRoot(element, createElement(internal.Root))
+      return () => root.unmount()
+    },
     options
   )
 }

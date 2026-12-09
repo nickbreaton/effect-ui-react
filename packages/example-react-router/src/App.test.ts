@@ -136,18 +136,18 @@ test("React Router mounts nested Effect UI routes via h.component, navigates via
 })
 
 test("SSR renderToStaticMarkup renders matched React Router Effect UI route", async () => {
-  const host = ReactHost.makeHost()
+  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
 
   try {
     await Effect.runPromise(
-      ReactHost.mountEffect(MemoryRouterApp, { initialEntry: "/about" }, host).pipe(
+      ReactHost.mountEffect(MemoryRouterApp, { initialEntry: "/about" }, Root).pipe(
         Effect.provide(NotesHandlersLayer),
         Effect.provideService(Scope.Scope, scope)
       )
     )
 
-    const html = renderToStaticMarkup(createElement(host.Root))
+    const html = renderToStaticMarkup(createElement(Root))
     expect(html).toContain("effect-ui-react + react-router")
     expect(html).toContain('data-page="about"')
     expect(html).toContain("Built with effect-ui-react and React Router v7.")

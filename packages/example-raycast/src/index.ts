@@ -3,9 +3,9 @@ import { ReactHost } from "effect-ui-react"
 import { ShoppingList } from "./ShoppingList"
 
 // Raycast renders the command's default export with its own React reconciler,
-// so the host's `Root` is the whole command; the Effect tree mounts into it.
-const host = ReactHost.makeHost()
+// so `Root` is the whole command; the Effect tree mounts into it.
+const Root = ReactHost.makeRoot()
 
-ReactHost.mount(ShoppingList, {}, host).pipe(Layer.launch, Effect.runFork)
+ReactHost.mount(ShoppingList, {}, Root).pipe(Layer.launch, Effect.runFork)
 
-export default host.Root
+export default Root

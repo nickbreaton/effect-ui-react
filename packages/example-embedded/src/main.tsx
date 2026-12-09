@@ -1,4 +1,3 @@
-import { Layer } from "effect"
 import { ReactDomHost } from "effect-ui-react/dom"
 import { StrictMode, Suspense, useState } from "react"
 import { createRoot } from "react-dom/client"
@@ -6,7 +5,7 @@ import { OvenTimer } from "./OvenTimer"
 
 // The Effect UI component, made into a React component. Each rendered copy
 // starts its own tree, and unmounting it releases that tree.
-const EmbeddedOvenTimer = ReactDomHost.toReactComponent(OvenTimer, ({ pizza }) => pizza, Layer.empty)
+const EmbeddedOvenTimer = ReactDomHost.toReactComponent(OvenTimer, { key: ({ pizza }) => pizza })
 
 // An existing React app. It knows nothing about Effect: it renders the
 // embedded component like any other, inside a Suspense boundary.

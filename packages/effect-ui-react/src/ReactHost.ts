@@ -62,6 +62,10 @@ const HostNodeBrand = Symbol.for("effect-ui-react/host-node")
 
 const isHostNode = Predicate.hasProperty(HostNodeBrand) as Predicate.Refinement<unknown, HostNode>
 
+// INTERNAL EFFECT UI API: Mirrors `@internal` `Mount.Issued.run`. Needed because
+// `Renderer.Host.runsMounts` receives our virtual `HostNode` rather than the mounted
+// React ref target, and `effect/ui/Mount` exposes no public way to invoke an issued
+// mount against a resolved node after React commits.
 interface InternalIssuedMount {
   readonly args: unknown
   readonly run: (
@@ -947,6 +951,8 @@ export function makeHost(options?: Options): Instance {
   ): Effect.fn.Return<void> {
     const resolved = yield* resolveRef(hostMount.node)
     if (Option.isNone(resolved)) return
+    // INTERNAL EFFECT UI API: Invokes `@internal` `Mount.Issued.run` once React
+    // commits and resolves the virtual `HostNode` to its mounted ref target.
     const issued = hostMount.mount as unknown as InternalIssuedMount
     return yield* issued.run(resolved.value, issued.args, changes, send)
   })

@@ -2,8 +2,11 @@ import * as Component from "effect/ui/Component"
 import * as Context from "effect/Context"
 import * as Schema from "effect/Schema"
 
-// Use Effect UI internals to avoid the Atom bundle cost and extra DevTools nodes.
-// We can return to public UiAtom APIs if compatibility becomes problematic.
+// INTERNAL EFFECT UI API: Implements Effect UI's private synthetic shared-provider
+// protocol (`component["~sync"]`, `SharedKey["~provider"]`, and internal Tree /
+// Environment / Reader / Provider shapes). Needed because Effect UI has no public
+// host-owned external-store API, and this avoids the Atom/AtomRegistry bundle cost
+// and extra DevTools nodes. Can fall back to public UiAtom APIs if compatibility breaks.
 interface Tree {
   readonly follow?: (() => <A>(run: () => A) => A) | undefined
 }

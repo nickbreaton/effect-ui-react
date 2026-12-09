@@ -20,6 +20,12 @@ function getIntrinsicRoot(tag: string): unknown {
  * `HelperImpl.prototype.keepAlive` uses `Object.create(this)` and `lazy` invokes
  * `fn(this, ...args)`, so both inherit this Proxy automatically.
  */
+// INTERNAL EFFECT UI API: Proxies `HelperImpl` relying on plain (non-`#private`)
+// instance fields, `HelperImpl.prototype.lazy` forwarding `this` to `fn(this, ...args)`,
+// and `prop in target` / `prop.startsWith("~")` to pass internal helper probes through.
+// Needed to keep core `effect-ui-react` renderer-agnostic so type-augmented
+// `IntrinsicElements` resolve lazily as `h.<tag>` without enumerating tags up front,
+// and to track `h.lazy` elements for `child-placement.ts`'s skip cache.
 export function wrapHelper<H extends object>(
   helper: H,
   onLazyElement?: (node: View.Element<any, any>) => void

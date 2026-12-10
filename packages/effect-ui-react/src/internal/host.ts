@@ -585,8 +585,11 @@ const renderDispatchIdentity = (msg: unknown) => msg
 // Renders one React-created child inside its Effect owner or as a direct
 // bridged subtree. Its props, render callback or node arrive through sources,
 // so React updates re-render only this shell, never the owner.
+// Effect UI tools show it as React.Placement (React content), React DevTools as
+// EffectUI.Placement (an Effect UI helper).
+const PLACEMENT_REACT_NAME = "EffectUI.Placement"
 const PlacementShell = React.component({
-  name: "EffectUI.Placement",
+  name: "React.Placement",
   props: Schema.Struct({
     target: BridgeTargetSchema,
     props: SourceSchema<Source<unknown>>()
@@ -968,7 +971,9 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
       next = null
     } else if (target.boundary !== undefined) {
       const name = typeof target.props.$name === "string" ? target.props.$name : "EffectComponent"
-      next = createElement(getBoundaryComponent(name), {
+      next = createElement(getBoundaryComponent(
+        name === PlacementShell.definition.name ? PLACEMENT_REACT_NAME : name
+      ), {
         key: target.id,
         boundary: target.boundary,
         bridge: placementBridgeOf(target, name)
@@ -1057,7 +1062,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     setProp: (target, name, value) => {
       if (name === "$placementHandle" && value !== target.props[name]) {
         const boundary = target.boundary!
-        const output = createElement(getBoundaryComponent("EffectUI.Placement"), { boundary })
+        const output = createElement(getBoundaryComponent(PLACEMENT_REACT_NAME), { boundary })
         ;(value as PlacementHandle | undefined)?.attach({
           subscribe: boundary.store.subscribe,
           getSnapshot: () => output

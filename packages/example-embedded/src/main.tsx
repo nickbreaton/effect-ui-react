@@ -6,7 +6,7 @@ import { OvenTimer } from "./OvenTimer"
 
 // The Effect UI component, made into a React component. Each rendered copy
 // starts its own tree, and unmounting it releases that tree.
-const EmbeddedOvenTimer = ReactDomHost.toReactComponent(OvenTimer, ({ pizza }) => pizza, Layer.empty)
+const EmbeddedOvenTimer = ReactDomHost.toReactComponent(OvenTimer, Layer.empty)
 
 // An existing React app. It knows nothing about Effect: it renders the
 // embedded component like any other, inside a Suspense boundary.

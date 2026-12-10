@@ -97,8 +97,8 @@ export type ReactRoot<V> = ReactHost.ReactRoot<V>
 
 export type MountOptions<V extends View.Elements, RF = never, Events = unknown> = ReactHost.MountOptions<V, RF, Events>
 
-export interface ToReactComponentOptions<V extends View.Elements, RF = never, Events = unknown>
-  extends ReactHost.ToReactComponentOptions<V, RF, Events>
+export interface ToReactComponentOptions<V extends View.Elements, RF = never, Events = unknown, Props = never>
+  extends ReactHost.ToReactComponentOptions<V, RF, Events, Props>
 {
   /** Target document for caret preservation and browser services; defaults to `globalThis.document`. */
   readonly document?: Document | undefined
@@ -193,8 +193,8 @@ export function mount<
  * anywhere, inside a `<Suspense>`. Each rendered instance starts its own Effect
  * tree, with browser services and the services `layer` builds, suspends while
  * they build and the tree mounts, and releases everything when React unmounts
- * it. `key` names each instance's tree; see `ReactHost.toReactComponent`. React
- * props become the component's props. Server rendering always shows the nearest
+ * it. Pass a stable `options.key` for concurrent instances of the same returned
+ * component. React props become the component's props. Server rendering shows the nearest
  * `<Suspense>` fallback, and the client renders the tree.
  */
 export function toReactComponent<
@@ -209,11 +209,10 @@ export function toReactComponent<
   RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
-  key: (props: ReactHost.EmbeddedProps<Props>) => string,
   layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
-  options?: ToReactComponentOptions<V, RF, Events>
+  options?: ToReactComponentOptions<V, RF, Events, NoInfer<Props>>
 ): ComponentType<ReactHost.EmbeddedProps<Props>> {
-  return makeToReactComponent(component, key, layer, options, () => makeDomHost(options?.document))
+  return makeToReactComponent(component, layer, options, () => makeDomHost(options?.document))
 }
 
 /**

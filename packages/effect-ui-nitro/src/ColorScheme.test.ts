@@ -4,7 +4,7 @@ import { act, createElement, type ComponentType } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 import { React, ReactHost } from "effect-ui-react"
-import { resetNitroRendererMock, setMockSystemColorScheme } from "./testing/NitroRendererMock"
+import { resetNitroRendererMock, setMockRegisterApp, setMockSystemColorScheme } from "./testing/NitroRendererMock"
 
 vi.mock("nitro-ui-renderer", async () => (await import("./testing/NitroRendererMock")).makeNitroRendererMock())
 
@@ -116,12 +116,12 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
 
   try {
     await act(async () => {
-      const render: ReactHost.Render = (element) => {
-        root.render(element)
-      }
+      setMockRegisterApp((Registered) => root.render(createElement(Registered)))
       const Main = mode === "host"
-        ? NitroHost.mount(RootApp, {}, render)
-        : ReactHost.mount(App, {}, render)
+        ? NitroHost.mount(RootApp, {})
+        : ReactHost.mount(App, {}, (element) => {
+            root.render(element)
+          })
       await Effect.runPromise(Layer.buildWithScope(Main, scope))
       await flush()
     })

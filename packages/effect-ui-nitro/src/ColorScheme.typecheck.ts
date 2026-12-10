@@ -32,12 +32,12 @@ export function checkColorSchemeRequirements() {
     update: ($) => $.model,
     view: (h) => ColorSchemeProvider(h, { view: () => Reader(h, {}) })
   })
-  const platformProvided = NitroHost.mount(Reader, {}, render)
+  const platformProvided = NitroHost.mount(Reader, {})
   expectTypeOf<Layer.Services<typeof platformProvided>>().toEqualTypeOf<never>()
 
   class PropsService extends Context.Service<PropsService, { readonly name: string }>()("typecheck/PropsService") {}
   const serviceProps = Effect.map(PropsService, () => ({}))
-  const platformWithServices = NitroHost.mount(Reader, serviceProps, render)
+  const platformWithServices = NitroHost.mount(Reader, serviceProps)
   expectTypeOf<Layer.Services<typeof platformWithServices>>().toEqualTypeOf<PropsService>()
 
   const provided = ReactHost.mount(App, {}, render)

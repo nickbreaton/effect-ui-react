@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import type * as Scope from "effect/Scope"
 import { React, ReactHost } from "effect-ui-react"
+import { registerApp } from "nitro-ui-renderer"
 import { ColorSchemeProvider, type ColorSchemeRequirement } from "./ColorScheme"
 
 /** Platform requirements installed by NitroHost.mount, in addition to the React host. */
@@ -46,10 +47,9 @@ function makePlatformRoot<
 }
 
 /**
- * Mounts with NitroUI's platform providers for the life of the current `Scope`,
- * handing the root React element to `render` and registering any returned
- * cleanup function on the `Scope`. Use ReactHost directly to install platform
- * providers explicitly instead.
+ * Mounts and registers the app with `nitro-ui-renderer` for the life of the
+ * current `Scope`, installing NitroUI's platform providers. Use ReactHost
+ * directly to manage registration or platform providers explicitly.
  */
 export function mountEffect<
   Name extends string,
@@ -64,7 +64,6 @@ export function mountEffect<
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactHost.ReactRoot<V>,
   props: Component.PropsInput<Props, never, RP>,
-  render: ReactHost.Render,
   options?: ReactHost.MountOptions<V, RF, Events>
 ): Effect.Effect<
   Renderer.Root<null, never, Props>,
@@ -74,16 +73,24 @@ export function mountEffect<
   const PlatformRoot = makePlatformRoot(component, options)
   // The wrapper consumes only platform requirements. Application and props
   // requirements still belong to the caller, including those of its fallback.
-  return ReactHost.mountEffect(PlatformRoot, props as any, render, {
-    key: options?.key,
-    query: options?.query,
-    head: options?.head
-  }) as Effect.Effect<Renderer.Root<null, never, Props>, never, Exclude<R | RF | RP, Provided> | Scope.Scope>
+  return ReactHost.mountEffect(
+    PlatformRoot,
+    props as any,
+    (element) => {
+      registerApp(() => element)
+    },
+    {
+      key: options?.key,
+      query: options?.query,
+      head: options?.head
+    }
+  ) as Effect.Effect<Renderer.Root<null, never, Props>, never, Exclude<R | RF | RP, Provided> | Scope.Scope>
 }
 
 /**
- * Mounts with NitroUI's platform providers. ReactHost owns all layer building,
- * context attachment and lifetime management; this adapter only wraps the tree.
+ * Mounts and registers the app with `nitro-ui-renderer` and NitroUI's platform
+ * providers. ReactHost owns all layer building, context attachment and lifetime
+ * management; this adapter only wraps the tree and registers the root.
  * Use ReactHost directly to install platform providers explicitly instead.
  */
 export function mount<
@@ -99,8 +106,7 @@ export function mount<
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactHost.ReactRoot<V>,
   props: Component.PropsInput<Props, never, RP>,
-  render: ReactHost.Render,
   options?: ReactHost.MountOptions<V, RF, Events>
 ): Layer.Layer<never, never, Exclude<R | RF | RP, Provided>> {
-  return Layer.effectDiscard(mountEffect(component, props, render, options))
+  return Layer.effectDiscard(mountEffect(component, props, options))
 }

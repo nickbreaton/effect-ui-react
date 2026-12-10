@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { Subscription } from "effect/ui"
 import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
-import { act } from "react"
+import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 import { React } from "effect-ui-react"
-import { mockColorSchemeListeners, resetNitroRendererMock } from "./testing/NitroRendererMock"
+import { mockColorSchemeListeners, resetNitroRendererMock, setMockRegisterApp } from "./testing/NitroRendererMock"
 
 vi.mock("nitro-ui-renderer", async () => (await import("./testing/NitroRendererMock")).makeNitroRendererMock())
 
@@ -58,13 +58,11 @@ test("NitroHost preserves effectful props, application services, root events and
   const container = document.createElement("div")
   document.body.appendChild(container)
   const root = createRoot(container)
+  setMockRegisterApp((RootApp) => root.render(createElement(RootApp)))
   const events: Array<string> = []
   const Main = NitroHost.mount(
     App,
     Effect.map(Greeting, (service) => ({ label: service.text })),
-    (element) => {
-      root.render(element)
-    },
     { onEmit: (event) => { events.push(event) } }
   ).pipe(Layer.provide(GreetingLayer))
   try {

@@ -211,6 +211,7 @@ export interface ProviderProps {
 }
 
 const MemoMapContext = createContext<Layer.MemoMap | undefined>(undefined)
+MemoMapContext.displayName = "EffectUI.MemoMapContext"
 
 /**
  * Provides a shared `Layer.MemoMap` to disparate sibling `toReactComponent`

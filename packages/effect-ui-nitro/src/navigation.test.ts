@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { Renderer, UiSchema } from "effect/ui"
-import { Context, Effect, Exit, Layer, Predicate, Schema, Scope } from "effect"
+import { UiSchema } from "effect/ui"
+import { Context, Effect, Exit, Predicate, Schema, Scope } from "effect"
 import { act, Children, createElement, isValidElement, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test, vi } from "vitest"
@@ -124,7 +124,6 @@ test("NavigationContainer and createStackNavigator bridge Effect UI screens with
       )
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -132,20 +131,12 @@ test("NavigationContainer and createStackNavigator bridge Effect UI screens with
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
-      const ctx = await Effect.runPromise(
-        Layer.build(Layer.merge(host.layer, Layer.succeed(Greeting, { text: "hi" }))).pipe(
-          Scope.provide(scope)
-        )
-      )
-      host.setContext(ctx)
       await Effect.runPromise(
-        Renderer.mount(App, {}, host.container).pipe(
-          Effect.provide(ctx),
-          Effect.provideService(Scope.Scope, scope)
+        ReactHost.mountEffect(App, {}, (element) => {
+          root.render(element)
+        }).pipe(
+          Effect.provideService(Greeting, { text: "hi" }),
+          Scope.provide(scope)
         )
       )
       await flush()

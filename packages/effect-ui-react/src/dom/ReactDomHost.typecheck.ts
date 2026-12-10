@@ -1,12 +1,20 @@
 // Compile-time checks run by `pnpm build`; this file is not imported by the app.
-import { Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
 import { createElement } from "react"
 import * as React from "../React"
+import * as ReactHost from "../ReactHost"
 import * as ReactDomHost from "./ReactDomHost"
 
 function Optional(_props: { label?: string; onClick?: () => void }) {
   return null
 }
+
+class ReadGreeting extends Command.Service<ReadGreeting>()("typecheck/ReadGreeting", {
+  args: {},
+  success: Schema.String
+}) {}
+class Other extends Context.Service<Other, { readonly count: number }>()("typecheck/Other") {}
 
 export function checkReactDomHostMount(container: HTMLElement) {
   // ReactDomHost mounts React.component directly.
@@ -27,6 +35,8 @@ export function checkReactDomHostMount(container: HTMLElement) {
         )
   })
   ReactDomHost.mount(Widget, {}, container)
+  ReactHost.mount(Widget, {}, () => () => {})
+  ReactHost.mount(Widget, {}, () => undefined)
 }
 
 export function checkReactDomHostToReactComponent() {
@@ -45,11 +55,30 @@ export function checkReactDomHostToReactComponent() {
     update: {},
     view: (h) => h.span.children(h.props.label)
   })
+  const Msg = UiSchema.TaggedEnum({ Loaded: { text: Schema.String } })
+  const NeedsGreeting = React.component({
+    name: "NeedsGreeting",
+    model: Schema.String,
+    message: Msg
+  }).make({
+    init: ($) => $.set("").run(Command.map(ReadGreeting.make({}), (text) => Msg.Loaded({ text }))),
+    update: { Loaded: (_, { text }) => text },
+    view: (h, text) => h.span.children(text)
+  })
+
   // React props are the component's props, or none when it takes none.
   const EmbeddedWidget = ReactDomHost.toReactComponent(Widget, () => "widget", Layer.empty)
   const EmbeddedLabeled = ReactDomHost.toReactComponent(Labeled, ({ label }) => label, Layer.empty)
+  const EmbeddedWithLayer = ReactDomHost.toReactComponent(
+    NeedsGreeting,
+    () => "greeting",
+    ReadGreeting.toLayer(Effect.succeed(() => Effect.succeed("hi")))
+  )
   createElement(EmbeddedWidget)
   createElement(EmbeddedLabeled, { label: "Products" })
+  createElement(EmbeddedWithLayer)
   // @ts-expect-error a component's required props are required in React too
   createElement(EmbeddedLabeled, {})
+  // @ts-expect-error layer must satisfy the component's service requirements
+  ReactDomHost.toReactComponent(NeedsGreeting, () => "wrong", Layer.succeed(Other, { count: 1 }))
 }

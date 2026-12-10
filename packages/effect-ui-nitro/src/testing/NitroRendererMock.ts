@@ -2,6 +2,7 @@ import {
   createElement,
   useImperativeHandle,
   useSyncExternalStore,
+  type ComponentType,
   type ReactNode,
   type Ref
 } from "react"
@@ -71,6 +72,10 @@ export const taps: Array<FakeTapGestureRecognizer> = []
 export const handles: Array<FakeViewHandle> = []
 export const textInputRenders: Array<CapturedTextInputProps> = []
 let mockSystemColorScheme: "light" | "dark" = "light"
+let mockRegisterApp: ((App: ComponentType) => void) | undefined
+export function setMockRegisterApp(handler: ((App: ComponentType) => void) | undefined) {
+  mockRegisterApp = handler
+}
 export const mockColorSchemeListeners = new Set<() => void>()
 export function setMockSystemColorScheme(next: "light" | "dark") {
   if (mockSystemColorScheme === next) return
@@ -90,6 +95,7 @@ export function resetNitroRendererMock() {
   handles.length = 0
   textInputRenders.length = 0
   mockSystemColorScheme = "light"
+  mockRegisterApp = undefined
   mockColorSchemeListeners.clear()
 }
 
@@ -261,6 +267,9 @@ export function makeNitroRendererMock() {
       getColorScheme: () => mockSystemColorScheme
     },
     GestureRecognizerState: MockGestureState,
-    TapGestureRecognizer: FakeTapGestureRecognizer
+    TapGestureRecognizer: FakeTapGestureRecognizer,
+    registerApp: (App: ComponentType) => {
+      mockRegisterApp?.(App)
+    }
   }
 }

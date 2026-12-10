@@ -55,20 +55,11 @@ test("ReactRefs.lookup in a custom Command returns the real mounted DOM Element"
       )
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(CustomRefApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    })
-  )
+  const layer = ReactDomHost.mount(CustomRefApp, {}, element)
 
   try {
     await act(async () => {

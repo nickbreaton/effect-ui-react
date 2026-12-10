@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- Simplify `ReactHost` and `ReactDomHost` by removing `makeHost`, the deprecated `make` aliases, and low-level host types (`Instance`, `HostNode`, `Options`, `RootProps`, including `ReactDomHost`'s `renderInto` and `hydrateInto`). `ReactHost.mount` and `ReactHost.mountEffect` now take a `render` callback (`(element) => cleanup?`) instead of a host instance, registering any returned cleanup function on the Effect `Scope`, and `ReactHost.toReactComponent` no longer accepts `options.makeHost`. ([#11](https://github.com/nickbreaton/effect-ui-react/pull/11))
+
+### Features
+
+- Wrap roots rendered by `ReactDomHost.mount`, `ReactDomHost.mountEffect`, `ReactDomHost.hydrate`, and `ReactDomHost.hydrateEffect` in React `<StrictMode>`. ([#11](https://github.com/nickbreaton/effect-ui-react/pull/11))
+- Add an optional `document` option to `ReactDomHost.toReactComponent`. ([#11](https://github.com/nickbreaton/effect-ui-react/pull/11))
+
 ## 0.4.1 (2026-12-08)
 
 ### Deprecations

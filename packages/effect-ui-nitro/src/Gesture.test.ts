@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Renderer, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Locator, Scene } from "effect/ui/testing"
 import { Effect, Exit, Schema, Scope } from "effect"
 import { act, createElement, useImperativeHandle, type ReactNode, type Ref } from "react"
@@ -312,7 +312,6 @@ test("View gestureRecognizers reconciles in-place, disposes removed/unmounted re
       )
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -320,15 +319,10 @@ test("View gestureRecognizers reconciles in-place, disposes removed/unmounted re
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(Screen, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -469,7 +463,6 @@ test("View with empty or falsy gestureRecognizers attaches no mount", async () =
       })
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -477,15 +470,10 @@ test("View with empty or falsy gestureRecognizers attaches no mount", async () =
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(Screen, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -592,7 +580,6 @@ test("Gesture.pan axis lock wires, updates, and clears gestureRecognizerShouldBe
       )
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -600,15 +587,10 @@ test("Gesture.pan axis lock wires, updates, and clears gestureRecognizerShouldBe
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(Screen, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

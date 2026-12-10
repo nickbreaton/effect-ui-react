@@ -264,6 +264,6 @@ For browser utilities outside rendering, import directly from `effect/ui/html`, 
 
 ### Advanced host integration
 
-- **`ReactHost.makeHost`:** creates a host with a React `Root`, virtual `container`, and renderer `layer` for manual mounting.
-- **`ReactDomHost.makeHost`:** adds browser services and `renderInto` / `hydrateInto`. Manage both React unmounting and the Effect scope.
+- **`ReactHost.mount` / `ReactHost.mountEffect`:** renderer-agnostic mounting into any React renderer via a `(element) => cleanup` callback.
+- **`ReactHost.toReactComponent`:** wraps an Effect UI component as a React component so React manages its lifecycle.
 - **`React.Host.afterCommit`:** waits for pending React commits before imperative work.

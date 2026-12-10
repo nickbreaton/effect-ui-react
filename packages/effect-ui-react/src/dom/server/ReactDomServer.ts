@@ -1,7 +1,6 @@
 import type * as Component from "effect/ui/Component"
 import type * as View from "effect/ui/View"
 import * as Effect from "effect/Effect"
-import { createElement } from "react"
 import { renderToString as renderReactToString } from "react-dom/server"
 import type * as React from "../../React.js"
 import * as ReactHost from "../../ReactHost.js"
@@ -30,9 +29,16 @@ export function renderToString<
 ): Effect.Effect<string, never, Exclude<R | RF | RP, React.Host>> {
   return Effect.scoped(
     Effect.gen(function* () {
-      const host = ReactHost.makeHost()
-      yield* ReactHost.mountEffect(component, props, host, options)
-      return renderReactToString(createElement(host.Root))
+      let html = ""
+      yield* ReactHost.mountEffect(
+        component,
+        props,
+        (element) => {
+          html = renderReactToString(element)
+        },
+        options
+      )
+      return html
     })
   ) as Effect.Effect<string, never, Exclude<R | RF | RP, React.Host>>
 }

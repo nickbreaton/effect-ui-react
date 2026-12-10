@@ -90,7 +90,7 @@ When building higher-level components to be directly consumed, follow the `effec
 - Avoid `useRef`, `useEffect`, and `useLayoutEffect` in the React host and bridge.
   Subscribe React components to Effect UI state strictly with `useSyncExternalStore`.
   The only explicitly approved exception is the isomorphic `useLayoutEffect` in
-  `packages/effect-ui-react/src/ReactHost.ts` that invokes post-commit hooks
+  `packages/effect-ui-react/src/internal/host.ts` that invokes post-commit hooks
   (such as controlled input caret restoration in `effect-ui-react/dom`) and resolves
   `React.Host.afterCommit` waiters. Confirm with the user before introducing any
   additional exception.

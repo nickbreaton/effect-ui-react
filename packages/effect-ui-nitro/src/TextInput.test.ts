@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Command, Renderer, UiSchema } from "effect/ui"
 import { Effect, Exit, Option, Schema, Scope } from "effect"
-import { act, createElement } from "react"
+import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 import { React, ReactHost, ReactRefs } from "effect-ui-react"
@@ -99,7 +99,6 @@ test("TextInput preserves defaultValue/onBeforeTextChange and bridges events, re
       )
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -107,15 +106,10 @@ test("TextInput preserves defaultValue/onBeforeTextChange and bridges events, re
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(Screen, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

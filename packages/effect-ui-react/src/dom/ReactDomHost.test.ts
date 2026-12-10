@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Input } from "@base-ui/react/input"
-import { Renderer, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { act, Component as ReactComponent, createElement, Suspense, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
@@ -56,20 +56,11 @@ test("preserves caret position when editing in the middle of a controlled React 
         )
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(ControlledApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    })
-  )
+  const layer = ReactDomHost.mount(ControlledApp, {}, element)
 
   try {
     await act(async () => {
@@ -144,20 +135,11 @@ test("preserves caret position when controlled input transforms text (e.g. upper
       })
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(UppercaseApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    })
-  )
+  const layer = ReactDomHost.mount(UppercaseApp, {}, element)
 
   try {
     await act(async () => {
@@ -328,6 +310,39 @@ test("toReactComponent throws a failed Layer to the nearest error boundary", asy
   } finally {
     errors.mockRestore()
     await act(async () => reactRoot.unmount())
+    element.remove()
+  }
+})
+
+test("ReactDomHost.mount wraps rendered trees in React StrictMode", async () => {
+  let renders = 0
+  function Probe() {
+    renders++
+    return createElement("span", null, "probe")
+  }
+  const App = React.component({
+    name: "StrictProbeApp",
+    model: Schema.Void,
+    message: Schema.Never
+  }).make({
+    init: () => undefined,
+    update: {},
+    view: (h) => h.el(Probe)
+  })
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  try {
+    await act(async () => {
+      await Effect.runPromise(ReactDomHost.mountEffect(App, {}, element).pipe(Scope.provide(scope)))
+    })
+    expect(element.textContent).toBe("probe")
+    // In development builds, React StrictMode double-invokes component render bodies.
+    expect(renders).toBe(2)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
     element.remove()
   }
 })

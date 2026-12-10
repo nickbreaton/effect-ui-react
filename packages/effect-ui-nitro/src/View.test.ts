@@ -128,7 +128,6 @@ test("nitro-ui View supports fluent props, nested children, refs, and onMount me
         )
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -136,15 +135,10 @@ test("nitro-ui View supports fluent props, nested children, refs, and onMount me
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(Screen, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

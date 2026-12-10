@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
-import { Renderer } from "effect/ui"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { act, createElement, type ComponentType } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 import { React, ReactHost } from "effect-ui-react"
-import { resetNitroRendererMock, setMockSystemColorScheme } from "./testing/NitroRendererMock"
+import { resetNitroRendererMock, setMockRegisterApp, setMockSystemColorScheme } from "./testing/NitroRendererMock"
 
 vi.mock("nitro-ui-renderer", async () => (await import("./testing/NitroRendererMock")).makeNitroRendererMock())
 
@@ -106,7 +105,6 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
     update: ($) => $.model,
     view: (h) => ColorSchemeProvider(h, { view: () => RootApp(h, {}) })
   })
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
 
   const container = document.createElement("div")
@@ -118,10 +116,12 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
+      setMockRegisterApp((Registered) => root.render(createElement(Registered)))
       const Main = mode === "host"
-        ? NitroHost.mount(RootApp, {}, host)
-        : ReactHost.mount(App, {}, host)
+        ? NitroHost.mount(RootApp, {})
+        : ReactHost.mount(App, {}, (element) => {
+            root.render(element)
+          })
       await Effect.runPromise(Layer.buildWithScope(Main, scope))
       await flush()
     })
@@ -155,7 +155,7 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
   }
 })
 
-test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees", async () => {
+test("ColorSchemeProvider discharges ColorScheme for ReactHost.mountEffect trees", async () => {
   const Reader = React.component({
     name: "ManualSchemeReader",
     model: Schema.Null,
@@ -181,7 +181,6 @@ test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees
       })
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -189,15 +188,10 @@ test("ColorSchemeProvider discharges ColorScheme for manual Renderer.mount trees
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(Wrapper, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(Wrapper, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

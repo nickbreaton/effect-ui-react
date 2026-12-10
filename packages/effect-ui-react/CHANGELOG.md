@@ -1,16 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-10)
 
 ### Breaking changes
 
 - Simplify `ReactHost` and `ReactDomHost` by removing `makeHost`, the deprecated `make` aliases, and low-level host types (`Instance`, `HostNode`, `Options`, `RootProps`, including `ReactDomHost`'s `renderInto` and `hydrateInto`). `ReactHost.mount` and `ReactHost.mountEffect` now take a `render` callback (`(element) => cleanup?`) instead of a host instance, registering any returned cleanup function on the Effect `Scope`, and `ReactHost.toReactComponent` no longer accepts `options.makeHost`. ([#11](https://github.com/nickbreaton/effect-ui-react/pull/11))
+- Remove the positional `key` argument from `ReactHost.toReactComponent` and `ReactDomHost.toReactComponent`; they now take `(component, layer, options?)`. Suspense retries find their pending tree by the returned component's identity, so a key is only needed when several instances of the same returned component render at once: pass a stable, distinct `options.key` such as `{ key: (props) => props.id }`. In development, a warning is logged when two mounted instances share a key. ([#12](https://github.com/nickbreaton/effect-ui-react/pull/12))
 
 ### Features
 
 - Share `Layer.MemoMap` across embedded `toReactComponent` subtrees: mounted host roots now expose their `Layer.CurrentMemoMap` to nested `toReactComponent`s, and a new renderer-agnostic `ReactHost.Provider` shares a `Layer.MemoMap` across disparate `toReactComponent` subtrees so shared `Layer` references are built once and ref-counted across their scopes. ([#9](https://github.com/nickbreaton/effect-ui-react/pull/9))
 - Wrap roots rendered by `ReactDomHost.mount`, `ReactDomHost.mountEffect`, `ReactDomHost.hydrate`, and `ReactDomHost.hydrateEffect` in React `<StrictMode>`. ([#11](https://github.com/nickbreaton/effect-ui-react/pull/11))
 - Add an optional `document` option to `ReactDomHost.toReactComponent`. ([#11](https://github.com/nickbreaton/effect-ui-react/pull/11))
+- Give the components and contexts Effect UI adds to the React tree consistent names in React DevTools (`EffectUI.Root`, `EffectUI(<Name>)`, `EffectUI.Component`, `EffectUI.Render`, `EffectUI.HostContext`, `EffectUI.MemoMapContext`), and merge the separate root boundary into `EffectUI.Root`. ([#13](https://github.com/nickbreaton/effect-ui-react/pull/13))
 
 ## 0.4.1 (2026-12-08)
 

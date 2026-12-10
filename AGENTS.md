@@ -87,6 +87,7 @@ When building higher-level components to be directly consumed, follow the `effec
 
 # React host and synchronization conventions
 
+- Name library helpers for the tree they appear in: `EffectUI.<Role>` (or `EffectUI(<Name>)` when wrapping one Effect component) as React components and contexts, `React.<Role>` as Effect UI components, while boundaries keep the Effect component's own name.
 - Avoid `useRef`, `useEffect`, and `useLayoutEffect` in the React host and bridge.
   Subscribe React components to Effect UI state strictly with `useSyncExternalStore`.
   The only explicitly approved exception is the isomorphic `useLayoutEffect` in

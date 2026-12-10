@@ -10,6 +10,7 @@ interface SafeAreaInsetBridgeProps {
 function SafeAreaInsetBridge(props: SafeAreaInsetBridgeProps): ReactNode {
   return props.children(useSafeAreaInsets())
 }
+SafeAreaInsetBridge.displayName = "EffectUI.SafeAreaInset"
 
 export type SafeAreaInsetElement<Msg, R = never> = ReactBuilder<
   SafeAreaInsetBridgeProps,

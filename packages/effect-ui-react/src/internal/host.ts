@@ -129,10 +129,6 @@ export interface HostNode {
   childBatchKey?: number
 }
 
-export interface RootProps {
-  readonly children?: ReactNode
-}
-
 /**
  * Callback handed to `ReactHost.mount` / `ReactHost.mountEffect` that renders
  * the mounted React element into a target renderer and optionally returns a
@@ -163,7 +159,9 @@ export interface InternalHost {
   readonly rawLayer: Layer.Layer<Renderer.Renderer | React.Host>
   readonly layer: Layer.Layer<Renderer.Renderer | React.Host>
   readonly container: HostNode
-  readonly Root: ComponentType<RootProps>
+  readonly Root: ComponentType
+  /** The bridge `Root` provides to its output, for rendering bridged components without `Root`. */
+  readonly bridge: HostBridgeContext
   /** Attaches the live Effect `Context` so bridged `h.component` subtrees inherit app services. */
   readonly setContext: (context: Context.Context<any>) => void
 }
@@ -213,6 +211,7 @@ export interface ProviderProps {
 }
 
 const MemoMapContext = createContext<Layer.MemoMap | undefined>(undefined)
+MemoMapContext.displayName = "EffectUI.MemoMapContext"
 
 /**
  * Provides a shared `Layer.MemoMap` to disparate sibling `toReactComponent`
@@ -325,8 +324,8 @@ export function makeToReactComponent<
     use(attempt.mounted)
     return createElement(attempt.host.Root)
   }
-  Object.defineProperty(Embedded, "name", { value: name })
-  Embedded.displayName = name
+  Object.defineProperty(Embedded, "name", { value: `EffectUI(${name})` })
+  Embedded.displayName = `EffectUI(${name})`
 
   function makeEmbeddedInstance(
     mountKey: string | typeof Embedded,
@@ -587,8 +586,11 @@ const renderDispatchIdentity = (msg: unknown) => msg
 // Renders one React-created child inside its Effect owner or as a direct
 // bridged subtree. Its props, render callback or node arrive through sources,
 // so React updates re-render only this shell, never the owner.
+// Effect UI tools show it as React.Placement (React content), React DevTools as
+// EffectUI.Placement (an Effect UI helper).
+const PLACEMENT_REACT_NAME = "EffectUI.Placement"
 const PlacementShell = React.component({
-  name: "ReactPlacement",
+  name: "React.Placement",
   props: Schema.Struct({
     target: BridgeTargetSchema,
     props: SourceSchema<Source<unknown>>()
@@ -970,7 +972,9 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
       next = null
     } else if (target.boundary !== undefined) {
       const name = typeof target.props.$name === "string" ? target.props.$name : "EffectComponent"
-      next = createElement(getBoundaryComponent(name), {
+      next = createElement(getBoundaryComponent(
+        name === PlacementShell.definition.name ? PLACEMENT_REACT_NAME : name
+      ), {
         key: target.id,
         boundary: target.boundary,
         bridge: placementBridgeOf(target, name)
@@ -1059,7 +1063,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     setProp: (target, name, value) => {
       if (name === "$placementHandle" && value !== target.props[name]) {
         const boundary = target.boundary!
-        const output = createElement(getBoundaryComponent("ReactPlacement"), { boundary })
+        const output = createElement(getBoundaryComponent(PLACEMENT_REACT_NAME), { boundary })
         ;(value as PlacementHandle | undefined)?.attach({
           subscribe: boundary.store.subscribe,
           getSnapshot: () => output
@@ -1290,13 +1294,14 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
 
   const rootBoundary = container.boundary!
 
-  function RootBoundary() {
-    return useBoundarySnapshot(rootBoundary)
-  }
-
-  function RootComponent(props: RootProps) {
-    const content = props.children !== undefined ? props.children : createElement(RootBoundary)
-    const bridged = createElement(ReactHostContext.Provider, { value: bridgeContext }, content)
+  // The providers wrap the snapshot, not Root, so Root can subscribe to the
+  // root boundary itself while its output still sees the host bridge.
+  function RootComponent() {
+    const bridged = createElement(
+      ReactHostContext.Provider,
+      { value: bridgeContext },
+      useBoundarySnapshot(rootBoundary)
+    )
     const memoMap = attachedContext !== undefined
       ? Context.getOrUndefined(attachedContext, Layer.CurrentMemoMap)
       : undefined
@@ -1304,9 +1309,9 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
       ? createElement(MemoMapContext.Provider, { value: memoMap }, bridged)
       : bridged
   }
-  Object.defineProperty(RootComponent, "name", { value: "Root" })
-  RootComponent.displayName = "Root"
+  Object.defineProperty(RootComponent, "name", { value: "EffectUI.Root" })
+  RootComponent.displayName = "EffectUI.Root"
 
-  const Root: ComponentType<RootProps> = RootComponent
-  return { host, reactHost, rawLayer, layer, container, Root, setContext }
+  const Root: ComponentType = RootComponent
+  return { host, reactHost, rawLayer, layer, container, Root, bridge: bridgeContext, setContext }
 }

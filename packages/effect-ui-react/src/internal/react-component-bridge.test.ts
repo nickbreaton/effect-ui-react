@@ -16,7 +16,8 @@ import {
   ComponentSymbol,
   containsComponentMarker,
   createBridgedEffectComponent,
-  createRenderBridgeEntry
+  createRenderBridgeEntry,
+  ReactHostContext
 } from "./react-component-bridge"
 import { makeInternalHost } from "./host"
 import { React, ReactHost } from "../index"
@@ -614,7 +615,7 @@ test.each(["component", "render"] as const)("direct root %s bridges update props
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   const root = createRoot(element)
-  const tree = (label: string) => createElement(host.Root, null, createElement(Wrapper, { label }))
+  const tree = (label: string) => createElement(ReactHostContext.Provider, { value: host.bridge }, createElement(Wrapper, { label }))
   try {
     await Effect.runPromise(Layer.buildWithScope(host.layer, scope))
     expect(renderToStaticMarkup(tree("server"))).toBe("<button>server:0</button>")
@@ -672,7 +673,12 @@ test("standalone React bridges inherit app services and references and close wit
     ))
     const BridgedChild = createBridgedEffectComponent(Child)
     await act(async () => {
-      root.render(createElement(host.Root, null, createElement(BridgedChild), createElement(BridgedChild)))
+      root.render(createElement(
+        ReactHostContext.Provider,
+        { value: host.bridge },
+        createElement(BridgedChild),
+        createElement(BridgedChild)
+      ))
     })
     expect(element.textContent).toBe("ChildChild")
     expect(builds).toBe(1)

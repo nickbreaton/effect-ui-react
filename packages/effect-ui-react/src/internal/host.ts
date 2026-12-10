@@ -18,9 +18,11 @@ import * as Schema from "effect/Schema"
 import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import {
+  createContext,
   createElement,
   Fragment,
   isValidElement,
+  useContext,
   useEffect,
   use,
   useLayoutEffect,
@@ -203,6 +205,34 @@ export interface ToReactComponentOptions<
   readonly releaseUnclaimedAfter?: Duration.Input | undefined
 }
 
+export interface ProviderProps {
+  readonly children?: ReactNode
+}
+
+const MemoMapContext = createContext<Layer.MemoMap | undefined>(undefined)
+
+/**
+ * Provides a shared `Layer.MemoMap` to disparate sibling `toReactComponent`
+ * subtrees so layers with the same reference are built once and ref-counted
+ * across their scopes. Nested `Provider`s forward to the enclosing `MemoMap`.
+ */
+export function Provider({ children }: ProviderProps): ReactNode {
+  const parent = useContext(MemoMapContext)
+  const [memoMap] = useState(() => parent ?? Layer.makeMemoMapUnsafe())
+  if (parent !== undefined) return children
+  return createElement(MemoMapContext.Provider, { value: memoMap }, children)
+}
+
+function buildInCurrentMemoMap<ROut, E, RIn>(
+  layer: Layer.Layer<ROut, E, RIn>
+): Effect.Effect<Context.Context<ROut>, E, RIn | Scope.Scope> {
+  return Effect.gen(function* () {
+    const memoMap = Context.getOrUndefined(yield* Effect.context<never>(), Layer.CurrentMemoMap)
+    if (memoMap === undefined) return yield* Layer.build(layer)
+    return yield* Layer.buildWithMemoMap(layer, memoMap, yield* Effect.scope)
+  })
+}
+
 /** Mounts into an internal host for the current Scope, inheriting application services. */
 export const mountInternalEffect = Effect.fnUntraced(function* <
   Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, RF = never, RP = never
@@ -213,7 +243,7 @@ export const mountInternalEffect = Effect.fnUntraced(function* <
   options?: MountOptions<V, RF, Events>
 ): Effect.fn.Return<Renderer.Root<Model, Msg, Props>, never, Exclude<R | RF | RP, React.Host> | Scope.Scope> {
   const outerContext = yield* Effect.context<never>()
-  const hostContext = yield* Layer.build(internal.rawLayer)
+  const hostContext = yield* buildInCurrentMemoMap(internal.rawLayer)
   const fullContext = Context.merge(outerContext, hostContext)
   internal.setContext(fullContext)
   return yield* Renderer.mount(component, props, internal.container, options).pipe(
@@ -267,8 +297,9 @@ export function makeToReactComponent<
   const unclaimed = new Map<string, MountAttempt<Model, Msg, Props>>()
 
   function Embedded(props: EmbeddedProps<Props>): ReactNode {
-    const [instance] = useState(() => makeEmbeddedInstance(key(props), props))
-    instance.update(props)
+    const memoMap = useContext(MemoMapContext)
+    const [instance] = useState(() => makeEmbeddedInstance(key(props), props, memoMap))
+    instance.update(props, memoMap)
     const attempt = useSyncExternalStore(instance.subscribe, instance.getSnapshot, getServerSnapshot)
     // TODO: Support SSR via streaming responses. ReactDOMServer.renderToString should always suspend.
     if (attempt === ServerRender) {
@@ -282,8 +313,13 @@ export function makeToReactComponent<
   Object.defineProperty(Embedded, "name", { value: name })
   Embedded.displayName = name
 
-  function makeEmbeddedInstance(mountKey: string, initialProps: unknown) {
+  function makeEmbeddedInstance(
+    mountKey: string,
+    initialProps: unknown,
+    initialMemoMap: Layer.MemoMap | undefined
+  ) {
     let props = initialProps
+    let memoMap = initialMemoMap
     let attempt: MountAttempt<Model, Msg, Props> | undefined
     // Whether this instance has claimed `attempt` for itself.
     let owned = false
@@ -296,7 +332,8 @@ export function makeToReactComponent<
       current.close()
     }
     return {
-      update: (next: unknown) => {
+      update: (next: unknown, nextMemoMap: Layer.MemoMap | undefined) => {
+        memoMap = nextMemoMap
         // Effect UI skips props equal to the current ones.
         props = next
         attempt?.root?.setProps(next as Props)
@@ -304,14 +341,14 @@ export function makeToReactComponent<
       subscribe: (listener: () => void) => {
         listeners.add(listener)
         if (!owned) {
-          if (attempt !== undefined && unclaimed.get(mountKey) === attempt) {
+          if (attempt !== undefined && attempt.memoMap === memoMap && unclaimed.get(mountKey) === attempt) {
             unclaimed.delete(mountKey)
             attempt.claim()
           } else {
             // Released after an unmount React then undid (such as `<Activity>`
             // showing it again), or another instance claimed the tree first.
             // Start one, and React renders with it.
-            attempt = startMount(mountKey, props, () => props)
+            attempt = startMount(mountKey, props, () => props, memoMap)
           }
           owned = true
         }
@@ -327,10 +364,10 @@ export function makeToReactComponent<
       // Rendering starts the tree, so a transition suspends on it. A retry
       // after the first render suspended picks up the tree it started.
       getSnapshot: (): MountAttempt<Model, Msg, Props> | typeof ServerRender => {
-        if (attempt !== undefined) return attempt
+        if (attempt !== undefined && attempt.memoMap === memoMap) return attempt
         const waiting = unclaimed.get(mountKey)
-        if (waiting !== undefined) return (attempt = waiting)
-        const started = startMount(mountKey, props, () => props)
+        if (waiting !== undefined && waiting.memoMap === memoMap) return (attempt = waiting)
+        const started = startMount(mountKey, props, () => props, memoMap)
         unclaimed.set(mountKey, started)
         started.releaseUnlessClaimed(() => {
           if (unclaimed.get(mountKey) === started) unclaimed.delete(mountKey)
@@ -340,7 +377,12 @@ export function makeToReactComponent<
     }
   }
 
-  function startMount(mountKey: string, props: unknown, latestProps: () => unknown): MountAttempt<Model, Msg, Props> {
+  function startMount(
+    mountKey: string,
+    props: unknown,
+    latestProps: () => unknown,
+    memoMap: Layer.MemoMap | undefined
+  ): MountAttempt<Model, Msg, Props> {
     const host = createHost()
     const scope = Scope.makeUnsafe()
     let context: Context.Context<never> = Context.empty()
@@ -350,7 +392,9 @@ export function makeToReactComponent<
     // would release its services as soon as mounting finished.
     const mounting = Effect.runFork(
       Effect.gen(function* () {
-        const services = yield* Layer.build(layer)
+        const services = memoMap !== undefined
+          ? yield* Layer.buildWithMemoMap(layer, memoMap, scope)
+          : yield* Layer.build(layer)
         context = Context.merge(yield* Effect.context<never>(), services)
         return yield* (mountInternalEffect(component, props as Component.PropsInput<Props>, host, { ...mountOptions, key: mountKey }).pipe(
           Effect.provide(context)
@@ -372,6 +416,7 @@ export function makeToReactComponent<
     }
     const attempt: MountAttempt<Model, Msg, Props> = {
       host,
+      memoMap,
       root: undefined,
       mounted: Object.assign(
         new Promise<void>((resolve, reject) => {
@@ -428,6 +473,7 @@ function getServerSnapshot(): typeof ServerRender {
 
 interface MountAttempt<Model, Msg, Props> {
   readonly host: InternalHost
+  readonly memoMap: Layer.MemoMap | undefined
   /** Resolves once the tree has mounted, and rejects when mounting fails. */
   readonly mounted: Promise<void> & ReactPromise<void>
   root: Renderer.Root<Model, Msg, Props> | undefined
@@ -1109,7 +1155,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   const layer: Layer.Layer<Renderer.Renderer | React.Host> = Layer.effectContext(
     Effect.gen(function* () {
       const outerContext = yield* Effect.context<never>()
-      const rendering = yield* Layer.build(rawLayer)
+      const rendering = yield* buildInCurrentMemoMap(rawLayer)
       attachedContext = Context.merge(outerContext, rendering)
       return rendering
     })
@@ -1218,11 +1264,14 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   }
 
   function RootComponent(props: RootProps) {
-    return createElement(
-      ReactHostContext.Provider,
-      { value: bridgeContext },
-      props.children !== undefined ? props.children : createElement(RootBoundary)
-    )
+    const content = props.children !== undefined ? props.children : createElement(RootBoundary)
+    const bridged = createElement(ReactHostContext.Provider, { value: bridgeContext }, content)
+    const memoMap = attachedContext !== undefined
+      ? Context.getOrUndefined(attachedContext, Layer.CurrentMemoMap)
+      : undefined
+    return memoMap !== undefined
+      ? createElement(MemoMapContext.Provider, { value: memoMap }, bridged)
+      : bridged
   }
   Object.defineProperty(RootComponent, "name", { value: "Root" })
   RootComponent.displayName = "Root"

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Button } from "@base-ui/react/button"
-import { Command, Component, Mount, Renderer, UiSchema } from "effect/ui"
+import { Command, Component, Mount, Renderer, Subscription, UiSchema } from "effect/ui"
 import { Context, Effect, Exit, Layer, Option, Queue, Schema, Scope, Stream } from "effect"
 import {
   Component as ReactComponent,
@@ -2239,5 +2239,829 @@ test("ReactHost.mount runs the render cleanup function when its Scope closes", a
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))
     })
+  }
+})
+
+test("ReactHost.mount shares MemoMap layers with a nested toReactComponent", async () => {
+  class SharedService extends Context.Service<SharedService, { readonly id: number }>()("test/SharedService") {}
+  class ChildService extends Context.Service<ChildService, { readonly id: number }>()("test/ChildService") {}
+
+  let sharedAcquires = 0
+  let sharedReleases = 0
+  let childAcquires = 0
+  let childReleases = 0
+
+  const SharedLayer = Layer.effect(
+    SharedService,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        sharedAcquires++
+        return { id: sharedAcquires }
+      }),
+      () => Effect.sync(() => { sharedReleases++ })
+    )
+  )
+
+  const ChildLayer = Layer.effect(
+    ChildService,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        childAcquires++
+        return { id: childAcquires }
+      }),
+      () => Effect.sync(() => { childReleases++ })
+    )
+  )
+
+  const InnerMsg = UiSchema.TaggedEnum({ Loaded: { value: Schema.String } })
+  const Inner = React.component({
+    name: "NestedInner",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.String,
+    message: InnerMsg
+  }).make({
+    init: () => "",
+    subscriptions: () => [
+      Subscription.make(
+        "read-services",
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const shared = yield* SharedService
+            const child = yield* ChildService
+            return Stream.succeed(InnerMsg.Loaded({ value: `${shared.id}:${child.id}` }))
+          })
+        )
+      )
+    ],
+    update: { Loaded: (_, { value }) => value },
+    view: (h, value) => h.span.props({ "data-inner": "true" }).children(`${h.props.label}=${value}`)
+  })
+
+  const EmbeddedInner = ReactHost.toReactComponent(
+    Inner,
+    () => "nested-inner",
+    Layer.mergeAll(SharedLayer, ChildLayer)
+  )
+
+  function PlainReactBridge() {
+    const [show, setShow] = useState(true)
+    const [label, setLabel] = useState("first")
+    return createElement(
+      "section",
+      null,
+      createElement("button", { type: "button", id: "toggle-inner", onClick: () => setShow((v) => !v) }, "toggle"),
+      createElement("button", { type: "button", id: "rename-inner", onClick: () => setLabel("second") }, "rename"),
+      show ? createElement(EmbeddedInner, { label }) : null
+    )
+  }
+
+  const OuterMsg = UiSchema.TaggedEnum({ Loaded: { id: Schema.Number } })
+  const Outer = React.component({
+    name: "MountedOuter",
+    model: Schema.Number,
+    message: OuterMsg
+  }).make({
+    init: () => 0,
+    subscriptions: () => [
+      Subscription.make(
+        "read-shared",
+        Stream.unwrap(Effect.map(SharedService, (service) => Stream.succeed(OuterMsg.Loaded({ id: service.id }))))
+      )
+    ],
+    update: { Loaded: (_, { id }) => id },
+    view: (h, id) =>
+      h.div.children(
+        h.span.props({ "data-outer": "true" }).children(`outer=${id}`),
+        h.el(PlainReactBridge)
+      )
+  })
+
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  const appLayer = ReactHost.mount(Outer, {}, (rootElement) => {
+    const root = createRoot(element)
+    root.render(rootElement)
+    return () => root.unmount()
+  }).pipe(Layer.provide(SharedLayer))
+
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(appLayer, scope))
+      await flush()
+    })
+
+    expect(sharedAcquires).toBe(1)
+    expect(sharedReleases).toBe(0)
+    expect(childAcquires).toBe(1)
+    expect(childReleases).toBe(0)
+    expect(element.querySelector("[data-outer]")?.textContent).toBe("outer=1")
+    expect(element.querySelector("[data-inner]")?.textContent).toBe("first=1:1")
+
+    // Updating React props reaches the nested component without remounting or rebuilding layers.
+    await act(async () => {
+      ;(element.querySelector("#rename-inner") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(element.querySelector("[data-inner]")?.textContent).toBe("second=1:1")
+    expect(sharedAcquires).toBe(1)
+    expect(childAcquires).toBe(1)
+
+    // Unmounting the nested component releases only its newly provided layer, keeping the parent's alive.
+    await act(async () => {
+      ;(element.querySelector("#toggle-inner") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(element.querySelector("[data-inner]")).toBeNull()
+    expect(childReleases).toBe(1)
+    expect(sharedReleases).toBe(0)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      await flush()
+    })
+    element.remove()
+  }
+  expect(sharedReleases).toBe(1)
+})
+
+test.each([false, true])("two nested toReactComponents inside a traditional React root share MemoMap layers (StrictMode=%s)", async (strict) => {
+  class SharedService extends Context.Service<SharedService, { readonly id: number }>()("test/NestedSharedService") {}
+  class ChildService extends Context.Service<ChildService, { readonly id: number }>()("test/NestedChildService") {}
+
+  let sharedAcquires = 0
+  let sharedReleases = 0
+  let childAcquires = 0
+  let childReleases = 0
+
+  const SharedLayer = Layer.effect(
+    SharedService,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        sharedAcquires++
+        return { id: sharedAcquires }
+      }),
+      () => Effect.sync(() => { sharedReleases++ })
+    )
+  )
+
+  const ChildLayer = Layer.effect(
+    ChildService,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        childAcquires++
+        return { id: childAcquires }
+      }),
+      () => Effect.sync(() => { childReleases++ })
+    )
+  )
+
+  const InnerMsg = UiSchema.TaggedEnum({ Loaded: { value: Schema.String } })
+  const Inner = React.component({
+    name: "EmbeddedNestedInner",
+    model: Schema.String,
+    message: InnerMsg
+  }).make({
+    init: () => "",
+    subscriptions: () => [
+      Subscription.make(
+        "read-nested-inner",
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const shared = yield* SharedService
+            const child = yield* ChildService
+            return Stream.succeed(InnerMsg.Loaded({ value: `${shared.id}:${child.id}` }))
+          })
+        )
+      )
+    ],
+    update: { Loaded: (_, { value }) => value },
+    view: (h, value) => h.span.props({ "data-inner": "true" }).children(`inner=${value}`)
+  })
+
+  const EmbeddedInner = ReactHost.toReactComponent(
+    Inner,
+    () => "embedded-inner",
+    Layer.mergeAll(SharedLayer, ChildLayer)
+  )
+
+  function TraditionalMiddle() {
+    const [visible, setVisible] = useState(true)
+    return createElement(
+      "div",
+      null,
+      createElement("button", { type: "button", id: "toggle-embedded-inner", onClick: () => setVisible((v) => !v) }, "toggle"),
+      visible ? createElement(EmbeddedInner) : null
+    )
+  }
+
+  const OuterMsg = UiSchema.TaggedEnum({ Loaded: { id: Schema.Number } })
+  const Outer = React.component({
+    name: "EmbeddedNestedOuter",
+    model: Schema.Number,
+    message: OuterMsg
+  }).make({
+    init: () => 0,
+    subscriptions: () => [
+      Subscription.make(
+        "read-nested-outer",
+        Stream.unwrap(Effect.map(SharedService, (service) => Stream.succeed(OuterMsg.Loaded({ id: service.id }))))
+      )
+    ],
+    update: { Loaded: (_, { id }) => id },
+    view: (h, id) =>
+      h.div.children(
+        h.span.props({ "data-outer": "true" }).children(`outer=${id}`),
+        h.el(TraditionalMiddle)
+      )
+  })
+
+  const EmbeddedOuter = ReactHost.toReactComponent(Outer, () => "embedded-outer", SharedLayer)
+
+  function TraditionalApp() {
+    return createElement(
+      "main",
+      null,
+      createElement(Suspense, { fallback: "Loading" }, createElement(EmbeddedOuter))
+    )
+  }
+
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+  try {
+    await act(async () => {
+      const tree = createElement(TraditionalApp)
+      root.render(strict ? createElement(StrictMode, null, tree) : tree)
+      await flush()
+    })
+
+    expect(sharedAcquires).toBe(1)
+    expect(sharedReleases).toBe(0)
+    expect(childAcquires).toBe(1)
+    expect(childReleases).toBe(0)
+    expect(element.querySelector("[data-outer]")?.textContent).toBe("outer=1")
+    expect(element.querySelector("[data-inner]")?.textContent).toBe("inner=1:1")
+
+    await act(async () => {
+      ;(element.querySelector("#toggle-embedded-inner") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(element.querySelector("[data-inner]")).toBeNull()
+    expect(childReleases).toBe(1)
+    expect(sharedReleases).toBe(0)
+
+    await act(async () => {
+      root.unmount()
+      await flush()
+    })
+    expect(sharedReleases).toBe(1)
+    expect(errors).not.toHaveBeenCalled()
+    expect(warnings).not.toHaveBeenCalled()
+  } finally {
+    errors.mockRestore()
+    warnings.mockRestore()
+    element.remove()
+  }
+})
+
+test("nested toReactComponent with a new async or failing layer suspends, releases acquired services on failure, and throws to the nearest error boundary without crashing the outer tree", async () => {
+  let release!: () => void
+  const ready = new Promise<void>((resolve) => { release = resolve })
+  let acquiredBeforeFailure = 0
+  let releasedAfterFailure = 0
+  const AsyncLayer = Layer.effectDiscard(Effect.promise(() => ready))
+  const FailingLayer = Layer.effectDiscard(
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => { acquiredBeforeFailure++ }),
+        () => Effect.sync(() => { releasedAfterFailure++ })
+      )
+      return yield* Effect.fail("nested layer failed")
+    })
+  )
+
+  const EmbeddedAsync = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "nested-async", AsyncLayer)
+  const EmbeddedFailing = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "nested-failing", FailingLayer)
+
+  class Boundary extends ReactComponent<{ readonly children: ReactNode }, { readonly failed: boolean }> {
+    override state = { failed: false }
+    static getDerivedStateFromError() {
+      return { failed: true }
+    }
+    override render() {
+      return this.state.failed ? createElement("span", { "data-failed": "true" }, "Failed") : this.props.children
+    }
+  }
+
+  function PlainMiddle() {
+    return createElement(
+      "div",
+      null,
+      createElement(Suspense, { fallback: createElement("span", { "data-async": "true" }, "Loading") }, createElement(EmbeddedAsync)),
+      createElement(Boundary, null, createElement(Suspense, { fallback: "Loading" }, createElement(EmbeddedFailing)))
+    )
+  }
+
+  const Outer = React.component({
+    name: "OuterWithAsyncAndFailing",
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      h.div.children(
+        h.span.props({ "data-outer-alive": "true" }).children("OuterAlive"),
+        h.el(PlainMiddle)
+      )
+  })
+
+  const EmbeddedOuter = ReactHost.toReactComponent(Outer, () => "outer-async-fail", Layer.empty)
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+
+  try {
+    await act(async () => {
+      root.render(createElement(Suspense, { fallback: "OuterLoading" }, createElement(EmbeddedOuter)))
+      await flush()
+    })
+
+    expect(element.querySelector("[data-outer-alive]")?.textContent).toBe("OuterAlive")
+    expect(element.querySelector("[data-async]")?.textContent).toBe("Loading")
+    expect(element.querySelector("[data-failed]")?.textContent).toBe("Failed")
+    expect(acquiredBeforeFailure).toBe(1)
+    expect(releasedAfterFailure).toBe(1)
+
+    await act(async () => {
+      release()
+      await flush()
+    })
+
+    expect(element.querySelector("[data-outer-alive]")?.textContent).toBe("OuterAlive")
+    expect(element.textContent).toContain("Ready")
+    expect(element.querySelector("[data-failed]")?.textContent).toBe("Failed")
+  } finally {
+    errors.mockRestore()
+    await act(async () => {
+      root.unmount()
+      await flush()
+    })
+    element.remove()
+  }
+})
+
+test("nested sibling toReactComponents share new MemoMap layers and forward onEmit", async () => {
+  class SiblingService extends Context.Service<SiblingService, { readonly id: number }>()("test/SiblingSharedService") {}
+
+  let siblingAcquires = 0
+  let siblingReleases = 0
+  const SiblingLayer = Layer.effect(
+    SiblingService,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        siblingAcquires++
+        return { id: siblingAcquires }
+      }),
+      () => Effect.sync(() => { siblingReleases++ })
+    )
+  )
+
+  const LeafMessage = UiSchema.TaggedEnum({
+    Loaded: { info: Schema.String },
+    Clicked: {}
+  })
+  const LeafEvent = UiSchema.TaggedEnum({ Selected: { id: Schema.String } })
+  const Leaf = React.component({
+    name: "NestedSiblingLeaf",
+    props: Schema.Struct({ id: Schema.String }),
+    model: Schema.String,
+    message: LeafMessage,
+    events: LeafEvent
+  }).make({
+    init: () => "",
+    subscriptions: () => [
+      Subscription.make(
+        "read-sibling",
+        Stream.unwrap(
+          Effect.map(SiblingService, (sibling) => Stream.succeed(LeafMessage.Loaded({ info: String(sibling.id) })))
+        )
+      )
+    ],
+    update: {
+      Loaded: (_, { info }) => info,
+      Clicked: ($) => $.emit(LeafEvent.Selected({ id: $.props.id }))
+    },
+    view: (h, info) =>
+      h.button
+        .props({ type: "button", "data-leaf": h.props.id, onClick: h.event(LeafMessage.Clicked()) })
+        .children(`${h.props.id}:${info}`)
+  })
+
+  const emitted: Array<string> = []
+  const EmbeddedLeaf = ReactHost.toReactComponent(
+    Leaf,
+    ({ id }) => id,
+    SiblingLayer,
+    { onEmit: (event) => { emitted.push(event.id) } }
+  )
+
+  function PlainMiddle() {
+    const [showB, setShowB] = useState(true)
+    return createElement(
+      "div",
+      null,
+      createElement("button", { type: "button", id: "hide-b", onClick: () => setShowB(false) }, "hide"),
+      createElement(EmbeddedLeaf, { id: "a" }),
+      showB ? createElement(EmbeddedLeaf, { id: "b" }) : null
+    )
+  }
+
+  const Outer = React.component({
+    name: "NestedSiblingOuter",
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => h.div.children(h.el(PlainMiddle))
+  })
+
+  const EmbeddedOuter = ReactHost.toReactComponent(Outer, () => "nested-sibling-outer", Layer.empty)
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+
+  try {
+    await act(async () => {
+      root.render(createElement(Suspense, { fallback: "Loading" }, createElement(EmbeddedOuter)))
+      await flush()
+    })
+
+    // Both siblings share the same MemoMap-cached SiblingLayer instance.
+    expect(siblingAcquires).toBe(1)
+    expect(siblingReleases).toBe(0)
+    expect(element.querySelector('[data-leaf="a"]')?.textContent).toBe("a:1")
+    expect(element.querySelector('[data-leaf="b"]')?.textContent).toBe("b:1")
+
+    await act(async () => {
+      ;(element.querySelector('[data-leaf="a"]') as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(emitted).toEqual(["a"])
+
+    // Unmounting one sibling keeps the shared SiblingLayer alive for the remaining sibling.
+    await act(async () => {
+      ;(element.querySelector("#hide-b") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(element.querySelector('[data-leaf="b"]')).toBeNull()
+    expect(siblingReleases).toBe(0)
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await flush()
+    })
+    element.remove()
+  }
+  expect(siblingReleases).toBe(1)
+})
+
+test.each([false, true])("ReactHost.Provider lets disparate sibling toReactComponents share MemoMap layers without wrapping the provider in Suspense (StrictMode=%s)", async (strict) => {
+  class SharedStore extends Context.Service<SharedStore, { readonly id: number }>()("test/ProviderSharedStore") {}
+  class BadgeOnly extends Context.Service<BadgeOnly, { readonly id: number }>()("test/ProviderBadgeOnly") {}
+
+  let sharedAcquires = 0
+  let sharedReleases = 0
+  let badgeAcquires = 0
+  let badgeReleases = 0
+
+  const SharedStoreLayer = Layer.effect(
+    SharedStore,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        sharedAcquires++
+        return { id: sharedAcquires }
+      }),
+      () => Effect.sync(() => { sharedReleases++ })
+    )
+  )
+
+  const BadgeOnlyLayer = Layer.effect(
+    BadgeOnly,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        badgeAcquires++
+        return { id: badgeAcquires }
+      }),
+      () => Effect.sync(() => { badgeReleases++ })
+    )
+  )
+
+  const BadgeMsg = UiSchema.TaggedEnum({ Loaded: { value: Schema.String } })
+  const Badge = React.component({ name: "ProviderBadge", model: Schema.String, message: BadgeMsg }).make({
+    init: () => "",
+    subscriptions: () => [
+      Subscription.make(
+        "read-provider-badge",
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const store = yield* SharedStore
+            const badge = yield* BadgeOnly
+            return Stream.succeed(BadgeMsg.Loaded({ value: `${store.id}:${badge.id}` }))
+          })
+        )
+      )
+    ],
+    update: { Loaded: (_, { value }) => value },
+    view: (h, value) => h.span.props({ "data-badge": "true" }).children(`badge=${value}`)
+  })
+
+  const DrawerMsg = UiSchema.TaggedEnum({ Loaded: { id: Schema.Number } })
+  const Drawer = React.component({ name: "ProviderDrawer", model: Schema.Number, message: DrawerMsg }).make({
+    init: () => 0,
+    subscriptions: () => [
+      Subscription.make(
+        "read-provider-drawer",
+        Stream.unwrap(Effect.map(SharedStore, (store) => Stream.succeed(DrawerMsg.Loaded({ id: store.id }))))
+      )
+    ],
+    update: { Loaded: (_, { id }) => id },
+    view: (h, id) => h.span.props({ "data-drawer": "true" }).children(`drawer=${id}`)
+  })
+
+  const EmbeddedBadge = ReactHost.toReactComponent(
+    Badge,
+    () => "badge",
+    Layer.mergeAll(SharedStoreLayer, BadgeOnlyLayer)
+  )
+  const EmbeddedDrawer = ReactHost.toReactComponent(
+    Drawer,
+    () => "drawer",
+    SharedStoreLayer
+  )
+
+  function App() {
+    const [showBadge, setShowBadge] = useState(true)
+    const [showDrawer, setShowDrawer] = useState(true)
+    return createElement(
+      ReactHost.Provider,
+      null,
+      createElement("button", { type: "button", id: "hide-badge", onClick: () => setShowBadge(false) }, "hide-badge"),
+      createElement("button", { type: "button", id: "hide-drawer", onClick: () => setShowDrawer(false) }, "hide-drawer"),
+      createElement("header", null, showBadge ? createElement(EmbeddedBadge) : null),
+      createElement("aside", null, showDrawer ? createElement(EmbeddedDrawer) : null)
+    )
+  }
+
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+  try {
+    await act(async () => {
+      const tree = createElement(App)
+      root.render(strict ? createElement(StrictMode, null, tree) : tree)
+      await flush()
+    })
+
+    expect(sharedAcquires).toBe(1)
+    expect(sharedReleases).toBe(0)
+    expect(badgeAcquires).toBe(1)
+    expect(badgeReleases).toBe(0)
+    expect(element.querySelector("[data-badge]")?.textContent).toBe("badge=1:1")
+    expect(element.querySelector("[data-drawer]")?.textContent).toBe("drawer=1")
+
+    // Unmounting Badge releases BadgeOnlyLayer while keeping SharedStoreLayer alive for Drawer.
+    await act(async () => {
+      ;(element.querySelector("#hide-badge") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(element.querySelector("[data-badge]")).toBeNull()
+    expect(badgeReleases).toBe(1)
+    expect(sharedReleases).toBe(0)
+
+    // Unmounting the last sibling using SharedStoreLayer releases it too.
+    await act(async () => {
+      ;(element.querySelector("#hide-drawer") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(element.querySelector("[data-drawer]")).toBeNull()
+    expect(sharedReleases).toBe(1)
+
+    expect(errors).not.toHaveBeenCalled()
+    expect(warnings).not.toHaveBeenCalled()
+  } finally {
+    errors.mockRestore()
+    warnings.mockRestore()
+    await act(async () => {
+      root.unmount()
+      await flush()
+    })
+    element.remove()
+  }
+})
+
+test("ReactHost.Provider deduplicates concurrent async layers across sibling toReactComponents and passes through when nested", async () => {
+  class AsyncStore extends Context.Service<AsyncStore, { readonly id: number }>()("test/ProviderAsyncStore") {}
+  let acquires = 0
+  let releases = 0
+  let releaseReady!: () => void
+  const ready = new Promise<void>((resolve) => { releaseReady = resolve })
+
+  const AsyncStoreLayer = Layer.effect(
+    AsyncStore,
+    Effect.acquireRelease(
+      Effect.promise(() => ready).pipe(
+        Effect.andThen(Effect.sync(() => {
+          acquires++
+          return { id: acquires }
+        }))
+      ),
+      () => Effect.sync(() => { releases++ })
+    )
+  )
+
+  const Msg = UiSchema.TaggedEnum({ Loaded: { id: Schema.Number } })
+
+  const Consumer = React.component({
+    name: "ProviderAsyncConsumer",
+    props: Schema.Struct({ name: Schema.String }),
+    model: Schema.Number,
+    message: Msg
+  }).make({
+    init: () => 0,
+    subscriptions: () => [
+      Subscription.make(
+        "read-provider-async",
+        Stream.unwrap(Effect.map(AsyncStore, (s) => Stream.succeed(Msg.Loaded({ id: s.id }))))
+      )
+    ],
+    update: { Loaded: (_, { id }) => id },
+    view: (h, id) => h.span.props({ "data-consumer": h.props.name }).children(`${h.props.name}=${id}`)
+  })
+
+  const EmbeddedConsumer = ReactHost.toReactComponent(Consumer, ({ name }) => name, AsyncStoreLayer)
+
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+
+  try {
+    await act(async () => {
+      root.render(
+        createElement(
+          ReactHost.Provider,
+          null,
+          createElement(Suspense, { fallback: "LoadingA" }, createElement(EmbeddedConsumer, { name: "a" })),
+          // A nested Provider reuses the enclosing provider's MemoMap.
+          createElement(
+            ReactHost.Provider,
+            null,
+            createElement(Suspense, { fallback: "LoadingB" }, createElement(EmbeddedConsumer, { name: "b" }))
+          )
+        )
+      )
+      await flush()
+    })
+
+    expect(element.textContent).toBe("LoadingALoadingB")
+
+    await act(async () => {
+      releaseReady()
+      await flush()
+    })
+
+    expect(acquires).toBe(1)
+    expect(releases).toBe(0)
+    expect(element.querySelector('[data-consumer="a"]')?.textContent).toBe("a=1")
+    expect(element.querySelector('[data-consumer="b"]')?.textContent).toBe("b=1")
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await flush()
+    })
+    element.remove()
+  }
+  expect(releases).toBe(1)
+})
+
+test("ReactHost.Provider shares MemoMap layers between a nested toReactComponent and an outer sibling regardless of mount order", async () => {
+  class SharedStore extends Context.Service<SharedStore, { readonly id: number }>()("test/UncleNephewSharedStore") {}
+  let acquires = 0
+  let releases = 0
+  const SharedLayer = Layer.effect(
+    SharedStore,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        acquires++
+        return { id: acquires }
+      }),
+      () => Effect.sync(() => { releases++ })
+    )
+  )
+
+  const Msg = UiSchema.TaggedEnum({ Loaded: { id: Schema.Number } })
+  const Leaf = React.component({
+    name: "UncleNephewLeaf",
+    props: Schema.Struct({ slot: Schema.String }),
+    model: Schema.Number,
+    message: Msg
+  }).make({
+    init: () => 0,
+    subscriptions: () => [
+      Subscription.make(
+        "read-shared-store",
+        Stream.unwrap(Effect.map(SharedStore, (store) => Stream.succeed(Msg.Loaded({ id: store.id }))))
+      )
+    ],
+    update: { Loaded: (_, { id }) => id },
+    view: (h, id) => h.span.props({ "data-slot": h.props.slot }).children(`${h.props.slot}=${id}`)
+  })
+
+  const EmbeddedLeaf = ReactHost.toReactComponent(Leaf, ({ slot }) => slot, SharedLayer)
+
+  function PlainBridge() {
+    return createElement("div", null, createElement(EmbeddedLeaf, { slot: "nested" }))
+  }
+
+  // Outer does not depend on SharedLayer; it must still forward the enclosing Provider's MemoMap without forking.
+  const Outer = React.component({
+    name: "UncleNephewOuter",
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => h.section.children(h.el(PlainBridge))
+  })
+  const EmbeddedOuter = ReactHost.toReactComponent(Outer, () => "outer", Layer.empty)
+
+  function App() {
+    const [showOuter, setShowOuter] = useState(true)
+    const [showSibling, setShowSibling] = useState(false)
+    return createElement(
+      ReactHost.Provider,
+      null,
+      createElement("button", { type: "button", id: "show-sibling", onClick: () => setShowSibling(true) }, "show"),
+      createElement("button", { type: "button", id: "hide-outer", onClick: () => setShowOuter(false) }, "hide-outer"),
+      createElement("button", { type: "button", id: "hide-sibling", onClick: () => setShowSibling(false) }, "hide-sibling"),
+      showOuter ? createElement(EmbeddedOuter) : null,
+      showSibling ? createElement(EmbeddedLeaf, { slot: "sibling" }) : null
+    )
+  }
+
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+
+  try {
+    await act(async () => {
+      root.render(createElement(App))
+      await flush()
+    })
+
+    // Nested leaf mounted first and wrote SharedLayer into the Provider's MemoMap.
+    expect(acquires).toBe(1)
+    expect(releases).toBe(0)
+    expect(element.querySelector('[data-slot="nested"]')?.textContent).toBe("nested=1")
+
+    // Mounting the outer sibling later reuses the same SharedLayer built by the nested leaf.
+    await act(async () => {
+      ;(element.querySelector("#show-sibling") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(acquires).toBe(1)
+    expect(releases).toBe(0)
+    expect(element.querySelector('[data-slot="sibling"]')?.textContent).toBe("sibling=1")
+
+    // Unmounting Outer (and its nested leaf) keeps SharedLayer alive for the outer sibling.
+    await act(async () => {
+      ;(element.querySelector("#hide-outer") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(element.querySelector('[data-slot="nested"]')).toBeNull()
+    expect(releases).toBe(0)
+
+    // Unmounting the last consumer releases SharedLayer.
+    await act(async () => {
+      ;(element.querySelector("#hide-sibling") as HTMLButtonElement).click()
+      await flush()
+    })
+    expect(element.querySelector('[data-slot="sibling"]')).toBeNull()
+    expect(releases).toBe(1)
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await flush()
+    })
+    element.remove()
   }
 })

@@ -10,16 +10,21 @@ import {
   makeInternalHost,
   makeToReactComponent,
   mountWithRenderEffect,
+  Provider,
   type EmbeddedProps,
   type MountOptions,
+  type ProviderProps,
   type ReactRoot,
   type Render,
   type ToReactComponentOptions
 } from "./internal/host.js"
 
+export { Provider }
+
 export type {
   EmbeddedProps,
   MountOptions,
+  ProviderProps,
   ReactRoot,
   Render,
   ToReactComponentOptions

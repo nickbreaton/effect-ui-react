@@ -4,10 +4,8 @@ import { ReactHost } from "effect-ui-react"
 import { Counter } from "./Counter"
 import { Tap } from "./haptics"
 
-// Expo renders a root React component; the host's `Root` is that component
-// and the Effect tree mounts into it.
-const host = ReactHost.makeHost()
-
-ReactHost.mount(Counter, {}, host).pipe(Layer.provide(Tap.layer), Layer.launch, Effect.runFork)
-
-registerRootComponent(host.Root)
+// Expo registers a root React component; `ReactHost.mount` owns the Effect
+// lifecycle and hands the mounted root element to `registerRootComponent`.
+ReactHost.mount(Counter, {}, (element) => {
+  registerRootComponent(() => element)
+}).pipe(Layer.provide(Tap.layer), Layer.launch, Effect.runFork)

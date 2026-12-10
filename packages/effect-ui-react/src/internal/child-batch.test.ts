@@ -2,13 +2,13 @@
 import { act, Children, createElement, Fragment, isValidElement, useState, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test } from "vitest"
-import { makeHost } from "../ReactHost"
+import { makeInternalHost } from "./host"
 import { CHILD_BATCH_THRESHOLD } from "./child-batch"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 test.each([true, false])("insertions preserve state, DOM nodes and refs (initially empty: %s)", async (initiallyEmpty) => {
-  const { host, container, Root } = makeHost()
+  const { host, container, Root } = makeInternalHost()
   const element = document.createElement("div")
   const root = createRoot(element)
   const refEvents: string[] = []
@@ -97,7 +97,7 @@ test.each([true, false])("insertions preserve state, DOM nodes and refs (initial
 })
 
 test("React components keep receiving their original direct children", async () => {
-  const { host, container, Root } = makeHost()
+  const { host, container, Root } = makeInternalHost()
   const element = document.createElement("div")
   const root = createRoot(element)
   const seen: ReactNode[][] = []
@@ -129,7 +129,7 @@ test("React components keep receiving their original direct children", async () 
 })
 
 test("large replacement batches into a keyed Fragment and preserves surviving child state across edits", async () => {
-  const { host, container, Root } = makeHost()
+  const { host, container, Root } = makeInternalHost()
   const element = document.createElement("div")
   const root = createRoot(element)
   function Counter({ id }: { id: string }) {

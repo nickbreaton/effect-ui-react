@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Renderer, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Effect, Exit, Schema, Scope } from "effect"
 import { act, createElement, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
@@ -187,7 +187,6 @@ test("nitro-ui List bridges Effect UI child components, elements, static rendere
       )
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -195,15 +194,10 @@ test("nitro-ui List bridges Effect UI child components, elements, static rendere
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(Screen, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -290,7 +284,6 @@ test("nitro-ui List bridges refreshControl.onRefresh into Effect UI messages wit
       )
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -298,15 +291,10 @@ test("nitro-ui List bridges refreshControl.onRefresh into Effect UI messages wit
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(Screen, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

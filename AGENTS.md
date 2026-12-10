@@ -87,10 +87,11 @@ When building higher-level components to be directly consumed, follow the `effec
 
 # React host and synchronization conventions
 
+- Name library helpers for the tree they appear in: `EffectUI.<Role>` (or `EffectUI(<Name>)` when wrapping one Effect component) as React components and contexts, `React.<Role>` as Effect UI components, while boundaries keep the Effect component's own name.
 - Avoid `useRef`, `useEffect`, and `useLayoutEffect` in the React host and bridge.
   Subscribe React components to Effect UI state strictly with `useSyncExternalStore`.
   The only explicitly approved exception is the isomorphic `useLayoutEffect` in
-  `packages/effect-ui-react/src/ReactHost.ts` that invokes post-commit hooks
+  `packages/effect-ui-react/src/internal/host.ts` that invokes post-commit hooks
   (such as controlled input caret restoration in `effect-ui-react/dom`) and resolves
   `React.Host.afterCommit` waiters. Confirm with the user before introducing any
   additional exception.

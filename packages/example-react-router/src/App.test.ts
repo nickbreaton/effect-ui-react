@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
-import { act, createElement } from "react"
+import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router"
 import { expect, test } from "vitest"
@@ -136,18 +136,23 @@ test("React Router mounts nested Effect UI routes via h.component, navigates via
 })
 
 test("SSR renderToStaticMarkup renders matched React Router Effect UI route", async () => {
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
 
   try {
+    let html = ""
     await Effect.runPromise(
-      ReactHost.mountEffect(MemoryRouterApp, { initialEntry: "/about" }, host).pipe(
+      ReactHost.mountEffect(
+        MemoryRouterApp,
+        { initialEntry: "/about" },
+        (element) => {
+          html = renderToStaticMarkup(element)
+        }
+      ).pipe(
         Effect.provide(NotesHandlersLayer),
         Effect.provideService(Scope.Scope, scope)
       )
     )
 
-    const html = renderToStaticMarkup(createElement(host.Root))
     expect(html).toContain("effect-ui-react + react-router")
     expect(html).toContain('data-page="about"')
     expect(html).toContain("Built with effect-ui-react and React Router v7.")

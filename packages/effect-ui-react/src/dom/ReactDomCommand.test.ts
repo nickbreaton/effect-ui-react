@@ -6,7 +6,7 @@ import { Effect, Exit, Layer, Option, Schema, Scope } from "effect"
 import { StrictMode, act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test, vi } from "vitest"
-import { React } from "../index"
+import { React, ReactHost } from "../index"
 import { ReactDomCommand, ReactDomHost } from "./index"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -121,20 +121,11 @@ test("HtmlCommand refs work on HTML elements, React components, keyed lists, and
     toJSON: () => ({})
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(RefApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    })
-  )
+  const layer = ReactDomHost.mount(RefApp, {}, element)
 
   try {
     await act(async () => {
@@ -195,21 +186,15 @@ test("ReactDomCommand.focus focuses a newly mounted element in the same update, 
       )
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(RevealApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const root = createRoot(element)
-      root.render(createElement(StrictMode, null, createElement(renderer.Root)))
-      yield* Effect.addFinalizer(() => Effect.sync(() => root.unmount()))
-    })
-  )
+  const layer = ReactHost.mount(RevealApp, {}, (rootElement) => {
+    const root = createRoot(element)
+    root.render(createElement(StrictMode, null, rootElement))
+    return () => root.unmount()
+  })
 
   try {
     await act(async () => {
@@ -275,20 +260,11 @@ test("ReactDomCommand.measure works on a newly mounted element in the same updat
     toJSON: () => ({})
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(MeasureNewApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    })
-  )
+  const layer = ReactDomHost.mount(MeasureNewApp, {}, element)
 
   try {
     await act(async () => {
@@ -343,20 +319,11 @@ test("updating props and running ReactDomCommand.Select on an already-mounted in
       )
   })
 
-  const renderer = ReactDomHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* Renderer.mount(UpdateAndSelectApp, {}, renderer.container).pipe(
-        Effect.provide(renderer.layer)
-      )
-      const unmount = renderer.renderInto(element)
-      yield* Effect.addFinalizer(() => Effect.sync(unmount))
-    })
-  )
+  const layer = ReactDomHost.mount(UpdateAndSelectApp, {}, element)
 
   try {
     await act(async () => {

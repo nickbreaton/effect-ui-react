@@ -16,8 +16,10 @@ import {
   ComponentSymbol,
   containsComponentMarker,
   createBridgedEffectComponent,
-  createRenderBridgeEntry
+  createRenderBridgeEntry,
+  ReactHostContext
 } from "./react-component-bridge"
+import { makeInternalHost } from "./host"
 import { React, ReactHost } from "../index"
 import { ReactDomCommand, ReactDomHost } from "../dom/index"
 
@@ -570,15 +572,16 @@ test("SSR renderToStaticMarkup renders bridged h.component and internal componen
       )
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   try {
+    let html = ""
     await Effect.runPromise(
-      ReactHost.mountEffect(SsrApp, {}, host).pipe(
+      ReactHost.mountEffect(SsrApp, {}, (element) => {
+        html = renderToStaticMarkup(element)
+      }).pipe(
         Effect.provideService(Scope.Scope, scope)
       )
     )
-    const html = renderToStaticMarkup(createElement(host.Root))
     expect(html).toBe(
       "<div><main><article>page:/docs</article><footer>foot:footer</footer></main><main><article>page:wrapped:/about</article><footer>foot:footer</footer></main></div>"
     )
@@ -608,11 +611,11 @@ test.each(["component", "render"] as const)("direct root %s bridges update props
   const Wrapper = kind === "component"
     ? createBridgedEffectComponent(Counter)
     : createRenderBridgeEntry((h, props) => Counter(h, { props })).Wrapper
-  const host = ReactHost.makeHost()
+  const host = makeInternalHost()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   const root = createRoot(element)
-  const tree = (label: string) => createElement(host.Root, null, createElement(Wrapper, { label }))
+  const tree = (label: string) => createElement(ReactHostContext.Provider, { value: host.bridge }, createElement(Wrapper, { label }))
   try {
     await Effect.runPromise(Layer.buildWithScope(host.layer, scope))
     expect(renderToStaticMarkup(tree("server"))).toBe("<button>server:0</button>")
@@ -660,7 +663,7 @@ test("standalone React bridges inherit app services and references and close wit
     )))],
     view: (h) => h.span.children("Child")
   }).pipe(Component.provide(layer))
-  const host = ReactHost.makeHost()
+  const host = makeInternalHost()
   const scope = Scope.makeUnsafe()
   const element = document.createElement("div")
   const root = createRoot(element)
@@ -670,7 +673,12 @@ test("standalone React bridges inherit app services and references and close wit
     ))
     const BridgedChild = createBridgedEffectComponent(Child)
     await act(async () => {
-      root.render(createElement(host.Root, null, createElement(BridgedChild), createElement(BridgedChild)))
+      root.render(createElement(
+        ReactHostContext.Provider,
+        { value: host.bridge },
+        createElement(BridgedChild),
+        createElement(BridgedChild)
+      ))
     })
     expect(element.textContent).toBe("ChildChild")
     expect(builds).toBe(1)

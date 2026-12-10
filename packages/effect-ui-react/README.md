@@ -219,6 +219,105 @@ const App = React.component({
 })
 ```
 
+### Embedding in React
+
+Use `toReactComponent` (`ReactDomHost.toReactComponent` in the browser, or `ReactHost.toReactComponent` for other React renderers) to turn an Effect UI component into a regular React component.
+
+Call `ReactDomHost.toReactComponent(Counter, layer)` once and render the returned component inside `<Suspense>` when the layer is asynchronous. Suspense retries use the returned component's identity to find its pending tree. If you render multiple instances of the same returned component concurrently, give each instance a stable, distinct ID through the `key` option.
+
+```ts
+const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, layer, {
+  key: (props) => props.id
+})
+```
+
+React's element `key` still controls reconciliation. Change it to remount the instance.
+
+Embedded components share their parent's `Layer.MemoMap`, so services are built once and released when the last mounted component using them unmounts.
+
+#### Nested inside `mount`
+
+When a `toReactComponent` is rendered inside an Effect UI tree mounted with `mount` (or inside another `toReactComponent`), even across plain React components in between, it automatically inherits the enclosing `Layer.MemoMap`. Passing the same `CartLayer` reference reuses the existing service instance instead of building a second one:
+
+```tsx
+import { Effect, Layer, Schema } from "effect"
+import { React } from "effect-ui-react"
+import { ReactDomHost } from "effect-ui-react/dom"
+import { Suspense } from "react"
+import { CartBadge, CartLayer } from "./Cart"
+
+const EmbeddedCartBadge = ReactDomHost.toReactComponent(
+  CartBadge,
+  CartLayer
+)
+
+// Plain React component between the mounted root and the embedded component
+function LegacyHeader() {
+  return (
+    <header>
+      <Suspense fallback={<span>Loading…</span>}>
+        <EmbeddedCartBadge />
+      </Suspense>
+    </header>
+  )
+}
+
+const App = React.component({
+  name: "App",
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => h.div.children(h.el(LegacyHeader))
+})
+
+ReactDomHost.mount(App, {}, document.getElementById("root")!).pipe(
+  Layer.provide(CartLayer),
+  Layer.launch,
+  Effect.runFork
+)
+```
+
+#### Disparate embedded components with `ReactHost.Provider`
+
+When an existing React app renders multiple independent `toReactComponent` islands in separate parts of the tree without an enclosing `mount`, wrap a shared ancestor in `ReactHost.Provider` so they share the same `Layer.MemoMap`:
+
+```tsx
+import { Suspense } from "react"
+import { ReactHost } from "effect-ui-react"
+import { ReactDomHost } from "effect-ui-react/dom"
+import { CartBadge, CartDrawer, CartLayer } from "./Cart"
+
+const EmbeddedCartBadge = ReactDomHost.toReactComponent(
+  CartBadge,
+  CartLayer
+)
+
+const EmbeddedCartDrawer = ReactDomHost.toReactComponent(
+  CartDrawer,
+  CartLayer
+)
+
+export function ExistingReactApp() {
+  return (
+    <ReactHost.Provider>
+      <header>
+        <Suspense fallback={<span>Loading…</span>}>
+          <EmbeddedCartBadge />
+        </Suspense>
+      </header>
+      <main>Existing React page</main>
+      <aside>
+        <Suspense fallback={<span>Loading…</span>}>
+          <EmbeddedCartDrawer />
+        </Suspense>
+      </aside>
+    </ReactHost.Provider>
+  )
+}
+```
+
 ## API
 
 ### React.component and view helpers
@@ -242,6 +341,7 @@ const App = React.component({
 - **`mount`:** a scoped Layer; closing its scope unmounts the tree.
 - **`mountEffect`:** a scoped Effect returning the mounted `Renderer.Root`.
 - **`toReactComponent`:** turns an Effect UI component into a React component to embed in an existing React app.
+- **`ReactHost.Provider`:** provides a shared `Layer.MemoMap` to disparate `toReactComponent` subtrees so shared layers are built once and ref-counted across their scopes.
 
 ### Refs
 
@@ -264,6 +364,6 @@ For browser utilities outside rendering, import directly from `effect/ui/html`, 
 
 ### Advanced host integration
 
-- **`ReactHost.makeHost`:** creates a host with a React `Root`, virtual `container`, and renderer `layer` for manual mounting.
-- **`ReactDomHost.makeHost`:** adds browser services and `renderInto` / `hydrateInto`. Manage both React unmounting and the Effect scope.
+- **`ReactHost.mount` / `ReactHost.mountEffect`:** renderer-agnostic mounting into any React renderer via a `(element) => cleanup` callback.
+- **`ReactHost.toReactComponent`:** wraps an Effect UI component as a React component so React manages its lifecycle.
 - **`React.Host.afterCommit`:** waits for pending React commits before imperative work.

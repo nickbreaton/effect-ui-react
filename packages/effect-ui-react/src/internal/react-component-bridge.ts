@@ -257,6 +257,7 @@ export interface HostBridgeContext {
 }
 
 export const ReactHostContext = createContext<HostBridgeContext | undefined>(undefined)
+ReactHostContext.displayName = "EffectUI.HostContext"
 
 const shallowRecordEqual = Equivalence.Record(Equivalence.make<unknown>(Object.is))
 
@@ -356,8 +357,8 @@ export function createBridgedEffectComponent(
   const missingHostMessage = `effect-ui-react: <${name} /> must be rendered inside a ReactHost / ReactDomHost tree.`
   const Bridged = (reactProps: Record<string, unknown>) =>
     useHostBridge(target, reactProps, missingHostMessage)
-  Object.defineProperty(Bridged, "name", { value: name })
-  Bridged.displayName = name
+  Object.defineProperty(Bridged, "name", { value: `EffectUI(${name})` })
+  Bridged.displayName = `EffectUI(${name})`
   return Bridged
 }
 
@@ -392,7 +393,7 @@ export function createRenderBridgeEntry(
   const RenderBridged = (reactProps: Record<string, unknown>) =>
     useHostBridge(target, reactProps, missingHostMessage)
 
-  RenderBridged.displayName = "ReactComponentBridge"
+  RenderBridged.displayName = "EffectUI.Component"
   return {
     kind: "render",
     Wrapper: RenderBridged,
@@ -422,4 +423,4 @@ export function DynamicNodeBridge(props: DynamicNodeBridgeProps): ReactNode {
     "effect-ui-react: dynamic render callbacks with Effect UI child components or onMount require an owning ReactHost / ReactDomHost."
   )
 }
-DynamicNodeBridge.displayName = "DynamicNodeBridge"
+DynamicNodeBridge.displayName = "EffectUI.Render"

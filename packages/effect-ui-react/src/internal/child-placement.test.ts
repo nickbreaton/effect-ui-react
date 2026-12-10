@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import "../dom/intrinsics"
-import { Component, Renderer, Subscription, UiSchema, View } from "effect/ui"
+import { Component, Subscription, UiSchema, View } from "effect/ui"
 import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
 import { act, createElement, StrictMode, useState, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
@@ -113,7 +113,6 @@ test.each([false, true].flatMap((strict) =>
       )
     })
   })
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -123,11 +122,11 @@ test.each([false, true].flatMap((strict) =>
   }
   try {
     await act(async () => {
-      await Effect.runPromise(Renderer.mount(App, {}, host.container).pipe(
-        Effect.provide(host.layer), Effect.provideService(Scope.Scope, scope)
-      ))
-      const app = createElement(host.Root)
-      root.render(strict ? createElement(StrictMode, null, app) : app)
+      await Effect.runPromise(
+        ReactHost.mountEffect(App, {}, (app) => {
+          root.render(strict ? createElement(StrictMode, null, app) : app)
+        }).pipe(Scope.provide(scope))
+      )
     })
     expect(container.querySelector("#reports")?.textContent).toBe("A,B")
     expect(container.querySelector("#a")?.textContent).toBe("A:0:0")
@@ -271,7 +270,6 @@ test("user-defined shares owner preserves reads and $.send across h.component an
       })
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -279,15 +277,10 @@ test("user-defined shares owner preserves reads and $.send across h.component an
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(App, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(App, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -389,7 +382,6 @@ test("nested user-defined shares owner overrides its bridged subtree without aff
       })
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -397,15 +389,10 @@ test("nested user-defined shares owner overrides its bridged subtree without aff
 
   try {
     await act(async () => {
-      root.render(createElement(host.Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        Renderer.mount(App, {}, host.container).pipe(
-          Effect.provide(host.layer),
-          Effect.provideService(Scope.Scope, scope)
-        )
+        ReactHost.mountEffect(App, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -465,18 +452,17 @@ test("onPropsChange fires when a React host updates props on a bridged h.compone
     view: (h) => h.el(PropDriver).props({ Screen: h.component(Child) })
   })
 
-  const host = ReactHost.makeHost()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
   const root = createRoot(container)
   try {
     await act(async () => {
-      await Effect.runPromise(Renderer.mount(App, {}, host.container).pipe(
-        Effect.provide(host.layer),
-        Effect.provideService(Scope.Scope, scope)
-      ))
-      root.render(createElement(host.Root))
+      await Effect.runPromise(
+        ReactHost.mountEffect(App, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
+      )
     })
     const span = container.querySelector("#bridged-draft")
     expect(span?.textContent).toBe("first:0")

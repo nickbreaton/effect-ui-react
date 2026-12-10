@@ -89,6 +89,7 @@ export function mount<
  * Suspense retries reuse the pending tree by the returned React component's
  * identity. If you render multiple instances of that component concurrently,
  * pass `{ key: (props) => props.id }` with a stable, distinct ID for each.
+ * In development, ReactHost warns when two instances with the same key commit.
  * An instance keeps the key from its first render. Change React's element
  * key to remount it.
  *

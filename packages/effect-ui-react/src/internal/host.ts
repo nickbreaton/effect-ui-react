@@ -276,6 +276,18 @@ export const mountWithRenderEffect = Effect.fnUntraced(function* <
   return root
 })
 
+// Bundlers replace this expression without requiring Node types in the host.
+declare const process: { readonly env: { readonly NODE_ENV?: string } }
+
+function isDevelopment(): boolean {
+  try {
+    return process.env.NODE_ENV === "development"
+  } catch {
+    // Unbundled browsers may have no process global.
+    return false
+  }
+}
+
 export function makeToReactComponent<
   Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, E, RF = never
 >(
@@ -297,6 +309,7 @@ export function makeToReactComponent<
   // it. Instances rendered at the same time with the same key share it until
   // one claims it, and the others then start their own.
   const unclaimed = new Map<string | typeof Embedded, MountAttempt<Model, Msg, Props>>()
+  let committed = isDevelopment() ? new Set<string | typeof Embedded>() : undefined
 
   function Embedded(props: EmbeddedProps<Props>): ReactNode {
     const memoMap = useContext(MemoMapContext)
@@ -341,6 +354,18 @@ export function makeToReactComponent<
         attempt?.root?.setProps(next as Props)
       },
       subscribe: (listener: () => void) => {
+        if (committed !== undefined && listeners.size === 0) {
+          // Subscriptions start after commit, while suspended renders can be retried or abandoned.
+          if (committed.has(mountKey)) {
+            committed = undefined
+            console.warn(
+              `<${name} /> has multiple mounted instances with the same toReactComponent key. ` +
+                "Pass a stable, distinct options.key for each instance, such as { key: (props) => props.id }."
+            )
+          } else {
+            committed.add(mountKey)
+          }
+        }
         listeners.add(listener)
         if (!owned) {
           if (attempt !== undefined && attempt.memoMap === memoMap && unclaimed.get(mountKey) === attempt) {
@@ -357,6 +382,7 @@ export function makeToReactComponent<
         return () => {
           listeners.delete(listener)
           if (listeners.size > 0) return
+          committed?.delete(mountKey)
           // StrictMode, and Suspense revealing content again, unsubscribe and
           // resubscribe within one synchronous pass. Release the tree a tick
           // later only if nothing resubscribed, so those keep the same tree.

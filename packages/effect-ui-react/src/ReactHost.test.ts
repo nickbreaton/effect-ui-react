@@ -1840,6 +1840,33 @@ test("an embedded component mounts in StrictMode without errors or warnings, fol
   }
 })
 
+test.each([undefined, () => "shared"])("toReactComponent warns once when mounted instances share a key (%s)", async (key) => {
+  vi.stubEnv("NODE_ENV", "development")
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, Layer.empty, { key })
+  vi.unstubAllEnvs()
+  const root = createRoot(document.createElement("div"))
+  const warnings = vi.spyOn(console, "warn").mockImplementation(() => {})
+  const render = (...keys: ReadonlyArray<string>) => act(async () => {
+    root.render(createElement(StrictMode, null,
+      createElement(Suspense, { fallback: "Loading" }, keys.map((key) => createElement(Embedded, { key })))))
+  })
+
+  try {
+    await render("first")
+    await render("second")
+    expect(warnings).not.toHaveBeenCalled()
+
+    await render("second", "third")
+    expect(warnings).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("stable, distinct options.key"))
+
+    await render("second", "third", "fourth")
+    expect(warnings).toHaveBeenCalledTimes(1)
+  } finally {
+    await act(async () => root.unmount())
+    warnings.mockRestore()
+  }
+})
+
 test("toReactComponent releases acquired services when mounting fails", async () => {
   let released = 0
   const layer = Layer.effectDiscard(Effect.gen(function* () {

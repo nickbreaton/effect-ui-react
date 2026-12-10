@@ -14,7 +14,7 @@ import {
   type ReactNode,
   type Ref as ReactRef
 } from "react"
-import type { IntrinsicProps, IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics.js"
+import type { IntrinsicProps, IntrinsicElements, VoidIntrinsicElements } from "../Intrinsics"
 import {
   ComponentRequirementsSymbol,
   ComponentSymbol,
@@ -28,7 +28,7 @@ import {
   isRenderMarker,
   type BridgedComponent,
   type ComponentPropMarker
-} from "./react-component-bridge.js"
+} from "./react-component-bridge"
 
 const isEffectRef = (value: unknown): value is Renderer.Ref<unknown> =>
   Predicate.isObject(value) &&

@@ -1,6 +1,6 @@
 import type { JSX } from "react"
 
-declare module "../Intrinsics.js" {
+declare module "effect-ui-react/intrinsics" {
   interface IntrinsicProps {
     readonly [key: `data-${string}`]: unknown
   }

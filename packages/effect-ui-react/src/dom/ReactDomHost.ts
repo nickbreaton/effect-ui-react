@@ -10,8 +10,8 @@ import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
 import { createElement, type ComponentType } from "react"
 import { createRoot, hydrateRoot } from "react-dom/client"
-import type * as React from "../React.js"
-import * as ReactHost from "../ReactHost.js"
+import type * as React from "../React"
+import * as ReactHost from "../ReactHost"
 
 interface PendingSelection {
   readonly element: HTMLInputElement | HTMLTextAreaElement

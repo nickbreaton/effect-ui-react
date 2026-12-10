@@ -3,15 +3,8 @@
   "version": "0.4.1",
   "type": "module",
   "sideEffects": false,
-  "exports": {
-    ".": "./src/index.ts",
-    "./dom": "./src/dom/index.ts",
-    "./dom/server": "./src/dom/server/index.ts",
-    "./intrinsics": "./src/Intrinsics.ts",
-    "./internal/*": "./src/internal/*.ts"
-  },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "tsdown",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "prepack": "pnpm run build",
@@ -26,6 +19,7 @@
     "happy-dom": "^21.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tsdown": "0.23.9",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
@@ -49,10 +43,22 @@
   ],
   "files": [
     "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.typecheck.ts",
+    "README.md",
+    "LICENSE",
     "CHANGELOG.md"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./dom": "./src/dom/index.ts",
+    "./dom/server": "./src/dom/server/index.ts",
+    "./intrinsics": "./src/Intrinsics.ts",
+    "./internal/*": "./src/internal/*.ts"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/",

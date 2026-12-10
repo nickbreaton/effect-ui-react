@@ -1,4 +1,4 @@
-// Compile-time checks run by `pnpm build`; this file is not imported by the app.
+// Compile-time checks run by `pnpm check`; this file is not imported by the app.
 import { Layer, Schema } from "effect"
 import { createElement } from "react"
 import * as React from "../React"

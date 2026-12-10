@@ -4,9 +4,9 @@ import { Effect, Layer, Schema } from "effect"
 import { act, createElement, Suspense, type ComponentType } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test } from "vitest"
-import { React, ReactHost } from "./index.js"
-import { ReactDomHost } from "./dom/index.js"
-import { ReactDomServer } from "./dom/server/index.js"
+import { React, ReactHost } from "./index"
+import { ReactDomHost } from "./dom/index"
+import { ReactDomServer } from "./dom/server/index"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

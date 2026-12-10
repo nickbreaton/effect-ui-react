@@ -32,7 +32,7 @@ import {
   type ReactNode
 } from "react"
 import { jsx, jsxs } from "react/jsx-runtime"
-import * as React from "./React.js"
+import * as React from "./React"
 import {
   makeListeners,
   makeSource,
@@ -49,11 +49,11 @@ import {
   type HostBridgeContext,
   type Source,
   type SubtreeHandle
-} from "./internal/react-component-bridge.js"
-import { Placements, makePlacementBridge, type PlacementHandle } from "./internal/child-placement.js"
-import { renderView } from "./internal/render-view.js"
-import { type EventBinding, type EventHandlerCache, makeEventBinding, toReactElement } from "./internal/to-react-element.js"
-import { batchReplacedChildren } from "./internal/child-batch.js"
+} from "./internal/react-component-bridge"
+import { Placements, makePlacementBridge, type PlacementHandle } from "./internal/child-placement"
+import { renderView } from "./internal/render-view"
+import { type EventBinding, type EventHandlerCache, makeEventBinding, toReactElement } from "./internal/to-react-element"
+import { batchReplacedChildren } from "./internal/child-batch"
 
 const useIsomorphicLayoutEffect =
   typeof globalThis !== "undefined" && "document" in globalThis ? useLayoutEffect : useEffect

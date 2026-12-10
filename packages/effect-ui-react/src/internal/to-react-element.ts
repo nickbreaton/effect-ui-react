@@ -23,7 +23,7 @@ import {
   type RenderBridgeCacheEntry,
   type ComponentMarker,
   type RenderMarker
-} from "./react-component-bridge.js"
+} from "./react-component-bridge"
 
 export type EventHandlerCache = Record<string, (...args: ReadonlyArray<any>) => void>
 

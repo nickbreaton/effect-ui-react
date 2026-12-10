@@ -1,7 +1,7 @@
 import type * as Component from "effect/ui/Component"
 import * as View from "effect/ui/View"
 import * as Schema from "effect/Schema"
-import { externalStore, type ExternalStore } from "./external-store.js"
+import { externalStore, type ExternalStore } from "./external-store"
 import {
   makeListeners,
   makeSource,
@@ -10,7 +10,7 @@ import {
   type EffectComponentAny,
   type HostBridgeContext,
   type SubtreeHandle
-} from "./react-component-bridge.js"
+} from "./react-component-bridge"
 
 export interface PlacementHandle extends SubtreeHandle {
   readonly attach: (store: BoundaryStore | undefined) => void

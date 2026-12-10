@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
-import type { ComponentType } from "react"
+import { createElement, StrictMode, type ComponentType } from "react"
 import { createRoot, hydrateRoot } from "react-dom/client"
 import type * as React from "../React.js"
 import type * as ReactHost from "../ReactHost.js"
@@ -158,7 +158,7 @@ export function mountEffect<
     () => makeDomHost(element.ownerDocument ?? undefined),
     (rootElement) => {
       const root = createRoot(element)
-      root.render(rootElement)
+      root.render(createElement(StrictMode, null, rootElement))
       return () => root.unmount()
     },
     options
@@ -246,7 +246,7 @@ export function hydrateEffect<
     props,
     () => makeDomHost(("documentElement" in element ? element : element.ownerDocument) ?? undefined),
     (rootElement) => {
-      const root = hydrateRoot(element, rootElement)
+      const root = hydrateRoot(element, createElement(StrictMode, null, rootElement))
       return () => root.unmount()
     },
     options

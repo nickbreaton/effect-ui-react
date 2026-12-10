@@ -313,3 +313,36 @@ test("toReactComponent throws a failed Layer to the nearest error boundary", asy
     element.remove()
   }
 })
+
+test("ReactDomHost.mount wraps rendered trees in React StrictMode", async () => {
+  let renders = 0
+  function Probe() {
+    renders++
+    return createElement("span", null, "probe")
+  }
+  const App = React.component({
+    name: "StrictProbeApp",
+    model: Schema.Void,
+    message: Schema.Never
+  }).make({
+    init: () => undefined,
+    update: {},
+    view: (h) => h.el(Probe)
+  })
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  document.body.append(element)
+  try {
+    await act(async () => {
+      await Effect.runPromise(ReactDomHost.mountEffect(App, {}, element).pipe(Scope.provide(scope)))
+    })
+    expect(element.textContent).toBe("probe")
+    // In development builds, React StrictMode double-invokes component render bodies.
+    expect(renders).toBe(2)
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+    element.remove()
+  }
+})

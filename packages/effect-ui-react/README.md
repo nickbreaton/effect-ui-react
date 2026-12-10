@@ -264,5 +264,6 @@ For browser utilities outside rendering, import directly from `effect/ui/html`, 
 
 ### Advanced host integration
 
-- **`ReactHost.makeRoot`:** creates a renderer-agnostic React root component to hand to a custom React renderer (Expo, Raycast, NitroUI) and mount into with `ReactHost.mount` or `ReactHost.mountEffect`.
+- **`ReactHost.mount` / `ReactHost.mountEffect`:** renderer-agnostic mounting into any React renderer via a `(element) => cleanup` callback, tying both the Effect tree and React's unmount to the same `Scope`.
+- **`ReactHost.toReactComponent`:** turns an Effect UI component into a top-level or embedded React component for custom renderers (Expo, Raycast, NitroUI) or existing React apps.
 - **`React.Host.afterCommit`:** waits for pending React commits before imperative work.

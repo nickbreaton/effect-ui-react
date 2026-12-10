@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { UiSchema } from "effect/ui"
 import { Effect, Exit, Schema, Scope } from "effect"
-import { act, createElement } from "react"
+import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 import { React, ReactHost } from "effect-ui-react"
@@ -70,7 +70,6 @@ test("Image and MaskedView render props, maskElement, children, and Gesture reco
       )
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -78,12 +77,10 @@ test("Image and MaskedView render props, maskElement, children, and Gesture reco
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(Screen, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

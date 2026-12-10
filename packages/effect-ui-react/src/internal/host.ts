@@ -27,7 +27,6 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentType,
-  type FunctionComponent,
   type ReactElement,
   type ReactPromise,
   type ReactNode
@@ -60,9 +59,6 @@ const useIsomorphicLayoutEffect =
   typeof globalThis !== "undefined" && "document" in globalThis ? useLayoutEffect : useEffect
 
 const HostNodeBrand = Symbol.for("effect-ui-react/host-node")
-const HostInternalSymbol = Symbol.for("effect-ui-react/host-internal")
-
-export const RootTypeId: unique symbol = Symbol.for("effect-ui-react/ReactHost/Root") as never
 
 const isHostNode = Predicate.hasProperty(HostNodeBrand) as Predicate.Refinement<unknown, HostNode>
 
@@ -135,24 +131,24 @@ export interface RootProps {
   readonly children?: ReactNode
 }
 
-export interface Root extends FunctionComponent<RootProps> {
-  readonly [RootTypeId]: typeof RootTypeId
-}
-
-export interface RootOptions {
-  /** Optional head sink invoked whenever Effect UI folds document/host head entries. */
-  readonly head?: ((head: unknown) => void) | undefined
-}
+/**
+ * Callback handed to `ReactHost.mount` / `ReactHost.mountEffect` that renders
+ * the mounted React element into a target renderer and optionally returns a
+ * cleanup function run when the mount's `Scope` closes.
+ */
+export type Render = (element: ReactElement) => (() => void) | void
 
 /**
  * Extensibility hooks for renderer-specific adapters (such as `effect-ui-react/dom`
  * or `effect-ui-nitro`).
  */
-export interface InternalHostOptions extends RootOptions {
+export interface InternalHostOptions {
   /** Called synchronously right before an event handler dispatches into Effect UI. */
   readonly onBeforeDispatch?: ((payload: unknown) => void) | undefined
   /** Called inside React's post-commit layout effect before resolving `React.Host.afterCommit` waiters. */
   readonly onAfterCommit?: (() => void) | undefined
+  /** Optional head sink invoked whenever Effect UI folds document/host head entries. */
+  readonly head?: ((head: unknown) => void) | undefined
   /** Controlled prop names; defaults to an empty set since React restores controlled inputs itself. */
   readonly controlled?: ReadonlySet<string> | undefined
   /** Extra scoped services merged into the host layer (such as browser document services). */
@@ -165,7 +161,7 @@ export interface InternalHost {
   readonly rawLayer: Layer.Layer<Renderer.Renderer | React.Host>
   readonly layer: Layer.Layer<Renderer.Renderer | React.Host>
   readonly container: HostNode
-  readonly Root: Root
+  readonly Root: ComponentType<RootProps>
   /** Attaches the live Effect `Context` so bridged `h.component` subtrees inherit app services. */
   readonly setContext: (context: Context.Context<any>) => void
 }
@@ -194,31 +190,17 @@ export type EmbeddedProps<Props> = [Props] extends [never] ? {}
   : [Props] extends [void | undefined] ? {}
   : Props
 
-export type ToReactComponentOptions<
-  Props,
+export interface ToReactComponentOptions<
   V extends View.Elements,
-  R = never,
-  E = never,
   RF = never,
   Events = unknown
-> = Omit<MountOptions<V, RF, Events>, "key"> & {
-  readonly key: (props: EmbeddedProps<Props>) => string
+> extends Omit<MountOptions<V, RF, Events>, "key"> {
   /**
    * How long a tree started by a render React never commits (an abandoned
    * transition, or a boundary removed while suspended) lives before it is
    * released; 30 seconds by default.
    */
   readonly releaseUnclaimedAfter?: Duration.Input | undefined
-} & ([Exclude<R | RF, React.Host>] extends [never]
-  ? { readonly layer?: Layer.Layer<never, E> | undefined }
-  : { readonly layer: Layer.Layer<Exclude<R | RF, React.Host>, E> })
-
-export function getInternalHost(root: Root): InternalHost {
-  const internal = (root as unknown as Record<symbol, unknown>)[HostInternalSymbol] as InternalHost | undefined
-  if (internal === undefined) {
-    throw new Error("effect-ui-react: expected a root created by ReactHost.makeRoot().")
-  }
-  return internal
 }
 
 /** Mounts into an internal host for the current Scope, inheriting application services. */
@@ -239,22 +221,44 @@ export const mountInternalEffect = Effect.fnUntraced(function* <
   ) as Effect.Effect<Renderer.Root<Model, Msg, Props>, never, Exclude<R | RF | RP, React.Host> | Scope.Scope>
 })
 
+/**
+ * Allocates a fresh internal host, mounts `component`, hands its root element
+ * to `render`, and registers any returned cleanup function on the current `Scope`.
+ */
+export const mountWithRenderEffect = Effect.fnUntraced(function* <
+  Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, RF = never, RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>,
+  createHost: () => InternalHost,
+  render: Render,
+  options?: MountOptions<V, RF, Events>
+): Effect.fn.Return<Renderer.Root<Model, Msg, Props>, never, Exclude<R | RF | RP, React.Host> | Scope.Scope> {
+  const internal = createHost()
+  const root = yield* mountInternalEffect(component, props, internal, options)
+  const cleanup = render(createElement(internal.Root))
+  if (typeof cleanup === "function") {
+    yield* Effect.addFinalizer(() => Effect.sync(cleanup))
+  }
+  return root
+})
+
 export function makeToReactComponent<
   Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, E, RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
-  options: ToReactComponentOptions<Props, V, R, E, RF, Events>,
+  key: (props: EmbeddedProps<Props>) => string,
+  layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
+  options: ToReactComponentOptions<V, RF, Events> | undefined,
   createHost: () => InternalHost
 ): ComponentType<EmbeddedProps<Props>> {
   const name = component.definition.name
-  const key = options.key
-  const layer = (options.layer ?? Layer.empty) as Layer.Layer<Exclude<R | RF, React.Host>, E>
-  const releaseUnclaimedAfter = options.releaseUnclaimedAfter ?? Duration.seconds(30)
+  const releaseUnclaimedAfter = options?.releaseUnclaimedAfter ?? Duration.seconds(30)
   const mountOptions: Omit<MountOptions<V, RF, Events>, "key"> = {
-    fallback: options.fallback,
-    query: options.query,
-    head: options.head,
-    onEmit: options.onEmit
+    fallback: options?.fallback,
+    query: options?.query,
+    head: options?.head,
+    onEmit: options?.onEmit
   }
   // A render that suspends before its first commit loses its state, so the
   // tree it starts waits here, by `key`, for the retry that commits and claims
@@ -1223,10 +1227,6 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   Object.defineProperty(RootComponent, "name", { value: "Root" })
   RootComponent.displayName = "Root"
 
-  const Root = RootComponent as unknown as Root
-  const internal: InternalHost = { host, reactHost, rawLayer, layer, container, Root, setContext }
-  Object.defineProperty(Root, RootTypeId, { value: RootTypeId })
-  Object.defineProperty(Root, HostInternalSymbol, { value: internal })
-
-  return internal
+  const Root: ComponentType<RootProps> = RootComponent
+  return { host, reactHost, rawLayer, layer, container, Root, setContext }
 }

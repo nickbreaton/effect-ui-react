@@ -187,7 +187,6 @@ test("nitro-ui List bridges Effect UI child components, elements, static rendere
       )
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -195,12 +194,10 @@ test("nitro-ui List bridges Effect UI child components, elements, static rendere
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(Screen, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -287,7 +284,6 @@ test("nitro-ui List bridges refreshControl.onRefresh into Effect UI messages wit
       )
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -295,12 +291,10 @@ test("nitro-ui List bridges refreshControl.onRefresh into Effect UI messages wit
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(Screen, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

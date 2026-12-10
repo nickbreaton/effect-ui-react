@@ -35,12 +35,8 @@ export function checkReactDomHostMount(container: HTMLElement) {
         )
   })
   ReactDomHost.mount(Widget, {}, container)
-
-  const Root = ReactHost.makeRoot()
-  createElement(Root)
-  ReactHost.mount(Widget, {}, Root)
-  // @ts-expect-error arbitrary React components are not ReactHost roots
-  ReactHost.mount(Widget, {}, Optional)
+  ReactHost.mount(Widget, {}, () => () => {})
+  ReactHost.mount(Widget, {}, () => undefined)
 }
 
 export function checkReactDomHostToReactComponent() {
@@ -71,23 +67,18 @@ export function checkReactDomHostToReactComponent() {
   })
 
   // React props are the component's props, or none when it takes none.
-  // `layer` is optional when the component has no service requirements.
-  const EmbeddedWidget = ReactDomHost.toReactComponent(Widget, { key: () => "widget" })
-  const EmbeddedLabeled = ReactDomHost.toReactComponent(Labeled, { key: ({ label }) => label })
-  const EmbeddedWithLayer = ReactDomHost.toReactComponent(NeedsGreeting, {
-    key: () => "greeting",
-    layer: ReadGreeting.toLayer(Effect.succeed(() => Effect.succeed("hi")))
-  })
+  const EmbeddedWidget = ReactDomHost.toReactComponent(Widget, () => "widget", Layer.empty)
+  const EmbeddedLabeled = ReactDomHost.toReactComponent(Labeled, ({ label }) => label, Layer.empty)
+  const EmbeddedWithLayer = ReactDomHost.toReactComponent(
+    NeedsGreeting,
+    () => "greeting",
+    ReadGreeting.toLayer(Effect.succeed(() => Effect.succeed("hi")))
+  )
   createElement(EmbeddedWidget)
   createElement(EmbeddedLabeled, { label: "Products" })
   createElement(EmbeddedWithLayer)
   // @ts-expect-error a component's required props are required in React too
   createElement(EmbeddedLabeled, {})
-  // @ts-expect-error layer is required when the component needs services
-  ReactDomHost.toReactComponent(NeedsGreeting, { key: () => "missing" })
-  ReactDomHost.toReactComponent(NeedsGreeting, {
-    key: () => "wrong",
-    // @ts-expect-error layer must satisfy the component's service requirements
-    layer: Layer.succeed(Other, { count: 1 })
-  })
+  // @ts-expect-error layer must satisfy the component's service requirements
+  ReactDomHost.toReactComponent(NeedsGreeting, () => "wrong", Layer.succeed(Other, { count: 1 }))
 }

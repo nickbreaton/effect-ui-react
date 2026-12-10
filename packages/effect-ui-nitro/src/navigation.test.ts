@@ -124,7 +124,6 @@ test("NavigationContainer and createStackNavigator bridge Effect UI screens with
       )
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -132,12 +131,10 @@ test("NavigationContainer and createStackNavigator bridge Effect UI screens with
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(App, {}, Root).pipe(
+        ReactHost.mountEffect(App, {}, (element) => {
+          root.render(element)
+        }).pipe(
           Effect.provideService(Greeting, { text: "hi" }),
           Scope.provide(scope)
         )

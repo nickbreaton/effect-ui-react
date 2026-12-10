@@ -571,15 +571,16 @@ test("SSR renderToStaticMarkup renders bridged h.component and internal componen
       )
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   try {
+    let html = ""
     await Effect.runPromise(
-      ReactHost.mountEffect(SsrApp, {}, Root).pipe(
+      ReactHost.mountEffect(SsrApp, {}, (element) => {
+        html = renderToStaticMarkup(element)
+      }).pipe(
         Effect.provideService(Scope.Scope, scope)
       )
     )
-    const html = renderToStaticMarkup(createElement(Root))
     expect(html).toBe(
       "<div><main><article>page:/docs</article><footer>foot:footer</footer></main><main><article>page:wrapped:/about</article><footer>foot:footer</footer></main></div>"
     )

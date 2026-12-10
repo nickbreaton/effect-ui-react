@@ -8,14 +8,14 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
-import { createElement, type ComponentType } from "react"
+import type { ComponentType } from "react"
 import { createRoot, hydrateRoot } from "react-dom/client"
 import type * as React from "../React.js"
 import type * as ReactHost from "../ReactHost.js"
 import {
   makeInternalHost,
   makeToReactComponent,
-  mountInternalEffect,
+  mountWithRenderEffect,
   type InternalHost
 } from "../internal/host.js"
 
@@ -97,14 +97,9 @@ export type ReactRoot<V> = ReactHost.ReactRoot<V>
 
 export type MountOptions<V extends View.Elements, RF = never, Events = unknown> = ReactHost.MountOptions<V, RF, Events>
 
-export type ToReactComponentOptions<
-  Props,
-  V extends View.Elements,
-  R = never,
-  E = never,
-  RF = never,
-  Events = unknown
-> = ReactHost.ToReactComponentOptions<Props, V, R, E, RF, Events> & {
+export interface ToReactComponentOptions<V extends View.Elements, RF = never, Events = unknown>
+  extends ReactHost.ToReactComponentOptions<V, RF, Events>
+{
   /** Target document for caret preservation and browser services; defaults to `globalThis.document`. */
   readonly document?: Document | undefined
 }
@@ -133,34 +128,6 @@ function makeDomHost(doc: Document | undefined): InternalHost {
   })
 }
 
-const attachDom = Effect.fnUntraced(function* <
-  Name extends string,
-  Props,
-  Model,
-  Msg,
-  Events,
-  R,
-  V extends View.Elements,
-  RF = never,
-  RP = never
->(
-  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
-  props: Component.PropsInput<Props, never, RP>,
-  doc: Document | null | undefined,
-  attach: (internal: InternalHost) => () => void,
-  options?: MountOptions<V, RF, Events>
-): Effect.fn.Return<
-  Renderer.Root<Model, Msg, Props>,
-  never,
-  Exclude<R | RF | RP, React.Host> | Scope.Scope
-> {
-  const internal = makeDomHost(doc ?? undefined)
-  const root = yield* mountInternalEffect(component, props, internal, options)
-  const unmount = attach(internal)
-  yield* Effect.addFinalizer(() => Effect.sync(unmount))
-  return root
-})
-
 /**
  * Mounts a React Effect UI component tree into `element` for the life of the
  * current `Scope`, returning its `Renderer.Root`.
@@ -185,13 +152,13 @@ export function mountEffect<
   never,
   Exclude<R | RF | RP, React.Host> | Scope.Scope
 > {
-  return attachDom(
+  return mountWithRenderEffect(
     component,
     props,
-    element.ownerDocument,
-    (internal) => {
+    () => makeDomHost(element.ownerDocument ?? undefined),
+    (rootElement) => {
       const root = createRoot(element)
-      root.render(createElement(internal.Root))
+      root.render(rootElement)
       return () => root.unmount()
     },
     options
@@ -224,11 +191,10 @@ export function mount<
 /**
  * Turns `component` into a React component an existing React app renders
  * anywhere, inside a `<Suspense>`. Each rendered instance starts its own Effect
- * tree, with browser services and the services `options.layer` builds (optional
- * when the component has no requirements), suspends while they build and the
- * tree mounts, and releases everything when React unmounts it. `options.key`
- * names each instance's tree; see `ReactHost.toReactComponent`. React props
- * become the component's props. Server rendering always shows the nearest
+ * tree, with browser services and the services `layer` builds, suspends while
+ * they build and the tree mounts, and releases everything when React unmounts
+ * it. `key` names each instance's tree; see `ReactHost.toReactComponent`. React
+ * props become the component's props. Server rendering always shows the nearest
  * `<Suspense>` fallback, and the client renders the tree.
  */
 export function toReactComponent<
@@ -239,13 +205,15 @@ export function toReactComponent<
   Events,
   R,
   V extends View.Elements,
-  E = never,
+  E,
   RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
-  options: ToReactComponentOptions<Props, V, R, E, RF, Events>
+  key: (props: ReactHost.EmbeddedProps<Props>) => string,
+  layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
+  options?: ToReactComponentOptions<V, RF, Events>
 ): ComponentType<ReactHost.EmbeddedProps<Props>> {
-  return makeToReactComponent(component, options, () => makeDomHost(options.document))
+  return makeToReactComponent(component, key, layer, options, () => makeDomHost(options?.document))
 }
 
 /**
@@ -273,12 +241,12 @@ export function hydrateEffect<
   never,
   Exclude<R | RF | RP, React.Host> | Scope.Scope
 > {
-  return attachDom(
+  return mountWithRenderEffect(
     component,
     props,
-    "documentElement" in element ? element : element.ownerDocument,
-    (internal) => {
-      const root = hydrateRoot(element, createElement(internal.Root))
+    () => makeDomHost(("documentElement" in element ? element : element.ownerDocument) ?? undefined),
+    (rootElement) => {
+      const root = hydrateRoot(element, rootElement)
       return () => root.unmount()
     },
     options

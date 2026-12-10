@@ -216,10 +216,7 @@ test("toReactComponent gives each rendered instance its own tree, suspending whi
       h.button.props({ type: "button", onClick: h.event(Msg.Clicked()) }).children(`${h.props.label} ${count}`)
   })
 
-  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, {
-    key: ({ label }) => label,
-    layer: Services
-  })
+  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, ({ label }) => label, Services)
   const app = (labels: ReadonlyArray<string>) => createElement(
     "main",
     null,
@@ -298,10 +295,7 @@ test("toReactComponent throws a failed Layer to the nearest error boundary", asy
     update: {},
     view: (h) => h.div
   })
-  const EmbeddedEmpty = ReactDomHost.toReactComponent(Empty, {
-    key: () => "empty",
-    layer: Failing
-  })
+  const EmbeddedEmpty = ReactDomHost.toReactComponent(Empty, () => "empty", Failing)
   const element = document.createElement("div")
   document.body.append(element)
   const reactRoot = createRoot(element)

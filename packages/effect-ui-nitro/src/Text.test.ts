@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { UiSchema } from "effect/ui"
 import { Effect, Exit, Schema, Scope } from "effect"
-import { act, createElement } from "react"
+import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 import { React, ReactHost } from "effect-ui-react"
@@ -79,7 +79,6 @@ test("Text, ScrollView, ScrollViewContent, and SafeAreaInset render props, child
       )
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -87,12 +86,10 @@ test("Text, ScrollView, ScrollViewContent, and SafeAreaInset render props, child
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(Screen, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

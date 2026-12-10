@@ -312,7 +312,6 @@ test("View gestureRecognizers reconciles in-place, disposes removed/unmounted re
       )
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -320,12 +319,10 @@ test("View gestureRecognizers reconciles in-place, disposes removed/unmounted re
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(Screen, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -466,7 +463,6 @@ test("View with empty or falsy gestureRecognizers attaches no mount", async () =
       })
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -474,12 +470,10 @@ test("View with empty or falsy gestureRecognizers attaches no mount", async () =
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(Screen, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -586,7 +580,6 @@ test("Gesture.pan axis lock wires, updates, and clears gestureRecognizerShouldBe
       )
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -594,12 +587,10 @@ test("Gesture.pan axis lock wires, updates, and clears gestureRecognizerShouldBe
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(Screen, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(Screen, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

@@ -113,7 +113,6 @@ test.each([false, true].flatMap((strict) =>
       )
     })
   })
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -123,9 +122,11 @@ test.each([false, true].flatMap((strict) =>
   }
   try {
     await act(async () => {
-      await Effect.runPromise(ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope)))
-      const app = createElement(Root)
-      root.render(strict ? createElement(StrictMode, null, app) : app)
+      await Effect.runPromise(
+        ReactHost.mountEffect(App, {}, (app) => {
+          root.render(strict ? createElement(StrictMode, null, app) : app)
+        }).pipe(Scope.provide(scope))
+      )
     })
     expect(container.querySelector("#reports")?.textContent).toBe("A,B")
     expect(container.querySelector("#a")?.textContent).toBe("A:0:0")
@@ -269,7 +270,6 @@ test("user-defined shares owner preserves reads and $.send across h.component an
       })
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -277,12 +277,10 @@ test("user-defined shares owner preserves reads and $.send across h.component an
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(App, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -384,7 +382,6 @@ test("nested user-defined shares owner overrides its bridged subtree without aff
       })
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -392,12 +389,10 @@ test("nested user-defined shares owner overrides its bridged subtree without aff
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(App, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })
@@ -457,15 +452,17 @@ test("onPropsChange fires when a React host updates props on a bridged h.compone
     view: (h) => h.el(PropDriver).props({ Screen: h.component(Child) })
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
   const root = createRoot(container)
   try {
     await act(async () => {
-      await Effect.runPromise(ReactHost.mountEffect(App, {}, Root).pipe(Scope.provide(scope)))
-      root.render(createElement(Root))
+      await Effect.runPromise(
+        ReactHost.mountEffect(App, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
+      )
     })
     const span = container.querySelector("#bridged-draft")
     expect(span?.textContent).toBe("first:0")

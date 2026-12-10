@@ -8,10 +8,6 @@ import type * as Scope from "effect/Scope"
 import { React, ReactHost } from "effect-ui-react"
 import { ColorSchemeProvider, type ColorSchemeRequirement } from "./ColorScheme"
 
-export const makeRoot = ReactHost.makeRoot
-export type Root = ReactHost.Root
-export type RootOptions = ReactHost.RootOptions
-
 /** Platform requirements installed by NitroHost.mount, in addition to the React host. */
 export type Provided = React.Host | ColorSchemeRequirement
 
@@ -26,7 +22,7 @@ function makePlatformRoot<
   RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactHost.ReactRoot<V>,
-  options?: ReactHost.MountOptions<V, RF, Events>
+  options?: Pick<ReactHost.MountOptions<V, RF, Events>, "fallback" | "onEmit">
 ) {
   return React.component({
     name: "NitroHost",
@@ -50,8 +46,10 @@ function makePlatformRoot<
 }
 
 /**
- * Mounts into `root` with NitroUI's platform providers for the life of the
- * current `Scope`. Use ReactHost directly to install platform providers explicitly.
+ * Mounts with NitroUI's platform providers for the life of the current `Scope`,
+ * handing the root React element to `render` and registering any returned
+ * cleanup function on the `Scope`. Use ReactHost directly to install platform
+ * providers explicitly instead.
  */
 export function mountEffect<
   Name extends string,
@@ -66,7 +64,7 @@ export function mountEffect<
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactHost.ReactRoot<V>,
   props: Component.PropsInput<Props, never, RP>,
-  root: ReactHost.Root,
+  render: ReactHost.Render,
   options?: ReactHost.MountOptions<V, RF, Events>
 ): Effect.Effect<
   Renderer.Root<null, never, Props>,
@@ -76,7 +74,7 @@ export function mountEffect<
   const PlatformRoot = makePlatformRoot(component, options)
   // The wrapper consumes only platform requirements. Application and props
   // requirements still belong to the caller, including those of its fallback.
-  return ReactHost.mountEffect(PlatformRoot, props as any, root, {
+  return ReactHost.mountEffect(PlatformRoot, props as any, render, {
     key: options?.key,
     query: options?.query,
     head: options?.head
@@ -101,8 +99,8 @@ export function mount<
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactHost.ReactRoot<V>,
   props: Component.PropsInput<Props, never, RP>,
-  root: ReactHost.Root,
+  render: ReactHost.Render,
   options?: ReactHost.MountOptions<V, RF, Events>
 ): Layer.Layer<never, never, Exclude<R | RF | RP, Provided>> {
-  return Layer.effectDiscard(mountEffect(component, props, root, options))
+  return Layer.effectDiscard(mountEffect(component, props, render, options))
 }

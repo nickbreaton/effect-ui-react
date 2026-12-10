@@ -105,7 +105,6 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
     update: ($) => $.model,
     view: (h) => ColorSchemeProvider(h, { view: () => RootApp(h, {}) })
   })
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
 
   const container = document.createElement("div")
@@ -117,10 +116,12 @@ test.each(["explicit", "host"] as const)("%s provider supplies live reads across
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
+      const render: ReactHost.Render = (element) => {
+        root.render(element)
+      }
       const Main = mode === "host"
-        ? NitroHost.mount(RootApp, {}, Root)
-        : ReactHost.mount(App, {}, Root)
+        ? NitroHost.mount(RootApp, {}, render)
+        : ReactHost.mount(App, {}, render)
       await Effect.runPromise(Layer.buildWithScope(Main, scope))
       await flush()
     })
@@ -180,7 +181,6 @@ test("ColorSchemeProvider discharges ColorScheme for ReactHost.mountEffect trees
       })
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -188,12 +188,10 @@ test("ColorSchemeProvider discharges ColorScheme for ReactHost.mountEffect trees
 
   try {
     await act(async () => {
-      root.render(createElement(Root))
-    })
-
-    await act(async () => {
       await Effect.runPromise(
-        ReactHost.mountEffect(Wrapper, {}, Root).pipe(Scope.provide(scope))
+        ReactHost.mountEffect(Wrapper, {}, (element) => {
+          root.render(element)
+        }).pipe(Scope.provide(scope))
       )
       await flush()
     })

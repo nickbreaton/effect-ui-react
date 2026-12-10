@@ -186,19 +186,15 @@ test("ReactDomCommand.focus focuses a newly mounted element in the same update, 
       )
   })
 
-  const Root = ReactHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   document.body.append(element)
 
-  const layer = Layer.effectDiscard(
-    Effect.gen(function*() {
-      yield* ReactHost.mountEffect(RevealApp, {}, Root)
-      const root = createRoot(element)
-      root.render(createElement(StrictMode, null, createElement(Root)))
-      yield* Effect.addFinalizer(() => Effect.sync(() => root.unmount()))
-    })
-  )
+  const layer = ReactHost.mount(RevealApp, {}, (rootElement) => {
+    const root = createRoot(element)
+    root.render(createElement(StrictMode, null, rootElement))
+    return () => root.unmount()
+  })
 
   try {
     await act(async () => {

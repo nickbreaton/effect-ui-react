@@ -19,8 +19,8 @@ export function checkColorSchemeRequirements() {
     update: ($) => $.model,
     view: (h) => h.span(h.reads.scheme)
   })
-  const Root = ReactHost.makeRoot()
-  const missingProvider = ReactHost.mount(Reader, {}, Root)
+  const render: ReactHost.Render = () => undefined
+  const missingProvider = ReactHost.mount(Reader, {}, render)
   expectTypeOf<Layer.Services<typeof missingProvider>>().toEqualTypeOf<ColorSchemeRequirement>()
 
   const App = React.component({
@@ -32,14 +32,14 @@ export function checkColorSchemeRequirements() {
     update: ($) => $.model,
     view: (h) => ColorSchemeProvider(h, { view: () => Reader(h, {}) })
   })
-  const platformProvided = NitroHost.mount(Reader, {}, Root)
+  const platformProvided = NitroHost.mount(Reader, {}, render)
   expectTypeOf<Layer.Services<typeof platformProvided>>().toEqualTypeOf<never>()
 
   class PropsService extends Context.Service<PropsService, { readonly name: string }>()("typecheck/PropsService") {}
   const serviceProps = Effect.map(PropsService, () => ({}))
-  const platformWithServices = NitroHost.mount(Reader, serviceProps, Root)
+  const platformWithServices = NitroHost.mount(Reader, serviceProps, render)
   expectTypeOf<Layer.Services<typeof platformWithServices>>().toEqualTypeOf<PropsService>()
 
-  const provided = ReactHost.mount(App, {}, Root)
+  const provided = ReactHost.mount(App, {}, render)
   expectTypeOf<Layer.Services<typeof provided>>().toEqualTypeOf<never>()
 }

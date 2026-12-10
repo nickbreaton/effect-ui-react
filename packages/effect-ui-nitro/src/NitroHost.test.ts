@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Subscription } from "effect/ui"
 import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
-import { act, createElement } from "react"
+import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeEach, expect, test, vi } from "vitest"
 import { React } from "effect-ui-react"
@@ -54,7 +54,6 @@ test("NitroHost preserves effectful props, application services, root events and
     update: ($, greeting) => $.set(greeting).emit(greeting),
     view: (h, greeting) => Text(h).children(`${h.props.label}/${greeting}/${h.reads.scheme}`)
   })
-  const Root = NitroHost.makeRoot()
   const scope = Effect.runSync(Scope.make())
   const container = document.createElement("div")
   document.body.appendChild(container)
@@ -63,12 +62,13 @@ test("NitroHost preserves effectful props, application services, root events and
   const Main = NitroHost.mount(
     App,
     Effect.map(Greeting, (service) => ({ label: service.text })),
-    Root,
+    (element) => {
+      root.render(element)
+    },
     { onEmit: (event) => { events.push(event) } }
   ).pipe(Layer.provide(GreetingLayer))
   try {
     await act(async () => {
-      root.render(createElement(Root))
       await Effect.runPromise(Layer.buildWithScope(Main, scope))
       await flush()
     })

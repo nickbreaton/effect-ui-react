@@ -1795,7 +1795,7 @@ test("an embedded component mounts in StrictMode without errors or warnings, fol
     update: { Incremented: ($) => $.model + 1 },
     view: (h, count) => h.button.props({ onClick: h.event(Message.Incremented()) }).children(`${h.props.label}: ${count}`)
   })
-  const EmbeddedCounter = ReactHost.toReactComponent(Counter, () => "counter", Layer.effectDiscard(Effect.acquireRelease(
+  const EmbeddedCounter = ReactHost.toReactComponent(Counter, Layer.effectDiscard(Effect.acquireRelease(
     Effect.promise(() => ready).pipe(Effect.andThen(Effect.sync(() => { acquired++ }))),
     () => Effect.sync(() => { released++ })
   )))
@@ -1846,7 +1846,7 @@ test("toReactComponent releases acquired services when mounting fails", async ()
     yield* Effect.acquireRelease(Effect.void, () => Effect.sync(() => { released++ }))
     return yield* Effect.fail("build failed")
   }))
-  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", layer)
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, layer)
   const element = document.createElement("div")
   const caught: Array<unknown> = []
   class Boundary extends ReactComponent<{ readonly children: ReactNode }, { readonly failed: boolean }> {
@@ -1889,7 +1889,7 @@ test("a tree whose render never commits is released after releaseUnclaimedAfter"
     )
     yield* Effect.never
   }))
-  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", layer, { releaseUnclaimedAfter: "30 millis" })
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, layer, { releaseUnclaimedAfter: "30 millis" })
   const element = document.createElement("div")
   const root = createRoot(element)
   await act(async () => {
@@ -1907,7 +1907,7 @@ test("a tree whose render never commits is released after releaseUnclaimedAfter"
 test("a transition that renders an embedded component waits for its tree to mount", async () => {
   let release!: () => void
   const ready = new Promise<void>((resolve) => { release = resolve })
-  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", Layer.effectDiscard(Effect.promise(() => ready)))
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, Layer.effectDiscard(Effect.promise(() => ready)))
   let show!: () => void
   function App() {
     const [visible, setVisible] = useState(false)
@@ -1941,7 +1941,7 @@ test("a transition that renders an embedded component waits for its tree to moun
 })
 
 test("an embedded component whose Layer needs nothing asynchronous renders without showing the fallback", async () => {
-  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "empty", Layer.empty)
+  const Embedded = ReactHost.toReactComponent(RuntimeAuditEmpty, Layer.empty)
   const element = document.createElement("div")
   const root = createRoot(element)
   const shown: Array<string> = []
@@ -2299,7 +2299,6 @@ test("ReactHost.mount shares MemoMap layers with a nested toReactComponent", asy
 
   const EmbeddedInner = ReactHost.toReactComponent(
     Inner,
-    () => "nested-inner",
     Layer.mergeAll(SharedLayer, ChildLayer)
   )
 
@@ -2441,7 +2440,6 @@ test.each([false, true])("two nested toReactComponents inside a traditional Reac
 
   const EmbeddedInner = ReactHost.toReactComponent(
     Inner,
-    () => "embedded-inner",
     Layer.mergeAll(SharedLayer, ChildLayer)
   )
 
@@ -2476,7 +2474,7 @@ test.each([false, true])("two nested toReactComponents inside a traditional Reac
       )
   })
 
-  const EmbeddedOuter = ReactHost.toReactComponent(Outer, () => "embedded-outer", SharedLayer)
+  const EmbeddedOuter = ReactHost.toReactComponent(Outer, SharedLayer)
 
   function TraditionalApp() {
     return createElement(
@@ -2544,8 +2542,8 @@ test("nested toReactComponent with a new async or failing layer suspends, releas
     })
   )
 
-  const EmbeddedAsync = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "nested-async", AsyncLayer)
-  const EmbeddedFailing = ReactHost.toReactComponent(RuntimeAuditEmpty, () => "nested-failing", FailingLayer)
+  const EmbeddedAsync = ReactHost.toReactComponent(RuntimeAuditEmpty, AsyncLayer)
+  const EmbeddedFailing = ReactHost.toReactComponent(RuntimeAuditEmpty, FailingLayer)
 
   class Boundary extends ReactComponent<{ readonly children: ReactNode }, { readonly failed: boolean }> {
     override state = { failed: false }
@@ -2580,7 +2578,7 @@ test("nested toReactComponent with a new async or failing layer suspends, releas
       )
   })
 
-  const EmbeddedOuter = ReactHost.toReactComponent(Outer, () => "outer-async-fail", Layer.empty)
+  const EmbeddedOuter = ReactHost.toReactComponent(Outer, Layer.empty)
   const element = document.createElement("div")
   document.body.append(element)
   const root = createRoot(element)
@@ -2666,9 +2664,8 @@ test("nested sibling toReactComponents share new MemoMap layers and forward onEm
   const emitted: Array<string> = []
   const EmbeddedLeaf = ReactHost.toReactComponent(
     Leaf,
-    ({ id }) => id,
     SiblingLayer,
-    { onEmit: (event) => { emitted.push(event.id) } }
+    { key: ({ id }) => id, onEmit: (event) => { emitted.push(event.id) } }
   )
 
   function PlainMiddle() {
@@ -2692,7 +2689,7 @@ test("nested sibling toReactComponents share new MemoMap layers and forward onEm
     view: (h) => h.div.children(h.el(PlainMiddle))
   })
 
-  const EmbeddedOuter = ReactHost.toReactComponent(Outer, () => "nested-sibling-outer", Layer.empty)
+  const EmbeddedOuter = ReactHost.toReactComponent(Outer, Layer.empty)
   const element = document.createElement("div")
   document.body.append(element)
   const root = createRoot(element)
@@ -2797,12 +2794,10 @@ test.each([false, true])("ReactHost.Provider lets disparate sibling toReactCompo
 
   const EmbeddedBadge = ReactHost.toReactComponent(
     Badge,
-    () => "badge",
     Layer.mergeAll(SharedStoreLayer, BadgeOnlyLayer)
   )
   const EmbeddedDrawer = ReactHost.toReactComponent(
     Drawer,
-    () => "drawer",
     SharedStoreLayer
   )
 
@@ -2908,7 +2903,7 @@ test("ReactHost.Provider deduplicates concurrent async layers across sibling toR
     view: (h, id) => h.span.props({ "data-consumer": h.props.name }).children(`${h.props.name}=${id}`)
   })
 
-  const EmbeddedConsumer = ReactHost.toReactComponent(Consumer, ({ name }) => name, AsyncStoreLayer)
+  const EmbeddedConsumer = ReactHost.toReactComponent(Consumer, AsyncStoreLayer, { key: ({ name }) => name })
 
   const element = document.createElement("div")
   document.body.append(element)
@@ -2986,7 +2981,7 @@ test("ReactHost.Provider shares MemoMap layers between a nested toReactComponent
     view: (h, id) => h.span.props({ "data-slot": h.props.slot }).children(`${h.props.slot}=${id}`)
   })
 
-  const EmbeddedLeaf = ReactHost.toReactComponent(Leaf, ({ slot }) => slot, SharedLayer)
+  const EmbeddedLeaf = ReactHost.toReactComponent(Leaf, SharedLayer, { key: ({ slot }) => slot })
 
   function PlainBridge() {
     return createElement("div", null, createElement(EmbeddedLeaf, { slot: "nested" }))
@@ -3002,7 +2997,7 @@ test("ReactHost.Provider shares MemoMap layers between a nested toReactComponent
     update: ($) => $.model,
     view: (h) => h.section.children(h.el(PlainBridge))
   })
-  const EmbeddedOuter = ReactHost.toReactComponent(Outer, () => "outer", Layer.empty)
+  const EmbeddedOuter = ReactHost.toReactComponent(Outer, Layer.empty)
 
   function App() {
     const [showOuter, setShowOuter] = useState(true)

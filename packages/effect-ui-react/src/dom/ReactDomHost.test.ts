@@ -216,7 +216,7 @@ test("toReactComponent gives each rendered instance its own tree, suspending whi
       h.button.props({ type: "button", onClick: h.event(Msg.Clicked()) }).children(`${h.props.label} ${count}`)
   })
 
-  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, ({ label }) => label, Services)
+  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, Services, { key: ({ label }) => label })
   const app = (labels: ReadonlyArray<string>) => createElement(
     "main",
     null,
@@ -295,7 +295,7 @@ test("toReactComponent throws a failed Layer to the nearest error boundary", asy
     update: {},
     view: (h) => h.div
   })
-  const EmbeddedEmpty = ReactDomHost.toReactComponent(Empty, () => "empty", Failing)
+  const EmbeddedEmpty = ReactDomHost.toReactComponent(Empty, Failing)
   const element = document.createElement("div")
   document.body.append(element)
   const reactRoot = createRoot(element)
@@ -375,7 +375,7 @@ test("ReactDomHost.mount shares MemoMap layers with a nested ReactDomHost.toReac
     update: { Loaded: (_, { id }) => id },
     view: (h, id) => h.span.props({ "data-child": "true" }).children(`child=${id}`)
   })
-  const EmbeddedChild = ReactDomHost.toReactComponent(Child, () => "dom-child", SharedLayer)
+  const EmbeddedChild = ReactDomHost.toReactComponent(Child, SharedLayer)
 
   function PlainWrapper() {
     return createElement("section", null, createElement(EmbeddedChild))
@@ -453,7 +453,7 @@ test("ReactHost.Provider lets disparate sibling ReactDomHost.toReactComponents s
     update: { Loaded: (_, { id }) => id },
     view: (h, id) => h.span.props({ "data-slot": h.props.slot }).children(`${h.props.slot}=${id}`)
   })
-  const EmbeddedIsland = ReactDomHost.toReactComponent(Island, ({ slot }) => slot, SharedLayer)
+  const EmbeddedIsland = ReactDomHost.toReactComponent(Island, SharedLayer, { key: ({ slot }) => slot })
 
   const element = document.createElement("div")
   document.body.append(element)
@@ -516,7 +516,7 @@ test("ReactHost.Provider shares MemoMap layers between a nested ReactDomHost.toR
     update: { Loaded: (_, { id }) => id },
     view: (h, id) => h.span.props({ "data-slot": h.props.slot }).children(`${h.props.slot}=${id}`)
   })
-  const EmbeddedLeaf = ReactDomHost.toReactComponent(Leaf, ({ slot }) => slot, SharedLayer)
+  const EmbeddedLeaf = ReactDomHost.toReactComponent(Leaf, SharedLayer, { key: ({ slot }) => slot })
 
   function PlainBridge() {
     return createElement("div", null, createElement(EmbeddedLeaf, { slot: "nested" }))
@@ -531,7 +531,7 @@ test("ReactHost.Provider shares MemoMap layers between a nested ReactDomHost.toR
     update: ($) => $.model,
     view: (h) => h.section.children(h.el(PlainBridge))
   })
-  const EmbeddedOuter = ReactDomHost.toReactComponent(Outer, () => "dom-outer", Layer.empty)
+  const EmbeddedOuter = ReactDomHost.toReactComponent(Outer, Layer.empty)
 
   const element = document.createElement("div")
   document.body.append(element)

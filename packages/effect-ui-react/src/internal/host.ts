@@ -195,8 +195,11 @@ export type EmbeddedProps<Props> = [Props] extends [never] ? {}
 export interface ToReactComponentOptions<
   V extends View.Elements,
   RF = never,
-  Events = unknown
+  Events = unknown,
+  Props = never
 > extends Omit<MountOptions<V, RF, Events>, "key"> {
+  /** Returns a stable, distinct key for each concurrently rendered instance. */
+  readonly key?: ((props: EmbeddedProps<Props>) => string) | undefined
   /**
    * How long a tree started by a render React never commits (an abandoned
    * transition, or a boundary removed while suspended) lives before it is
@@ -277,9 +280,8 @@ export function makeToReactComponent<
   Name extends string, Props, Model, Msg, Events, R, V extends View.Elements, E, RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
-  key: (props: EmbeddedProps<Props>) => string,
   layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
-  options: ToReactComponentOptions<V, RF, Events> | undefined,
+  options: ToReactComponentOptions<V, RF, Events, NoInfer<Props>> | undefined,
   createHost: () => InternalHost
 ): ComponentType<EmbeddedProps<Props>> {
   const name = component.definition.name
@@ -294,11 +296,11 @@ export function makeToReactComponent<
   // tree it starts waits here, by `key`, for the retry that commits and claims
   // it. Instances rendered at the same time with the same key share it until
   // one claims it, and the others then start their own.
-  const unclaimed = new Map<string, MountAttempt<Model, Msg, Props>>()
+  const unclaimed = new Map<string | typeof Embedded, MountAttempt<Model, Msg, Props>>()
 
   function Embedded(props: EmbeddedProps<Props>): ReactNode {
     const memoMap = useContext(MemoMapContext)
-    const [instance] = useState(() => makeEmbeddedInstance(key(props), props, memoMap))
+    const [instance] = useState(() => makeEmbeddedInstance(options?.key?.(props) ?? Embedded, props, memoMap))
     instance.update(props, memoMap)
     const attempt = useSyncExternalStore(instance.subscribe, instance.getSnapshot, getServerSnapshot)
     // TODO: Support SSR via streaming responses. ReactDOMServer.renderToString should always suspend.
@@ -314,7 +316,7 @@ export function makeToReactComponent<
   Embedded.displayName = name
 
   function makeEmbeddedInstance(
-    mountKey: string,
+    mountKey: string | typeof Embedded,
     initialProps: unknown,
     initialMemoMap: Layer.MemoMap | undefined
   ) {
@@ -378,7 +380,7 @@ export function makeToReactComponent<
   }
 
   function startMount(
-    mountKey: string,
+    mountKey: string | typeof Embedded,
     props: unknown,
     latestProps: () => unknown,
     memoMap: Layer.MemoMap | undefined
@@ -396,7 +398,10 @@ export function makeToReactComponent<
           ? yield* Layer.buildWithMemoMap(layer, memoMap, scope)
           : yield* Layer.build(layer)
         context = Context.merge(yield* Effect.context<never>(), services)
-        return yield* (mountInternalEffect(component, props as Component.PropsInput<Props>, host, { ...mountOptions, key: mountKey }).pipe(
+        return yield* (mountInternalEffect(component, props as Component.PropsInput<Props>, host, {
+          ...mountOptions,
+          key: typeof mountKey === "string" ? mountKey : undefined
+        }).pipe(
           Effect.provide(context)
         ) as Effect.Effect<Renderer.Root<Model, Msg, Props>, never, Scope.Scope>)
       }).pipe(

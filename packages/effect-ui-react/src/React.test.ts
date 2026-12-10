@@ -50,7 +50,7 @@ test("host fields and messages extend shared logic and shared handlers run befor
     )
   })
   expect(Schema.is(Counter.message)(HostMessage.ToggledEnabled())).toBe(true)
-  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, () => "counter", Layer.empty)
+  const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, Layer.empty)
   const element = document.createElement("div")
   document.body.append(element)
   const root = createRoot(element)
@@ -84,7 +84,7 @@ test("a React view of shared logic owns children placed through React component 
   const Parent = React.component(CounterLogic).make({
     view: (h) => h.el(Slot).props({ Component: h.component(Child) })
   })
-  const EmbeddedParent = ReactHost.toReactComponent(Parent, () => "parent", Layer.empty)
+  const EmbeddedParent = ReactHost.toReactComponent(Parent, Layer.empty)
   const element = document.createElement("div")
   document.body.append(element)
   const root = createRoot(element)
@@ -136,7 +136,7 @@ test("onPropsChange runs shared logic before host fallback on React.component", 
     },
     view: (h, model) => h.span.children(`${model.banner}:${model.count}`)
   })
-  const Embedded = ReactDomHost.toReactComponent(Hosted, () => "hosted-props", Layer.empty)
+  const Embedded = ReactDomHost.toReactComponent(Hosted, Layer.empty)
   const element = document.createElement("div")
   document.body.append(element)
   const root = createRoot(element)

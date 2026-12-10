@@ -67,11 +67,10 @@ export function checkReactDomHostToReactComponent() {
   })
 
   // React props are the component's props, or none when it takes none.
-  const EmbeddedWidget = ReactDomHost.toReactComponent(Widget, () => "widget", Layer.empty)
-  const EmbeddedLabeled = ReactDomHost.toReactComponent(Labeled, ({ label }) => label, Layer.empty)
+  const EmbeddedWidget = ReactDomHost.toReactComponent(Widget, Layer.empty)
+  const EmbeddedLabeled = ReactDomHost.toReactComponent(Labeled, Layer.empty, { key: ({ label }) => label })
   const EmbeddedWithLayer = ReactDomHost.toReactComponent(
     NeedsGreeting,
-    () => "greeting",
     ReadGreeting.toLayer(Effect.succeed(() => Effect.succeed("hi")))
   )
   createElement(EmbeddedWidget)
@@ -80,5 +79,5 @@ export function checkReactDomHostToReactComponent() {
   // @ts-expect-error a component's required props are required in React too
   createElement(EmbeddedLabeled, {})
   // @ts-expect-error layer must satisfy the component's service requirements
-  ReactDomHost.toReactComponent(NeedsGreeting, () => "wrong", Layer.succeed(Other, { count: 1 }))
+  ReactDomHost.toReactComponent(NeedsGreeting, Layer.succeed(Other, { count: 1 }))
 }

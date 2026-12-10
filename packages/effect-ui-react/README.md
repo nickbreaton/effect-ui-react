@@ -223,6 +223,16 @@ const App = React.component({
 
 Use `toReactComponent` (`ReactDomHost.toReactComponent` in the browser, or `ReactHost.toReactComponent` for other React renderers) to turn an Effect UI component into a regular React component.
 
+Call `ReactDomHost.toReactComponent(Counter, layer)` once and render the returned component inside `<Suspense>` when the layer is asynchronous. Suspense retries use the returned component's identity to find its pending tree. If you render multiple instances of the same returned component concurrently, give each instance a stable, distinct ID through the `key` option.
+
+```ts
+const EmbeddedCounter = ReactDomHost.toReactComponent(Counter, layer, {
+  key: (props) => props.id
+})
+```
+
+React's element `key` still controls reconciliation. Change it to remount the instance.
+
 Embedded components share their parent's `Layer.MemoMap`, so services are built once and released when the last mounted component using them unmounts.
 
 #### Nested inside `mount`
@@ -238,7 +248,6 @@ import { CartBadge, CartLayer } from "./Cart"
 
 const EmbeddedCartBadge = ReactDomHost.toReactComponent(
   CartBadge,
-  () => "cart-badge",
   CartLayer
 )
 
@@ -282,13 +291,11 @@ import { CartBadge, CartDrawer, CartLayer } from "./Cart"
 
 const EmbeddedCartBadge = ReactDomHost.toReactComponent(
   CartBadge,
-  () => "cart-badge",
   CartLayer
 )
 
 const EmbeddedCartDrawer = ReactDomHost.toReactComponent(
   CartDrawer,
-  () => "cart-drawer",
   CartLayer
 )
 

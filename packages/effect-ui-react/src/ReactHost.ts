@@ -86,12 +86,11 @@ export function mount<
  * Turns `component` into a React component a React host or existing React app
  * renders directly (inside a `<Suspense>` when `layer` is asynchronous).
  *
- * `key` names an instance's tree, from its props or not (`() => "sidebar"`).
- * Give instances rendered at the same time different keys. A render that
- * suspends before React first commits the instance loses its state, so its
- * retries find the tree they started by this key. It is also the root's key,
- * and an instance keeps the key it first rendered with; change React's `key`
- * to start a new tree.
+ * Suspense retries reuse the pending tree by the returned React component's
+ * identity. If you render multiple instances of that component concurrently,
+ * pass `{ key: (props) => props.id }` with a stable, distinct ID for each.
+ * An instance keeps the key from its first render. Change React's element
+ * key to remount it.
  *
  * Each rendered instance starts its own Effect tree with the services `layer`
  * builds, suspends while they build and the tree mounts, and releases
@@ -115,9 +114,8 @@ export function toReactComponent<
   RF = never
 >(
   component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactRoot<V>,
-  key: (props: EmbeddedProps<Props>) => string,
   layer: Layer.Layer<Exclude<R | RF, React.Host>, E>,
-  options?: ToReactComponentOptions<V, RF, Events>
+  options?: ToReactComponentOptions<V, RF, Events, NoInfer<Props>>
 ): ComponentType<EmbeddedProps<Props>> {
-  return makeToReactComponent(component, key, layer, options, () => makeInternalHost())
+  return makeToReactComponent(component, layer, options, () => makeInternalHost())
 }

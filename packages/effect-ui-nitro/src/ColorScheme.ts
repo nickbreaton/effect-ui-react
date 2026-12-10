@@ -41,6 +41,7 @@ function ColorSchemeBridge(props: ColorSchemeBridgeProps): ReactNode {
   const systemScheme = useColorScheme()
   return props.children(props.scheme ?? systemScheme)
 }
+ColorSchemeBridge.displayName = "EffectUI.ColorScheme"
 
 /**
  * Explicitly installs a live color-scheme owner around an Effect UI subtree.

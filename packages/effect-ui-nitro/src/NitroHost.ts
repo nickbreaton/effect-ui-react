@@ -26,7 +26,7 @@ function makePlatformRoot<
   options?: Pick<ReactHost.MountOptions<V, RF, Events>, "fallback" | "onEmit">
 ) {
   return React.component({
-    name: "NitroHost",
+    name: "EffectUI.NitroHost",
     props: component.props,
     model: Schema.Null,
     message: Schema.Never

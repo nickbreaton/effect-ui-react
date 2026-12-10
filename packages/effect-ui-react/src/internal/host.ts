@@ -325,8 +325,8 @@ export function makeToReactComponent<
     use(attempt.mounted)
     return createElement(attempt.host.Root)
   }
-  Object.defineProperty(Embedded, "name", { value: name })
-  Embedded.displayName = name
+  Object.defineProperty(Embedded, "name", { value: `EffectUI(${name})` })
+  Embedded.displayName = `EffectUI(${name})`
 
   function makeEmbeddedInstance(
     mountKey: string | typeof Embedded,
@@ -588,7 +588,7 @@ const renderDispatchIdentity = (msg: unknown) => msg
 // bridged subtree. Its props, render callback or node arrive through sources,
 // so React updates re-render only this shell, never the owner.
 const PlacementShell = React.component({
-  name: "ReactPlacement",
+  name: "EffectUI.Placement",
   props: Schema.Struct({
     target: BridgeTargetSchema,
     props: SourceSchema<Source<unknown>>()
@@ -1059,7 +1059,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     setProp: (target, name, value) => {
       if (name === "$placementHandle" && value !== target.props[name]) {
         const boundary = target.boundary!
-        const output = createElement(getBoundaryComponent("ReactPlacement"), { boundary })
+        const output = createElement(getBoundaryComponent("EffectUI.Placement"), { boundary })
         ;(value as PlacementHandle | undefined)?.attach({
           subscribe: boundary.store.subscribe,
           getSnapshot: () => output
@@ -1293,6 +1293,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   function RootBoundary() {
     return useBoundarySnapshot(rootBoundary)
   }
+  RootBoundary.displayName = "EffectUI.RootBoundary"
 
   function RootComponent(props: RootProps) {
     const content = props.children !== undefined ? props.children : createElement(RootBoundary)
@@ -1304,8 +1305,8 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
       ? createElement(MemoMapContext.Provider, { value: memoMap }, bridged)
       : bridged
   }
-  Object.defineProperty(RootComponent, "name", { value: "Root" })
-  RootComponent.displayName = "Root"
+  Object.defineProperty(RootComponent, "name", { value: "EffectUI.Root" })
+  RootComponent.displayName = "EffectUI.Root"
 
   const Root: ComponentType<RootProps> = RootComponent
   return { host, reactHost, rawLayer, layer, container, Root, setContext }

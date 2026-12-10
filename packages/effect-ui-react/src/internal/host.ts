@@ -129,10 +129,6 @@ export interface HostNode {
   childBatchKey?: number
 }
 
-export interface RootProps {
-  readonly children?: ReactNode
-}
-
 /**
  * Callback handed to `ReactHost.mount` / `ReactHost.mountEffect` that renders
  * the mounted React element into a target renderer and optionally returns a
@@ -163,7 +159,9 @@ export interface InternalHost {
   readonly rawLayer: Layer.Layer<Renderer.Renderer | React.Host>
   readonly layer: Layer.Layer<Renderer.Renderer | React.Host>
   readonly container: HostNode
-  readonly Root: ComponentType<RootProps>
+  readonly Root: ComponentType
+  /** The bridge `Root` provides to its output, for rendering bridged components without `Root`. */
+  readonly bridge: HostBridgeContext
   /** Attaches the live Effect `Context` so bridged `h.component` subtrees inherit app services. */
   readonly setContext: (context: Context.Context<any>) => void
 }
@@ -1290,14 +1288,14 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
 
   const rootBoundary = container.boundary!
 
-  function RootBoundary() {
-    return useBoundarySnapshot(rootBoundary)
-  }
-  RootBoundary.displayName = "EffectUI.RootBoundary"
-
-  function RootComponent(props: RootProps) {
-    const content = props.children !== undefined ? props.children : createElement(RootBoundary)
-    const bridged = createElement(ReactHostContext.Provider, { value: bridgeContext }, content)
+  // The providers wrap the snapshot, not Root, so Root can subscribe to the
+  // root boundary itself while its output still sees the host bridge.
+  function RootComponent() {
+    const bridged = createElement(
+      ReactHostContext.Provider,
+      { value: bridgeContext },
+      useBoundarySnapshot(rootBoundary)
+    )
     const memoMap = attachedContext !== undefined
       ? Context.getOrUndefined(attachedContext, Layer.CurrentMemoMap)
       : undefined
@@ -1308,6 +1306,6 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   Object.defineProperty(RootComponent, "name", { value: "EffectUI.Root" })
   RootComponent.displayName = "EffectUI.Root"
 
-  const Root: ComponentType<RootProps> = RootComponent
-  return { host, reactHost, rawLayer, layer, container, Root, setContext }
+  const Root: ComponentType = RootComponent
+  return { host, reactHost, rawLayer, layer, container, Root, bridge: bridgeContext, setContext }
 }

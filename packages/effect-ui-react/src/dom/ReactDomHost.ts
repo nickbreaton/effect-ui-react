@@ -113,7 +113,7 @@ function browserServicesLayer(doc: Document | undefined): Layer.Layer<never> {
   if (doc === undefined) return Layer.empty
   return Layer.effectContext(
     Effect.map(Layer.build(BrowserHost.layer({ document: doc })), (context) =>
-      Context.omit(Renderer.Renderer, Html.Host)(context) as Context.Context<never>
+      Context.omit(Renderer.Renderer, Html.Host, Layer.CurrentMemoMap)(context) as Context.Context<never>
     )
   )
 }

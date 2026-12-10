@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { Input } from "@base-ui/react/input"
-import { UiSchema } from "effect/ui"
-import { Effect, Exit, Layer, Schema, Scope } from "effect"
+import { Subscription, UiSchema } from "effect/ui"
+import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
 import { act, Component as ReactComponent, createElement, Suspense, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test, vi } from "vitest"
-import { React } from "../index"
+import { React, ReactHost } from "../index"
 import { ReactDomHost } from "./index"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -345,4 +345,219 @@ test("ReactDomHost.mount wraps rendered trees in React StrictMode", async () => 
     })
     element.remove()
   }
+})
+
+test("ReactDomHost.mount shares MemoMap layers with a nested ReactDomHost.toReactComponent", async () => {
+  class DomSharedService extends Context.Service<DomSharedService, { readonly id: number }>()("test/DomSharedService") {}
+  let acquires = 0
+  let releases = 0
+  const SharedLayer = Layer.effect(
+    DomSharedService,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        acquires++
+        return { id: acquires }
+      }),
+      () => Effect.sync(() => { releases++ })
+    )
+  )
+
+  const Msg = UiSchema.TaggedEnum({ Loaded: { id: Schema.Number } })
+
+  const Child = React.component({ name: "DomNestedChild", model: Schema.Number, message: Msg }).make({
+    init: () => 0,
+    subscriptions: () => [
+      Subscription.make(
+        "read-dom-child",
+        Stream.unwrap(Effect.map(DomSharedService, (s) => Stream.succeed(Msg.Loaded({ id: s.id }))))
+      )
+    ],
+    update: { Loaded: (_, { id }) => id },
+    view: (h, id) => h.span.props({ "data-child": "true" }).children(`child=${id}`)
+  })
+  const EmbeddedChild = ReactDomHost.toReactComponent(Child, () => "dom-child", SharedLayer)
+
+  function PlainWrapper() {
+    return createElement("section", null, createElement(EmbeddedChild))
+  }
+
+  const Parent = React.component({ name: "DomMountedParent", model: Schema.Number, message: Msg }).make({
+    init: () => 0,
+    subscriptions: () => [
+      Subscription.make(
+        "read-dom-parent",
+        Stream.unwrap(Effect.map(DomSharedService, (s) => Stream.succeed(Msg.Loaded({ id: s.id }))))
+      )
+    ],
+    update: { Loaded: (_, { id }) => id },
+    view: (h, id) =>
+      h.div.children(
+        h.span.props({ "data-parent": "true" }).children(`parent=${id}`),
+        h.el(PlainWrapper)
+      )
+  })
+
+  const element = document.createElement("div")
+  document.body.append(element)
+  const scope = Effect.runSync(Scope.make())
+  const appLayer = ReactDomHost.mount(Parent, {}, element).pipe(Layer.provide(SharedLayer))
+  try {
+    await act(async () => {
+      await Effect.runPromise(Layer.buildWithScope(appLayer, scope))
+      await flush()
+    })
+    expect(acquires).toBe(1)
+    expect(releases).toBe(0)
+    expect(element.querySelector("[data-parent]")?.textContent).toBe("parent=1")
+    expect(element.querySelector("[data-child]")?.textContent).toBe("child=1")
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+      await flush()
+    })
+    element.remove()
+  }
+  expect(releases).toBe(1)
+})
+
+test("ReactHost.Provider lets disparate sibling ReactDomHost.toReactComponents share MemoMap layers", async () => {
+  class DomSiblingStore extends Context.Service<DomSiblingStore, { readonly id: number }>()("test/DomSiblingStore") {}
+  let acquires = 0
+  let releases = 0
+  const SharedLayer = Layer.effect(
+    DomSiblingStore,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        acquires++
+        return { id: acquires }
+      }),
+      () => Effect.sync(() => { releases++ })
+    )
+  )
+
+  const Msg = UiSchema.TaggedEnum({ Loaded: { id: Schema.Number } })
+
+  const Island = React.component({
+    name: "DomProviderIsland",
+    props: Schema.Struct({ slot: Schema.String }),
+    model: Schema.Number,
+    message: Msg
+  }).make({
+    init: () => 0,
+    subscriptions: () => [
+      Subscription.make(
+        "read-dom-sibling",
+        Stream.unwrap(Effect.map(DomSiblingStore, (s) => Stream.succeed(Msg.Loaded({ id: s.id }))))
+      )
+    ],
+    update: { Loaded: (_, { id }) => id },
+    view: (h, id) => h.span.props({ "data-slot": h.props.slot }).children(`${h.props.slot}=${id}`)
+  })
+  const EmbeddedIsland = ReactDomHost.toReactComponent(Island, ({ slot }) => slot, SharedLayer)
+
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+  try {
+    await act(async () => {
+      root.render(
+        createElement(
+          ReactHost.Provider,
+          null,
+          createElement("header", null, createElement(EmbeddedIsland, { slot: "header" })),
+          createElement("footer", null, createElement(EmbeddedIsland, { slot: "footer" }))
+        )
+      )
+      await flush()
+    })
+    expect(acquires).toBe(1)
+    expect(releases).toBe(0)
+    expect(element.querySelector('[data-slot="header"]')?.textContent).toBe("header=1")
+    expect(element.querySelector('[data-slot="footer"]')?.textContent).toBe("footer=1")
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await flush()
+    })
+    element.remove()
+  }
+  expect(releases).toBe(1)
+})
+
+test("ReactHost.Provider shares MemoMap layers between a nested ReactDomHost.toReactComponent and an outer sibling", async () => {
+  class DomUncleNephewStore extends Context.Service<DomUncleNephewStore, { readonly id: number }>()("test/DomUncleNephewStore") {}
+  let acquires = 0
+  let releases = 0
+  const SharedLayer = Layer.effect(
+    DomUncleNephewStore,
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        acquires++
+        return { id: acquires }
+      }),
+      () => Effect.sync(() => { releases++ })
+    )
+  )
+
+  const Msg = UiSchema.TaggedEnum({ Loaded: { id: Schema.Number } })
+  const Leaf = React.component({
+    name: "DomUncleNephewLeaf",
+    props: Schema.Struct({ slot: Schema.String }),
+    model: Schema.Number,
+    message: Msg
+  }).make({
+    init: () => 0,
+    subscriptions: () => [
+      Subscription.make(
+        "read-dom-uncle-nephew",
+        Stream.unwrap(Effect.map(DomUncleNephewStore, (s) => Stream.succeed(Msg.Loaded({ id: s.id }))))
+      )
+    ],
+    update: { Loaded: (_, { id }) => id },
+    view: (h, id) => h.span.props({ "data-slot": h.props.slot }).children(`${h.props.slot}=${id}`)
+  })
+  const EmbeddedLeaf = ReactDomHost.toReactComponent(Leaf, ({ slot }) => slot, SharedLayer)
+
+  function PlainBridge() {
+    return createElement("div", null, createElement(EmbeddedLeaf, { slot: "nested" }))
+  }
+
+  const Outer = React.component({
+    name: "DomUncleNephewOuter",
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => h.section.children(h.el(PlainBridge))
+  })
+  const EmbeddedOuter = ReactDomHost.toReactComponent(Outer, () => "dom-outer", Layer.empty)
+
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+  try {
+    await act(async () => {
+      root.render(
+        createElement(
+          ReactHost.Provider,
+          null,
+          createElement(EmbeddedOuter),
+          createElement(EmbeddedLeaf, { slot: "sibling" })
+        )
+      )
+      await flush()
+    })
+    expect(acquires).toBe(1)
+    expect(releases).toBe(0)
+    expect(element.querySelector('[data-slot="nested"]')?.textContent).toBe("nested=1")
+    expect(element.querySelector('[data-slot="sibling"]')?.textContent).toBe("sibling=1")
+  } finally {
+    await act(async () => {
+      root.unmount()
+      await flush()
+    })
+    element.remove()
+  }
+  expect(releases).toBe(1)
 })

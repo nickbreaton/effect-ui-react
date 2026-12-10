@@ -8,6 +8,7 @@
 
 ### Features
 
+- Share `Layer.MemoMap` across embedded `toReactComponent` subtrees: mounted host roots now expose their `Layer.CurrentMemoMap` to nested `toReactComponent`s, and a new renderer-agnostic `ReactHost.Provider` shares a `Layer.MemoMap` across disparate `toReactComponent` subtrees so shared `Layer` references are built once and ref-counted across their scopes. ([#9](https://github.com/nickbreaton/effect-ui-react/pull/9))
 - Wrap roots rendered by `ReactDomHost.mount`, `ReactDomHost.mountEffect`, `ReactDomHost.hydrate`, and `ReactDomHost.hydrateEffect` in React `<StrictMode>`. ([#11](https://github.com/nickbreaton/effect-ui-react/pull/11))
 - Add an optional `document` option to `ReactDomHost.toReactComponent`. ([#11](https://github.com/nickbreaton/effect-ui-react/pull/11))
 

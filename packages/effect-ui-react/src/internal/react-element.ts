@@ -313,7 +313,7 @@ export class ReactElementBuilder<
   in out P = {},
   out Tag extends string = string,
   in out Node = HostNodeOfProps<P>
-> extends View.ElementBuilder<Msg, R, any, Node, Tag> {}
+> extends View.ElementBuilder<Msg, R, {}, Node, Tag> {}
 
 // Type-only members live on the merged interface rather than as `declare`
 // class fields, which React Native's Babel preset (Flow stripping) rejects.
@@ -328,6 +328,9 @@ export interface ReactElementBuilder<
    * Phantom: keeps `ReactBuilder` through `View.WithRequirements`.
    */
   readonly "~With"?: ReactBuilder<P, Msg, R | this["~Add"], Tag, Node>
+
+  /** @deprecated Use `.props({ onEvent: h.event(...) })` or `.prop("onEvent", h.event(...))` instead. */
+  on(event: never, ...args: ReadonlyArray<never>): never
 
   prop<
     This,

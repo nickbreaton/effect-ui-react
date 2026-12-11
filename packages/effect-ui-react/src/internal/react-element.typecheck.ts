@@ -379,6 +379,14 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   h.el(Input).ref(numRef)
   // @ts-expect-error Components without a ref prop reject Effect UI refs.
   h.el(Required).ref(divRef)
+  // @ts-expect-error .on() is disallowed on intrinsic React builders; use .props({ onClick: h.event(...) }).
+  h.button.on("click", { _tag: "Clicked" })
+  // @ts-expect-error .on() is disallowed even with React event names; use .props({ onClick: h.event(...) }).
+  h.button.on("onClick", { _tag: "Clicked" })
+  // @ts-expect-error .on() is disallowed on h.el() React component builders.
+  h.el(Required).on("onClick", { _tag: "Clicked" })
+  // @ts-expect-error .on() is disallowed on h.el() string tag builders.
+  h.el("button").on("onClick", { _tag: "Clicked" })
 
   // h.component for React components taking a Component prop.
   const RoutePage = React.component({

@@ -2,8 +2,8 @@ import type * as Component from "effect/ui/Component"
 import type * as View from "effect/ui/View"
 import * as Effect from "effect/Effect"
 import { renderToString as renderReactToString } from "react-dom/server"
-import type * as React from "../../React.js"
-import * as ReactHost from "../../ReactHost.js"
+import type * as React from "../../React"
+import * as ReactHost from "../../ReactHost"
 
 export type MountOptions<V extends View.Elements, RF = never, Events = unknown> = ReactHost.MountOptions<V, RF, Events>
 

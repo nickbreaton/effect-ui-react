@@ -10,14 +10,14 @@ import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
 import { createElement, StrictMode, type ComponentType } from "react"
 import { createRoot, hydrateRoot } from "react-dom/client"
-import type * as React from "../React.js"
-import type * as ReactHost from "../ReactHost.js"
+import type * as React from "../React"
+import type * as ReactHost from "../ReactHost"
 import {
   makeInternalHost,
   makeToReactComponent,
   mountWithRenderEffect,
   type InternalHost
-} from "../internal/host.js"
+} from "../internal/host"
 
 interface PendingSelection {
   readonly element: HTMLInputElement | HTMLTextAreaElement

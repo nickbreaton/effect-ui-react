@@ -1,5 +1,5 @@
 import type * as View from "effect/ui/View"
-import { createIntrinsicRoot } from "./react-element.js"
+import { createIntrinsicRoot } from "./react-element"
 
 const intrinsicRoots = new Map<string, unknown>()
 

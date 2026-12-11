@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Ship TypeScript source files, declaration maps, and JavaScript source maps. ([#14](https://github.com/nickbreaton/effect-ui-react/pull/14))
+
 ## 0.5.0 (2026-12-10)
 
 ### Breaking changes

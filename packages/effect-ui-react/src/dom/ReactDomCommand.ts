@@ -5,7 +5,7 @@ import type * as Html from "effect/ui/html/Html"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import * as ReactRefs from "../ReactRefs.js"
+import * as ReactRefs from "../ReactRefs"
 
 export type FocusOptions = Html.FocusOptions
 export type ScrollOptions = Html.ScrollOptions

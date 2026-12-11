@@ -1,7 +1,7 @@
 import * as Renderer from "effect/ui/Renderer"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
-import * as React from "./React.js"
+import * as React from "./React"
 
 /**
  * Resolves an Effect UI ref to its mounted React instance (DOM element,

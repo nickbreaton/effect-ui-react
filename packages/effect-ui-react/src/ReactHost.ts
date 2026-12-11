@@ -5,7 +5,7 @@ import type * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
 import type { ComponentType } from "react"
-import type * as React from "./React.js"
+import type * as React from "./React"
 import {
   makeInternalHost,
   makeToReactComponent,
@@ -17,7 +17,7 @@ import {
   type ReactRoot,
   type Render,
   type ToReactComponentOptions
-} from "./internal/host.js"
+} from "./internal/host"
 
 export { Provider }
 

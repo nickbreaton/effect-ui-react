@@ -1,4 +1,4 @@
-// Compile-time checks run by `pnpm build`; this file is not imported by the app.
+// Compile-time checks run by `pnpm check`; this file is not imported by the app.
 import { Button } from "@base-ui/react/button"
 import { Checkbox } from "@base-ui/react/checkbox"
 import { Field } from "@base-ui/react/field"

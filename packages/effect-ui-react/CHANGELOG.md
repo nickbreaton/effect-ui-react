@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Build with tsdown for easier Expo development and ship TypeScript source, declarations, and source maps for editor navigation and agent inspection. ([#14](https://github.com/nickbreaton/effect-ui-react/pull/14))
+- Ship TypeScript source files, declaration maps, and JavaScript source maps. ([#14](https://github.com/nickbreaton/effect-ui-react/pull/14))
 
 ## 0.5.0 (2026-12-10)
 

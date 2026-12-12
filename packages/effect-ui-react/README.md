@@ -61,6 +61,35 @@ const App = React.component({
 })
 ```
 
+### Sending Messages
+
+Since React components do not differentiate props from events, the `h.event` adapter can be used to send messages:
+
+```ts
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { React } from "effect-ui-react"
+
+const Message = UiSchema.TaggedEnum({
+  ClickedIncrement: {}
+})
+
+export const Counter = React.component({
+  name: "Counter",
+  model: Schema.Number,
+  message: Message
+}).make({
+  init: () => 0,
+  update: {
+    ClickedIncrement: ($) => $.model + 1
+  },
+  view: (h, count) =>
+    h.button
+      .props({ onClick: h.event(Message.ClickedIncrement()) })
+      .children(`Count: ${count}`)
+})
+```
+
 ### Passing Props
 
 React does not differentiate attributes from props, so use `.props` for everything, on both intrinsic elements and React components:
@@ -93,35 +122,6 @@ const SearchField = React.component({
 ```
 
 Names and values are the ones React expects, such as `className` and `htmlFor`. To set a single prop, use `.prop("id", "search")`.
-
-### Sending Messages
-
-Since React components do not differentiate props from events, the `h.event` adapter can be used to send messages:
-
-```ts
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { React } from "effect-ui-react"
-
-const Message = UiSchema.TaggedEnum({
-  ClickedIncrement: {}
-})
-
-export const Counter = React.component({
-  name: "Counter",
-  model: Schema.Number,
-  message: Message
-}).make({
-  init: () => 0,
-  update: {
-    ClickedIncrement: ($) => $.model + 1
-  },
-  view: (h, count) =>
-    h.button
-      .props({ onClick: h.event(Message.ClickedIncrement()) })
-      .children(`Count: ${count}`)
-})
-```
 
 ### Component Composition
 

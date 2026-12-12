@@ -366,11 +366,41 @@ export interface ReactElementBuilder<
   // every call a type error. `attr` can't take `never` like the others, because
   // `View.WithRequirements` and `View.Part` read the builder's chain type by
   // matching `attr` against `(...args: any) => infer Chain`.
-  /** @deprecated Not supported in React views. Use `.props({ name: value })`. */
+  /**
+   * Not supported in React views: calling this is a type error. Set attributes as React props.
+   *
+   * @example
+   * ```ts
+   * h.div.attr("id", "label") // type error
+   * h.div.props({ id: "label" })
+   * ```
+   *
+   * @deprecated Use `.props()` instead.
+   */
   attr(name: UsePropsInstead, value: UsePropsInstead): this
-  /** @deprecated Not supported in React views. Use `.props({ ... })`. */
+  /**
+   * Not supported in React views: calling this is a type error. Set attributes as React props.
+   *
+   * @example
+   * ```ts
+   * h.label.attrs({ id: "name", for: "field" }) // type error
+   * h.label.props({ id: "name", htmlFor: "field" })
+   * ```
+   *
+   * @deprecated Use `.props()` instead.
+   */
   attrs(attributes: never): this
-  /** @deprecated Not supported in React views. Use `.props({ onClick: h.event(...) })`. */
+  /**
+   * Not supported in React views: calling this is a type error. Bind events as React props with `h.event`.
+   *
+   * @example
+   * ```ts
+   * h.button.on("click", Message.Saved()) // type error
+   * h.button.props({ onClick: h.event(Message.Saved()) })
+   * ```
+   *
+   * @deprecated Use `.props()` instead.
+   */
   on(event: never, handler: never, options?: never): this
 
   ref(ref: RefParam<P>): this

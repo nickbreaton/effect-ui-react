@@ -13,6 +13,12 @@ export interface MountedApp<out Model, in Msg, in Props = never> {
   readonly root: Renderer.Root<Model, Msg, Props>
   /** The element the component renders into, attached to `document.body`. */
   readonly container: HTMLElement
+  /**
+   * Waits for updates already under way to reach the document. Run it after
+   * changing the app from outside, as with `root.send`, `root.setProps` or
+   * `TestClock.adjust`. It doesn't wait for Commands that take real time.
+   */
+  readonly settle: Effect.Effect<void>
 }
 
 /**
@@ -33,6 +39,9 @@ const inAct = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> 
       }
     }))
   )
+
+/** Yielding lets Effect UI flush, and leaving `act` commits what it flushed. */
+const settle = inAct(Effect.yieldNow)
 
 /**
  * Mounts `component` with React DOM in a new element in `document.body`, for
@@ -69,5 +78,5 @@ export const mount = <
     const root = yield* inAct(
       ReactDomHost.mountEffect(component, props, container).pipe(Scope.provide(scope))
     )
-    return { root, container }
+    return { root, container, settle }
   })

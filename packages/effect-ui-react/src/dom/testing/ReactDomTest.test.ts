@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { Command, UiSchema } from "effect/ui"
-import { Context, Effect, Exit, Layer, Schema, Scope } from "effect"
+import { Command, Renderer, Subscription, UiSchema } from "effect/ui"
+import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
+import { TestClock } from "effect/testing"
 import { useEffect } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { React } from "../../index"
+import { ReactDomCommand } from "../index"
 import { ReactDomTest } from "./index"
 
 const Greeting = React.component({
@@ -105,3 +107,74 @@ test("leaves the caller's act environment as it was", () =>
     yield* Effect.scoped(ReactDomTest.mount(Greeting, { name: "Ada" }))
     expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
   }).pipe(Effect.runPromise))
+
+test("settle commits a sent message, and new props", () => {
+  const Msg = UiSchema.TaggedEnum({ Incremented: {} })
+  const Counter = React.component({
+    name: "Counter",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.Number,
+    message: Msg
+  }).make({
+    init: () => 0,
+    update: { Incremented: ($) => $.model + 1 },
+    view: (h, count) => h.p(`${h.props.label}: ${count}`)
+  })
+
+  return Effect.gen(function*() {
+    const app = yield* ReactDomTest.mount(Counter, { label: "Count" })
+    app.root.send(Msg.Incremented())
+    expect(app.container.textContent).toBe("Count: 0")
+    yield* app.settle
+    expect(app.container.textContent).toBe("Count: 1")
+
+    app.root.setProps({ label: "Total" })
+    yield* app.settle
+    expect(app.container.textContent).toBe("Total: 1")
+  }).pipe(Effect.scoped, Effect.runPromise)
+})
+
+test("settle commits what a Command sends after waiting for a commit", () => {
+  const Msg = UiSchema.TaggedEnum({ Opened: {}, Focused: {} })
+  const input = Renderer.ref<HTMLInputElement>("input")
+  const App = React.component({
+    name: "App",
+    model: Schema.Struct({ open: Schema.Boolean, focused: Schema.Boolean }),
+    message: Msg
+  }).make({
+    init: () => ({ open: false, focused: false }),
+    update: {
+      Opened: ($) => $.evolve({ open: true }).run(ReactDomCommand.focus(input, () => Msg.Focused())),
+      Focused: ($) => $.evolve({ focused: true })
+    },
+    view: (h, model) => h.div(h.p(model.focused ? "focused" : "idle"), model.open ? h.input.ref(input) : null)
+  })
+
+  return Effect.gen(function*() {
+    const app = yield* ReactDomTest.mount(App, {})
+    app.root.send(Msg.Opened())
+    yield* app.settle
+    expect(document.activeElement).toBe(app.container.querySelector("input"))
+    expect(app.container.textContent).toBe("focused")
+  }).pipe(Effect.scoped, Effect.runPromise)
+})
+
+test("settle commits updates from moving the TestClock", () => {
+  const Msg = UiSchema.TaggedEnum({ Ticked: {} })
+  const Timer = React.component({ name: "Timer", model: Schema.Number, message: Msg }).make({
+    init: () => 0,
+    update: { Ticked: ($) => $.model + 1 },
+    view: (h, count) => h.p(`${count}`),
+    subscriptions: () => [
+      Subscription.make("tick", Stream.tick("1 second").pipe(Stream.drop(1), Stream.as(Msg.Ticked())))
+    ]
+  })
+
+  return Effect.gen(function*() {
+    const app = yield* ReactDomTest.mount(Timer, {})
+    expect(app.container.textContent).toBe("0")
+    yield* TestClock.adjust("3 seconds")
+    yield* app.settle
+    expect(app.container.textContent).toBe("3")
+  }).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise)
+})

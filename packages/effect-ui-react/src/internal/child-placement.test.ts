@@ -211,7 +211,7 @@ test("user-defined shares owner preserves reads and $.send across h.component an
   }).make({
     init: () => null,
     update: ($) => $.model,
-    view: (h) => h.span.attr("data-row", h.props.id).children(`row:${h.reads.user.name}`)
+    view: (h) => h.span.props({ "data-row": h.props.id }).children(`row:${h.reads.user.name}`)
   })
 
   const ScreenMsg = UiSchema.TaggedEnum({
@@ -230,9 +230,9 @@ test("user-defined shares owner preserves reads and $.send across h.component an
     },
     view: (h) =>
       h.div.children(
-        h.span.attr("data-screen-user", "true").children(`screen:${h.reads.user.name}`),
+        h.span.props({ "data-screen-user": "true" }).children(`screen:${h.reads.user.name}`),
         h.button
-          .attr("data-rename-btn", "true")
+          .props({ "data-rename-btn": "true" })
           .props({ onClick: h.event(ScreenMsg.ClickedRename()) })
           .children("Rename"),
         h.el(ReactSlotHost).props({
@@ -249,7 +249,7 @@ test("user-defined shares owner preserves reads and $.send across h.component an
   }).make({
     init: () => null,
     update: ($) => $.model,
-    view: (h) => h.span.attr("data-direct-user", "true").children(`direct:${h.reads.user.name}`)
+    view: (h) => h.span.props({ "data-direct-user": "true" }).children(`direct:${h.reads.user.name}`)
   })
 
   const App = React.component({
@@ -336,7 +336,7 @@ test("nested user-defined shares owner overrides its bridged subtree without aff
   }).make({
     init: () => null,
     update: ($) => $.model,
-    view: (h) => h.span.attr("data-tenant", h.props.id).children(h.reads.tenant)
+    view: (h) => h.span.props({ "data-tenant": h.props.id }).children(h.reads.tenant)
   })
 
   const InnerBridged = React.component({

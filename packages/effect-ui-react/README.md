@@ -331,7 +331,7 @@ export function ExistingReactApp() {
 ### Intrinsic elements
 
 - **Shorthands:** `h.div`, `h.input`, `h.svg`, and other tags render intrinsic React elements. `h.el("div")` is the explicit form.
-- **`.props()`:** accepts standard React props, including `className`, `htmlFor`, `style`, and event callbacks adapted with `h.event`.
+- **`.props()`:** accepts standard React props, including `className`, `htmlFor`, `style`, and event callbacks adapted with `h.event`. Effect UI's `.attr()`, `.attrs()` and `.on()` are type errors here; use `.props()` instead.
 - **`.children()`:** supplies text, elements, or Effect UI child components. Void elements such as `input` do not accept children.
 - **`.key()` / `.ref()`:** identify an element and attach a ref.
 - **Custom tags:** import `effect-ui-react/intrinsics` and augment its `IntrinsicElements` interface with your tag names and prop types. Add tags without children to `VoidIntrinsicElements`. The tags must be supported by your React renderer.

@@ -154,3 +154,36 @@ export const component: Component.Define<Elements> = ((
   }
   return def
 }) as unknown as Component.Define<Elements>
+
+/**
+ * Turns a message, or a function of the callback's arguments, into an event
+ * prop inside a headless component's `parts`, as `h.event` does in `view`.
+ *
+ * **Details**
+ *
+ * `p` is the helper `parts` receives. It's only read for its message type, so
+ * a message the component doesn't declare is a type error.
+ *
+ * **Example** (A part that sends a message)
+ *
+ * ```ts
+ * parts: (p, open) => ({
+ *   open,
+ *   trigger: p.part("button", (b) =>
+ *     b.props({ type: "button", onClick: React.event(p, Message.Toggled()) })
+ *   )
+ * })
+ * ```
+ */
+export const event: {
+  <Msg>(
+    p: Component.PartsHelper<Msg, any, Elements>,
+    msg: NoInfer<Msg>,
+    options?: View.EventOptions | undefined
+  ): () => void
+  <Msg, Args extends ReadonlyArray<any>, const Out extends NoInfer<Msg> | undefined>(
+    p: Component.PartsHelper<Msg, any, Elements>,
+    handler: (...args: Args) => Out,
+    options?: View.EventOptions | undefined
+  ): (...args: Args) => void
+} = (_p: unknown, handler: unknown, options?: View.EventOptions | undefined) => eventHandler(handler, options)

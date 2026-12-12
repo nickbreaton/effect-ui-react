@@ -302,6 +302,9 @@ type ChildrenMethods<P, Msg, Tag extends string = string> = Tag extends VoidIntr
         : { children<This>(this: This, value: ChildrenPropOf<P>): This }
     : {}
 
+/** A string no caller has, named for the type error it shows. */
+type UsePropsInstead = string & { readonly "~UsePropsInstead": never }
+
 /**
  * Fluent builder for React elements and components (`h.div`, `h.input`, `h.el(View)`, `h.el("custom-tag")`).
  * Subclasses `View.ElementBuilder` so `.key()`, `.ref()`, `.onMount()`, `.forward()`,
@@ -358,6 +361,41 @@ export interface ReactElementBuilder<
   ): View.WithRequirements<This, PropRequirements<Props>>
   /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
   props(properties: never): this
+
+  // Inherited setters that bypass React's typed props: their parameters make
+  // every call a type error. `attr` can't take `never` like the others, because
+  // `View.WithRequirements` and `View.Part` read the builder's chain type by
+  // matching `attr` against `(...args: any) => infer Chain`.
+  /**
+   * @example
+   * ```ts
+   * h.div.attr("id", "label") // type error
+   * h.div.prop("id", "label")
+   * ```
+   *
+   * @deprecated Not supported by `effect-ui-react`. Use `.prop()` instead.
+   */
+  attr(name: UsePropsInstead, value: UsePropsInstead): this
+  /**
+   * @example
+   * ```ts
+   * h.label.attrs({ id: "name", for: "field" }) // type error
+   * h.label.props({ id: "name", htmlFor: "field" })
+   * ```
+   *
+   * @deprecated Not supported by `effect-ui-react`. Use `.props()` instead.
+   */
+  attrs(attributes: never): this
+  /**
+   * @example
+   * ```ts
+   * h.button.on("click", Message.Saved()) // type error
+   * h.button.prop("onClick", h.event(Message.Saved()))
+   * ```
+   *
+   * @deprecated Not supported by `effect-ui-react`. Use `.prop()` with `h.event` instead, or `React.event` in `parts`.
+   */
+  on(event: never, handler: never, options?: never): this
 
   ref(ref: RefParam<P>): this
   /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */

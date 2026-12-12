@@ -61,6 +61,22 @@ const App = React.component({
 })
 ```
 
+### Passing Props
+
+React does not differentiate attributes from props, so use `.props` for everything, on both intrinsic elements and React components:
+
+```ts
+view: (h) =>
+  h.button
+    .props({
+      id: "hello",
+      type: "button",
+      className: "primary",
+      style: { fontWeight: "bold" }
+    })
+    .children("Hello, world!")
+```
+
 ### Sending Messages
 
 Since React components do not differentiate props from events, the `h.event` adapter can be used to send messages:
@@ -325,6 +341,7 @@ export function ExistingReactApp() {
 - **`React.component`:** normal Effect UI components with a React vocabulary.
 - **`h.el`:** imported React components with inferred props.
 - **`h.event`:** fixed messages or callbacks mapping arguments to messages; supports default prevention. Return `undefined` to send nothing.
+- **`React.event`:** `h.event` for a headless component's `parts`, taking the `p` helper first.
 - **`h.render`:** element props and render callbacks. Function-as-child callbacks are adapted automatically.
 - **`h.component`:** component props with stable wrapper identity and forwarded React props.
 

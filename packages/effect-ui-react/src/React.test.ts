@@ -182,3 +182,86 @@ test("static h.event stores message values directly without closure wrapping", (
   const button = root.children[0] as View.Element<unknown>
   expect(button.handlers.onClick).toBe(msg)
 })
+
+test("React.event sends a headless component's messages from its parts", async () => {
+  const ToggleMessage = UiSchema.TaggedEnum({ Toggled: {}, Set: { open: Schema.Boolean } })
+  const Toggle = React.component({
+    name: "HeadlessToggle",
+    model: Schema.Boolean,
+    message: ToggleMessage
+  }).make({
+    init: () => false,
+    update: { Toggled: ($) => !$.model, Set: (_, { open }) => open },
+    parts: (p, open) => ({
+      open,
+      trigger: p.part("button", (b) =>
+        b.props({ "aria-expanded": open, onClick: React.event(p, ToggleMessage.Toggled()) })),
+      link: p.part("a", (b) =>
+        b.props({
+          onClick: React.event(
+            p,
+            (event) => ToggleMessage.Set({ open: event.type !== "click" }),
+            { preventDefault: "always" }
+          )
+        }))
+    })
+  })
+  const CountMessage = UiSchema.TaggedEnum({ Pressed: {} })
+  const CountedToggle = React.component({
+    name: "CountedToggle",
+    model: Schema.Number,
+    message: CountMessage
+  }).make({
+    init: () => 0,
+    update: { Pressed: ($) => $.model + 1 },
+    parts: (p, presses) =>
+      p.child(Toggle, {
+        parts: (toggle) => ({
+          ...toggle,
+          presses,
+          counter: p.part("button", (b) => b.props({ onClick: React.event(p, CountMessage.Pressed()) }))
+        })
+      })
+  })
+  const App = React.component({ name: "HeadlessApp", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      CountedToggle(h, {
+        view: (toggle) =>
+          h.div.children(
+            toggle.trigger(h.button.props({ id: "trigger" })).children(toggle.open ? "Hide" : "Show"),
+            toggle.link(h.a.props({ id: "link", href: "#close" })).children("Close"),
+            toggle.counter(h.button.props({ id: "counter" })).children(String(toggle.presses))
+          )
+      })
+  })
+  const element = document.createElement("div")
+  document.body.append(element)
+  const root = createRoot(element)
+  const find = (id: string) => element.querySelector<HTMLElement>(`#${id}`)!
+  try {
+    await act(async () => {
+      root.render(createElement(
+        Suspense,
+        null,
+        createElement(ReactDomHost.toReactComponent(App, Layer.empty))
+      ))
+      await flush()
+    })
+    expect(find("trigger").textContent).toBe("Show")
+    await act(async () => { find("trigger").click() })
+    expect(find("trigger").textContent).toBe("Hide")
+    expect(find("trigger").getAttribute("aria-expanded")).toBe("true")
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true })
+    await act(async () => { find("link").dispatchEvent(click) })
+    expect(click.defaultPrevented).toBe(true)
+    expect(find("trigger").textContent).toBe("Show")
+    await act(async () => { find("counter").click() })
+    expect(find("counter").textContent).toBe("1")
+    expect(find("trigger").textContent).toBe("Show")
+  } finally {
+    await act(async () => { root.unmount() })
+    element.remove()
+  }
+})

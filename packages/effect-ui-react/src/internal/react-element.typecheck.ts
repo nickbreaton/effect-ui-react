@@ -268,6 +268,27 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   h.el(Optional)
   // @ts-expect-error Raw props forwarding is not part of the builder API.
   h.el(Optional).spread({ label: "Label" })
+  // @ts-expect-error Attributes are set with `.props()`.
+  h.div.attr("id", "label")
+  // @ts-expect-error Attributes are set with `.props()`.
+  h.div.attrs({ id: "label" })
+  // @ts-expect-error Events are bound with `.props()` and `h.event`.
+  h.button.on("onClick", { _tag: "Pressed" })
+  // @ts-expect-error The setters stay forbidden further down a chain.
+  h.input.props({ type: "text" }).attr("id", "label")
+  // @ts-expect-error Component builders reject attributes.
+  h.el(Optional).attr("label", "Label")
+  // @ts-expect-error Component builders reject attribute bags.
+  h.el(Optional).attrs({ label: "Label" })
+  // @ts-expect-error Component builders reject direct event handlers.
+  h.el(Optional).on("onClick", { _tag: "Pressed" })
+  // @ts-expect-error Custom tags reject attributes.
+  h.el("custom-tag").attr("id", "label")
+
+  // Headless parts still accept React builders and keep their chain type.
+  const buttonPart = null as unknown as View.Part<"button", []>
+  buttonPart(h.button).props({ type: "button" }).children("Open")
+
   h.el(Required).props({ title: "Save", onSave: h.event({ _tag: "Pressed" }) })
   h.el(TypedInput).ref(inputRef).props({ value: "hi" })
   h.el(Input).ref((_el) => {}).props({ value: "hi" })
@@ -528,4 +549,27 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   h.el(TypedInput).props({ value: "hi" }).onMount(DrawCanvas({ points: [] }))
   // @ts-expect-error HTMLElement mount is rejected on a custom imperative-handle component.
   h.el(FancyComp).props({ label: "bad" }).onMount(ServiceMount())
+}
+
+export function checkPartsEvent(
+  h: React.H<Message>,
+  p: Component.PartsHelper<Message, {}, React.Elements>,
+  html: Component.PartsHelper<Message, {}, Html.Elements>
+) {
+  p.part("button", (b) => b.props({ onClick: React.event(p, { _tag: "Pressed" }) }))
+  p.part("button", (b) =>
+    b.props({
+      onClick: React.event(p, (event) => {
+        expectTypeOf(event.clientX).toEqualTypeOf<number>()
+        return event.clientX > 0 ? { _tag: "Pressed" } : undefined
+      })
+    }))
+  // @ts-expect-error The message must be one the component declares.
+  React.event(p, { _tag: "Unknown" })
+  // @ts-expect-error A callback must return one of the component's messages.
+  React.event(p, () => ({ _tag: "Unknown" }))
+  // @ts-expect-error Views bind events with `h.event`.
+  React.event(h, { _tag: "Pressed" })
+  // @ts-expect-error Parts of another vocabulary bind events their own way.
+  React.event(html, { _tag: "Pressed" })
 }

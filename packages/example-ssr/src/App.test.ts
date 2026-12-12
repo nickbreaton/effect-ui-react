@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { ReactDomPlay } from "effect-ui-react/dom/testing"
+import { ReactDomPlay, ReactDomScene } from "effect-ui-react/dom/testing"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, Story, TestHost } from "effect/ui/testing"
 import { App, AppMessage, type AppProps } from "./App"
@@ -23,6 +23,19 @@ it.effect("story: likes toggle and the filter updates", () =>
     expect(story.model.liked).toEqual([])
     story.send(AppMessage.ChangedFilter({ filter: "sourdough" }))
     expect(story.model.filter).toBe("sourdough")
+  }))
+
+it.effect("scene: liking and filtering posts", () =>
+  Effect.gen(function*() {
+    const scene = yield* ReactDomScene.make(App, sampleProps)
+    const search = HtmlLocator.placeholder("Filter posts")
+    scene
+      .click(HtmlLocator.role("button", { name: "♥ 3" }))
+      .expect(HtmlLocator.role("button", { name: "♥ 4" })).toExist()
+      .type(search, "sourdough")
+      .expect(search).toHaveValue("sourdough")
+      .expect(Locator.text("Wood-fired basics")).toBeAbsent()
+      .expect(Locator.text("Sourdough starters")).toExist()
   }))
 
 it.effect("play: liking and filtering posts", () =>

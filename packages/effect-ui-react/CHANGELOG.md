@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `ReactDomPlay` in `effect-ui-react/dom/testing`: Effect UI's `Play` tests with React DOM as the renderer. `@testing-library/dom` and `@testing-library/user-event` are new optional peer dependencies, needed only for this entry point.
 - Ship TypeScript source files, declaration maps, and JavaScript source maps. ([#14](https://github.com/nickbreaton/effect-ui-react/pull/14))
 
 ## 0.5.0 (2026-12-10)

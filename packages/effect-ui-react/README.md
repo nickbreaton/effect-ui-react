@@ -69,10 +69,10 @@ React does not differentiate attributes from props, so use `.props` for everythi
 view: (h) =>
   h.el(Button)
     .props({
+      id: "hello",
       type: "button",
       className: "primary",
-      style: { fontWeight: "bold" },
-      "data-testid": "hello"
+      style: { fontWeight: "bold" }
     })
     .children("Hello, world!")
 ```

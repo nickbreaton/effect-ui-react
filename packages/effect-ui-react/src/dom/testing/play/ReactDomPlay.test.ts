@@ -2,15 +2,17 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { Menu } from "@base-ui/react/menu"
 import { it } from "@effect/vitest"
+import { getConfig } from "@testing-library/dom"
 import { Cause, Context, Effect, Exit, Layer, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { Command, Renderer, Subscription, UiSchema } from "effect/ui"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Case, Locator, TestHost } from "effect/ui/testing"
 import { createElement, useState } from "react"
+import { createPortal } from "react-dom"
 import { afterEach, beforeEach, expect, vi } from "vitest"
-import { React } from "../../index"
-import { ReactDomCommand } from "../index"
+import { React } from "../../../index"
+import { ReactDomCommand } from "../../index"
 import { ReactDomPlay } from "./index"
 
 // React reports missing `act` calls and unmount problems through console.error.
@@ -60,14 +62,40 @@ it.layer(TestHost.layer())("ReactDomPlay", (it) => {
       yield* play.expect(status).toHaveText("Total: 1")
     }))
 
-  it.effect("keeps separate plays apart", () =>
+  it.effect("takes one Play at a time in a document", () =>
     Effect.gen(function*() {
-      const first = yield* ReactDomPlay.make(Counter, { label: "First" })
-      const second = yield* ReactDomPlay.make(Counter, { label: "Second" })
-      yield* second.click("Add")
-      yield* first.expect(status).toHaveText("First: 0")
-      yield* second.expect(status).toHaveText("Second: 1")
+      yield* Effect.scoped(ReactDomPlay.make(Counter, { label: "Closed" }))
+      const play = yield* ReactDomPlay.make(Counter, { label: "First" })
+      const second = yield* failure(ReactDomPlay.make(Counter, { label: "Second" }))
+      expect(second?.message).toContain("another Play is open in this document")
+      yield* play.click("Add")
+      yield* play.expect(status).toHaveText("First: 1")
     }))
+
+  it.effect("says when there is no DOM", () =>
+    Effect.gen(function*() {
+      vi.stubGlobal("document", undefined)
+      const error = yield* failure(ReactDomPlay.make(Counter, { label: "Count" }))
+      vi.unstubAllGlobals()
+      expect(error?.message).toContain("ReactDomPlay needs a DOM")
+    }))
+
+  it.effect("cleans up after a first render that throws", () => {
+    const Broken = (): never => {
+      throw new Error("broken")
+    }
+    const App = React.component({ name: "App", model: Schema.Null, message: CounterMsg }).make({
+      init: () => null,
+      update: { Incremented: ($) => $.model },
+      view: (h) => h.el(Broken)
+    })
+    return Effect.gen(function*() {
+      const error = yield* failure(Effect.scoped(ReactDomPlay.make(App, {})))
+      expect(error?.message).toContain("broken")
+      expect(document.body.childElementCount).toBe(0)
+      consoleError.mockClear()
+    })
+  })
 
   it.effect("fails at the test's line, listing what is in the document", () =>
     Effect.gen(function*() {
@@ -88,6 +116,47 @@ it.layer(TestHost.layer())("ReactDomPlay", (it) => {
       yield* play.expectIgnored()
       yield* play.click("Add")
     }))
+
+  it.effect("counts moving focus as what focus and blur do", () =>
+    Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(Counter, { label: "Count" })
+      yield* play.focus(button("Add"))
+      yield* play.expect(button("Add")).toBeFocused()
+      yield* play.focus(button("Add"))
+      yield* play.expectIgnored()
+      yield* play.blur(button("Add"))
+      yield* play.expect(button("Add")).toBeFocused(false)
+    }))
+
+  it.effect("runs overlapping steps one after another", () =>
+    Effect.gen(function*() {
+      const { eventWrapper } = getConfig()
+      const play = yield* ReactDomPlay.make(Counter, { label: "Count" })
+      yield* Effect.all([play.click("Add"), play.click("Add"), play.click("Add")], { concurrency: "unbounded" })
+      yield* play.expect(status).toHaveText("Count: 3")
+      expect(getConfig().eventWrapper).toBe(eventWrapper)
+    }))
+
+  it.effect("finds what is portaled into an element the page already had", () => {
+    const Portal = () => createPortal(createElement("p", null, "Saved"), document.getElementById("toasts")!)
+    const App = React.component({ name: "App", model: Schema.Null, message: CounterMsg }).make({
+      init: () => null,
+      update: { Incremented: ($) => $.model },
+      view: (h) => h.el(Portal)
+    })
+    return Effect.gen(function*() {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const toasts = document.body.appendChild(document.createElement("div"))
+          toasts.id = "toasts"
+          return toasts
+        }),
+        (toasts) => Effect.sync(() => toasts.remove())
+      )
+      const play = yield* ReactDomPlay.make(App, {})
+      yield* play.expect(Locator.text("Saved")).toExist()
+    })
+  })
 
   it.effect("accepts a click that only changes a React component's own state", () => {
     const Toggle = () => {

@@ -2,10 +2,11 @@ import type * as Component from "effect/ui/Component"
 import * as View from "effect/ui/View"
 import type * as Html from "effect/ui/html/Html"
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene"
+import * as Locator from "effect/ui/testing/Locator"
 import type * as Effect from "effect/Effect"
 import * as Predicate from "effect/Predicate"
 import type * as Scope from "effect/Scope"
-import { createElement, type CSSProperties } from "react"
+import { createElement, type CSSProperties, type JSXElementConstructor } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import type * as ReactDomHost from "../ReactDomHost"
 
@@ -29,8 +30,8 @@ export type Steps<C extends AnyComponent> = HtmlScene.Steps<C>
  * `event.preventDefault()` isn't seen. A form's `action` runs on submit, with
  * the form's fields as `FormData`.
  *
- * A component passed to `h.el` isn't run. Find it by one of its props with
- * `Locator.attr`, and call its callbacks with a list of their arguments:
+ * A component passed to `h.el` isn't run. Find it with `component`, or by one of
+ * its props with `Locator.attr`, and call its callbacks with a list of their arguments:
  * `scene.fire(switch, "onCheckedChange", [true])`. Content returned by a render
  * prop function isn't in the view either. Use `ReactDomPlay` to test those as
  * rendered.
@@ -46,6 +47,25 @@ export const start = <C extends AnyComponent>(
   props: Component.Props<C>
 ): Steps<C> =>
   HtmlScene.start(asHtml<C>(component), props)
+
+/**
+ * The elements made from `type`, an imported React component passed to `h.el`.
+ * A `ReactDomPlay` can't use it, since a document doesn't hold components.
+ *
+ * ```ts
+ * scene.fire(ReactDomScene.component(Switch), "onCheckedChange", [true])
+ * ```
+ */
+export const component = (type: JSXElementConstructor<any>): Locator.Locator =>
+  Locator.make(
+    `component ${componentName(type)}`,
+    <N extends Locator.Node>(root: N): ReadonlyArray<N> =>
+      Locator.elements(root).filter((node) => node.tag === "$react" && node.props?.$component === type)
+  )
+
+// `memo` and `forwardRef` components are objects, which may have no name.
+const componentName = (type: JSXElementConstructor<any> & { readonly displayName?: string }): string =>
+  type.displayName || type.name || "(unnamed)"
 
 type Element = View.Element<any, any>
 type Node = View.Node<any, any>

@@ -60,6 +60,8 @@
     "./dom": "./src/dom/index.ts",
     "./dom/server": "./src/dom/server/index.ts",
     "./dom/testing": "./src/dom/testing/index.ts",
+    "./dom/testing/play": "./src/dom/testing/play/index.ts",
+    "./testing": "./src/testing/index.ts",
     "./intrinsics": "./src/Intrinsics.ts",
     "./internal/*": "./src/internal/*.ts"
   },
@@ -82,6 +84,14 @@
       "./dom/testing": {
         "types": "./dist/dom/testing/index.d.ts",
         "default": "./dist/dom/testing/index.js"
+      },
+      "./dom/testing/play": {
+        "types": "./dist/dom/testing/play/index.d.ts",
+        "default": "./dist/dom/testing/play/index.js"
+      },
+      "./testing": {
+        "types": "./dist/testing/index.d.ts",
+        "default": "./dist/testing/index.js"
       },
       "./intrinsics": {
         "types": "./dist/Intrinsics.d.ts",

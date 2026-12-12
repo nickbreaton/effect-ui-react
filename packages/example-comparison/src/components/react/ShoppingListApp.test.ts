@@ -2,7 +2,7 @@
 import { layer } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 import { KeyValueStore } from "effect/persistence"
-import { ReactDomPlay } from "effect-ui-react/dom/testing"
+import { ReactDomPlay } from "effect-ui-react/dom/testing/play"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { ShoppingListHandlersLayer } from "../../shopping-list-store"

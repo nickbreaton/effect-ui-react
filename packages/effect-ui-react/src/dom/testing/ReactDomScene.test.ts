@@ -235,6 +235,17 @@ test("reads inline styles as React writes them", () => {
     .expect(Locator.and(Locator.tag("span"), Locator.attr("style"))).toBeAbsent()
 })
 
+test("finds an imported component by reference", () => {
+  const agree = ReactDomScene.component(Checkbox.Root)
+  start()
+    .expect(agree).toHaveCount(1)
+    .fire(agree, "onCheckedChange", [true])
+    .expect(Locator.attr("data-agreed", "true")).toExist()
+
+  const Switch = (_: { readonly onToggle?: () => void }) => null
+  expect(() => start().fire(ReactDomScene.component(Switch), "onToggle", [])).toThrow("nothing matches component Switch")
+})
+
 test("says when two handlers stand for one event", () => {
   const Edited = UiSchema.TaggedEnum({ Edited: {} })
   const Twice = React.component({ name: "Twice", model: Schema.Number, message: Edited }).make({

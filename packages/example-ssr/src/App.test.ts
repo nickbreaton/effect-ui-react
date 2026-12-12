@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { expect, it } from "@effect/vitest"
 import { Effect } from "effect"
-import { ReactDomPlay, ReactDomScene } from "effect-ui-react/dom/testing"
+import { ReactDomScene } from "effect-ui-react/dom/testing"
+import { ReactDomPlay } from "effect-ui-react/dom/testing/play"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, Story, TestHost } from "effect/ui/testing"
 import { App, AppMessage, type AppProps } from "./App"

@@ -17,12 +17,12 @@ import type * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import { createElement, StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import type { HostNode, InternalHost } from "../../../internal/host"
-import type * as React from "../../../React"
-import { act } from "../../../testing/act"
-import { makeDomHost } from "../../internal/domHost"
-import { testDocument } from "../../internal/testDocument"
-import type * as ReactDomHost from "../../ReactDomHost"
+import type { HostNode, InternalHost } from "../../internal/host"
+import type * as React from "../../React"
+import { act } from "../../testing/act"
+import { makeDomHost } from "../internal/domHost"
+import { testDocument } from "../internal/testDocument"
+import type * as ReactDomHost from "../ReactDomHost"
 
 type Step = Effect.Effect<void, Play.StepError>
 
@@ -268,7 +268,12 @@ const fieldProps = (element: Element): Record<string, unknown> => {
 
 const isDisabled = (element: Element): boolean => element.closest(":disabled") !== null
 
-const makeSteps = (driver: Play.Driver, page: Page, testHost: TestHost.TestHost, turn: Semaphore.Semaphore) => {
+const makeSteps = (
+  driver: Play.Driver,
+  page: Page,
+  testHost: TestHost.TestHost,
+  turn: Semaphore.Semaphore
+) => {
   const document = page.element.ownerDocument
   const user = userEvent.setup({ document, delay: null })
 

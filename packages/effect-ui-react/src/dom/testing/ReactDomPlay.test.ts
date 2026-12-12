@@ -11,8 +11,8 @@ import { Case, Locator, TestHost } from "effect/ui/testing"
 import { createElement, useState } from "react"
 import { createPortal } from "react-dom"
 import { afterEach, beforeEach, expect, vi } from "vitest"
-import { React } from "../../../index"
-import { ReactDomCommand } from "../../index"
+import { React } from "../../index"
+import { ReactDomCommand } from "../index"
 import { ReactDomPlay } from "./index"
 
 // React reports missing `act` calls and unmount problems through console.error.

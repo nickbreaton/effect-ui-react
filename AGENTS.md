@@ -15,7 +15,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 # Monorepo layout and rendering conventions
 
 - Workspace packages live under `packages/`:
-  - `packages/effect-ui-react`: core library (`effect-ui-react`, `effect-ui-react/dom`, and `effect-ui-react/dom/server`)
+  - `packages/effect-ui-react`: core library (`effect-ui-react`, `effect-ui-react/testing`, `effect-ui-react/dom`, `effect-ui-react/dom/server`, `effect-ui-react/dom/testing`, and `effect-ui-react/dom/testing/play`)
   - `packages/effect-ui-nitro`: NitroUI convenience components and `NitroHost` (`effect-ui-nitro`), a renderer adapter built on `effect-ui-react`
   - `packages/example-comparison`: side-by-side DOM (`effect/ui/kit`) vs React (`@base-ui/react`) shopping list app
   - `packages/example-react-router`: React Router v7 example using `h.component` on `<Route Component={...} />`
@@ -49,7 +49,17 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `effect/ui/html` rendering APIs and `effect/ui/kit` ❌: these build DOM through Effect UI's own HTML host, not React
 - Put server rendering (`react-dom/server`) under `packages/effect-ui-react/src/dom/server/`
   (exported as `effect-ui-react/dom/server`), not re-exported from `effect-ui-react/dom`,
-  so browser bundles never pull in `react-dom/server`.
+  so browser bundles never pull in `react-dom/server`. Test helpers in `dom/testing/` may
+  import it too.
+- Put renderer-agnostic test helpers (`act`) under `packages/effect-ui-react/src/testing/`
+  (exported as `effect-ui-react/testing`), not re-exported from `effect-ui-react`.
+  They follow the same rules as the base package.
+- Put React DOM test helpers (`ReactDomScene`, `ReactDomTest`) under `packages/effect-ui-react/src/dom/testing/`
+  (exported as `effect-ui-react/dom/testing`), not re-exported from `effect-ui-react/dom`.
+- Put `ReactDomPlay` under `packages/effect-ui-react/src/dom/testing/play/` (exported as
+  `effect-ui-react/dom/testing/play`), not re-exported from `effect-ui-react/dom/testing`.
+  `@testing-library/dom` and `@testing-library/user-event` are optional peer dependencies,
+  so nothing outside that folder may import them, except tests.
 - Put all NitroUI convenience components and helpers in `packages/effect-ui-nitro/src/`
   (exported as `effect-ui-nitro`).
 - Keep `effect-ui-react`'s public modules (`React`, `ReactHost`, `ReactRefs`, the `dom`

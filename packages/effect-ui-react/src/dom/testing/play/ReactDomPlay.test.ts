@@ -1,0 +1,314 @@
+// @vitest-environment happy-dom
+import { Dialog } from "@base-ui/react/dialog"
+import { Menu } from "@base-ui/react/menu"
+import { it } from "@effect/vitest"
+import { getConfig } from "@testing-library/dom"
+import { Cause, Context, Effect, Exit, Layer, Schema, Stream } from "effect"
+import { TestClock } from "effect/testing"
+import { Command, Renderer, Subscription, UiSchema } from "effect/ui"
+import { HtmlLocator } from "effect/ui/html/testing"
+import { Case, Locator, TestHost } from "effect/ui/testing"
+import { createElement, useState } from "react"
+import { createPortal } from "react-dom"
+import { afterEach, beforeEach, expect, vi } from "vitest"
+import { React } from "../../../index"
+import { ReactDomCommand } from "../../index"
+import { ReactDomPlay } from "./index"
+
+// React reports missing `act` calls and unmount problems through console.error.
+const consoleError = vi.spyOn(console, "error")
+beforeEach(() => consoleError.mockClear())
+afterEach(() => {
+  expect(consoleError).not.toHaveBeenCalled()
+  expect(document.body.childElementCount).toBe(0)
+})
+
+const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
+const status = HtmlLocator.role("status")
+
+const failure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.map(Effect.exit(effect), (exit) => Exit.isFailure(exit) ? (Cause.squash(exit.cause) as Error) : undefined)
+
+const CounterMsg = UiSchema.TaggedEnum({ Incremented: {} })
+const Counter = React.component({
+  name: "Counter",
+  props: Schema.Struct({ label: Schema.String }),
+  model: Schema.Number,
+  message: CounterMsg
+}).make({
+  init: () => 0,
+  update: { Incremented: ($) => $.model + 1 },
+  view: (h, count) =>
+    h.div(
+      h.output(`${h.props.label}: ${count}`),
+      h.button.props({ onClick: h.event(CounterMsg.Incremented()) }).children("Add"),
+      h.button.props({ disabled: true }).children("Remove"),
+      h.button("Help")
+    )
+})
+
+it.layer(TestHost.layer())("ReactDomPlay", (it) => {
+  it.effect("clicks, and reads the Model and log of the tree", () =>
+    Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(Counter, { label: "Count" })
+      yield* play.expect(status).toHaveText("Count: 0")
+      yield* play.click("Add")
+      yield* play.expect(status).toHaveText("Count: 1")
+      expect(play.root.model()).toBe(1)
+      expect(play.root.text()).toContain("Count: 1")
+      expect(play.root.log().filter((entry) => entry._tag === "Update")).toHaveLength(1)
+
+      play.root.setProps({ label: "Total" })
+      yield* play.expect(status).toHaveText("Total: 1")
+    }))
+
+  it.effect("takes one Play at a time in a document", () =>
+    Effect.gen(function*() {
+      yield* Effect.scoped(ReactDomPlay.make(Counter, { label: "Closed" }))
+      const play = yield* ReactDomPlay.make(Counter, { label: "First" })
+      const second = yield* failure(ReactDomPlay.make(Counter, { label: "Second" }))
+      expect(second?.message).toContain("another Play is open in this document")
+      yield* play.click("Add")
+      yield* play.expect(status).toHaveText("First: 1")
+    }))
+
+  it.effect("says when there is no DOM", () =>
+    Effect.gen(function*() {
+      vi.stubGlobal("document", undefined)
+      const error = yield* failure(ReactDomPlay.make(Counter, { label: "Count" }))
+      vi.unstubAllGlobals()
+      expect(error?.message).toContain("ReactDomPlay needs a DOM")
+    }))
+
+  it.effect("cleans up after a first render that throws", () => {
+    const Broken = (): never => {
+      throw new Error("broken")
+    }
+    const App = React.component({ name: "App", model: Schema.Null, message: CounterMsg }).make({
+      init: () => null,
+      update: { Incremented: ($) => $.model },
+      view: (h) => h.el(Broken)
+    })
+    return Effect.gen(function*() {
+      const error = yield* failure(Effect.scoped(ReactDomPlay.make(App, {})))
+      expect(error?.message).toContain("broken")
+      expect(document.body.childElementCount).toBe(0)
+      consoleError.mockClear()
+    })
+  })
+
+  it.effect("fails at the test's line, listing what is in the document", () =>
+    Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(Counter, { label: "Count" })
+      const missing = yield* failure(play.click("Save"))
+      expect(missing?.message).toContain("ReactDomPlay.click: nothing matches")
+      expect(missing?.message).toContain("<output>")
+      expect(missing?.stack).toContain("ReactDomPlay.test.ts")
+      expect((yield* failure(play.click("Remove")))?.message).toContain("is disabled")
+      expect((yield* failure(play.expect(status).toHaveText("Count: 9")))?.stack).toContain("ReactDomPlay.test.ts")
+    }))
+
+  it.effect("wants a click that does nothing acknowledged", () =>
+    Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(Counter, { label: "Count" })
+      yield* play.click("Help")
+      expect((yield* failure(play.click("Add")))?.message).toContain("acknowledge it with expectIgnored()")
+      yield* play.expectIgnored()
+      yield* play.click("Add")
+    }))
+
+  it.effect("counts moving focus as what focus and blur do", () =>
+    Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(Counter, { label: "Count" })
+      yield* play.focus(button("Add"))
+      yield* play.expect(button("Add")).toBeFocused()
+      yield* play.focus(button("Add"))
+      yield* play.expectIgnored()
+      yield* play.blur(button("Add"))
+      yield* play.expect(button("Add")).toBeFocused(false)
+    }))
+
+  it.effect("runs overlapping steps one after another", () =>
+    Effect.gen(function*() {
+      const { eventWrapper } = getConfig()
+      const play = yield* ReactDomPlay.make(Counter, { label: "Count" })
+      yield* Effect.all([play.click("Add"), play.click("Add"), play.click("Add")], { concurrency: "unbounded" })
+      yield* play.expect(status).toHaveText("Count: 3")
+      expect(getConfig().eventWrapper).toBe(eventWrapper)
+    }))
+
+  it.effect("finds what is portaled into an element the page already had", () => {
+    const Portal = () => createPortal(createElement("p", null, "Saved"), document.getElementById("toasts")!)
+    const App = React.component({ name: "App", model: Schema.Null, message: CounterMsg }).make({
+      init: () => null,
+      update: { Incremented: ($) => $.model },
+      view: (h) => h.el(Portal)
+    })
+    return Effect.gen(function*() {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const toasts = document.body.appendChild(document.createElement("div"))
+          toasts.id = "toasts"
+          return toasts
+        }),
+        (toasts) => Effect.sync(() => toasts.remove())
+      )
+      const play = yield* ReactDomPlay.make(App, {})
+      yield* play.expect(Locator.text("Saved")).toExist()
+    })
+  })
+
+  it.effect("accepts a click that only changes a React component's own state", () => {
+    const Toggle = () => {
+      const [on, setOn] = useState(false)
+      return createElement("button", { onClick: () => setOn(!on) }, on ? "on" : "off")
+    }
+    const App = React.component({ name: "App", model: Schema.Null, message: CounterMsg }).make({
+      init: () => null,
+      update: { Incremented: ($) => $.model },
+      view: (h) => h.el(Toggle)
+    })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(App, {})
+      yield* play.click("off")
+      yield* play.click("on")
+      yield* play.expect(button("off")).toExist()
+    })
+  })
+
+  it.effect("types into a controlled field, seeing each key", () => {
+    const Msg = UiSchema.TaggedEnum({ Changed: { value: Schema.String }, Submitted: {} })
+    const App = React.component({
+      name: "App",
+      model: Schema.Struct({ value: Schema.String, saved: Schema.String }),
+      message: Msg
+    }).make({
+      init: () => ({ value: "old", saved: "" }),
+      update: {
+        Changed: ($, { value }) => $.evolve({ value: value.toUpperCase() }),
+        Submitted: ($) => ({ value: "", saved: $.model.value })
+      },
+      view: (h, model) =>
+        h.form.props({ onSubmit: h.event((event) => { event.preventDefault(); return Msg.Submitted() }) }).children(
+          h.input.props({
+            "aria-label": "Name",
+            value: model.value,
+            onChange: h.event((event) => Msg.Changed({ value: event.currentTarget.value }))
+          }),
+          h.output(model.saved)
+        )
+    })
+    const name = HtmlLocator.role("textbox", { name: "Name" })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(App, {})
+      yield* play.type(name, "a{b[c")
+      yield* play.expect(name).toHaveValue("A{B[C")
+      yield* play.expect(name).toBeFocused()
+      yield* play.press("Enter")
+      yield* play.expect(status).toHaveText("A{B[C")
+      yield* play.type(name, "x")
+      yield* play.submit(name)
+      yield* play.expect(status).toHaveText("X")
+    })
+  })
+
+  it.effect("finds and uses what a library portals out of the tree", () => {
+    const Msg = UiSchema.TaggedEnum({ OpenChanged: { open: Schema.Boolean }, Picked: {} })
+    const App = React.component({
+      name: "App",
+      model: Schema.Struct({ open: Schema.Boolean, picked: Schema.Number }),
+      message: Msg
+    }).make({
+      init: () => ({ open: false, picked: 0 }),
+      update: {
+        OpenChanged: ($, { open }) => $.evolve({ open }),
+        Picked: ($) => $.evolve({ picked: $.model.picked + 1 })
+      },
+      view: (h, model) =>
+        h.div(
+          h.output(`${model.picked}`),
+          h.el(Dialog.Root).props({ open: model.open, onOpenChange: h.event((open: boolean) => Msg.OpenChanged({ open })) })
+            .children(
+              h.el(Dialog.Trigger).children("Open dialog"),
+              h.el(Dialog.Portal).children(
+                h.el(Dialog.Popup).children(h.el(Dialog.Title).children("Settings"), h.el(Dialog.Close).children("Close"))
+              )
+            ),
+          // Uncontrolled: the menu keeps its own open state.
+          h.el(Menu.Root).children(
+            h.el(Menu.Trigger).children("Open menu"),
+            h.el(Menu.Portal).children(
+              h.el(Menu.Positioner).children(
+                h.el(Menu.Popup).children(h.el(Menu.Item).props({ onClick: h.event(Msg.Picked()) }).children("Pick"))
+              )
+            )
+          )
+        )
+    })
+    const dialog = HtmlLocator.role("dialog")
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(App, {})
+      yield* play.expect(dialog).toBeAbsent()
+      yield* play.click(button("Open dialog"))
+      yield* play.expect(dialog).toHaveAccessibleName("Settings")
+      yield* play.click(button("Close"))
+      yield* play.expect(dialog).toBeAbsent()
+
+      yield* play.click(button("Open menu"))
+      yield* play.click(HtmlLocator.role("menuitem", { name: "Pick" }))
+      yield* play.expect(status).toHaveText("1")
+    })
+  })
+
+  it.effect("runs Commands, Subscriptions and refs on the TestClock", () => {
+    class Names extends Context.Service<Names, { readonly current: string }>()("test/Names") {}
+    const Msg = UiSchema.TaggedEnum({ Clicked: {}, Loaded: { name: Schema.String }, Focused: {}, Ticked: {} })
+    class Load extends Command.Service<Load>()("test/Load", { args: {}, success: Msg }) {
+      static readonly layer = this.toLayer(
+        Effect.map(Names, ({ current }) => () => Effect.as(Effect.sleep("1 second"), Msg.Loaded({ name: current })))
+      )
+    }
+    const input = Renderer.ref<HTMLInputElement>("input")
+    const App = React.component({
+      name: "App",
+      model: Schema.Struct({ name: Schema.String, ticks: Schema.Number, open: Schema.Boolean }),
+      message: Msg
+    }).make({
+      init: () => ({ name: "none", ticks: 0, open: false }),
+      update: {
+        Clicked: ($) => $.run(Load.make({})),
+        Loaded: ($, { name }) => $.evolve({ name, open: true }).run(ReactDomCommand.focus(input, () => Msg.Focused())),
+        Focused: ($) => $.model,
+        Ticked: ($) => $.evolve({ ticks: $.model.ticks + 1 })
+      },
+      view: (h, model) =>
+        h.div(
+          h.button.props({ onClick: h.event(Msg.Clicked()) }).children("Load"),
+          h.output(`${model.name} ${model.ticks}`),
+          model.open ? h.input.ref(input) : null
+        ),
+      subscriptions: () => [
+        Subscription.make("tick", Stream.tick("10 seconds").pipe(Stream.drop(1), Stream.as(Msg.Ticked())))
+      ]
+    })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(App, {})
+      yield* play.click("Load")
+      expect(play.root.pending()).toMatchObject([{ _tag: "Command", name: "test/Load", status: "running" }])
+      yield* TestClock.adjust("1 second")
+      yield* play.expect(status).toHaveText("Ada 0")
+      yield* play.expect(HtmlLocator.role("textbox")).toBeFocused()
+      yield* TestClock.adjust("20 seconds")
+      yield* play.expect(status).toHaveText("Ada 2")
+    }).pipe(Effect.provide(Load.layer.pipe(Layer.provide(Layer.succeed(Names, { current: "Ada" })))))
+  })
+
+  it.effect("starts from a Case's Model", () => {
+    const cases = Case.make(Counter, { many: { props: { label: "Count" }, model: 41 } })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.fromCase(cases.many)
+      yield* play.click(Locator.text("Add"))
+      yield* play.expect(status).toHaveText("Count: 42")
+    })
+  })
+})

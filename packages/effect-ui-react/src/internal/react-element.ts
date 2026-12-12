@@ -367,39 +367,33 @@ export interface ReactElementBuilder<
   // `View.WithRequirements` and `View.Part` read the builder's chain type by
   // matching `attr` against `(...args: any) => infer Chain`.
   /**
-   * Not supported in React views: calling this is a type error. Set attributes as React props.
-   *
    * @example
    * ```ts
    * h.div.attr("id", "label") // type error
-   * h.div.props({ id: "label" })
+   * h.div.prop("id", "label")
    * ```
    *
-   * @deprecated Use `.props()` instead.
+   * @deprecated Not supported by `effect-ui-react`. Use `.prop()` instead.
    */
   attr(name: UsePropsInstead, value: UsePropsInstead): this
   /**
-   * Not supported in React views: calling this is a type error. Set attributes as React props.
-   *
    * @example
    * ```ts
    * h.label.attrs({ id: "name", for: "field" }) // type error
    * h.label.props({ id: "name", htmlFor: "field" })
    * ```
    *
-   * @deprecated Use `.props()` instead.
+   * @deprecated Not supported by `effect-ui-react`. Use `.props()` instead.
    */
   attrs(attributes: never): this
   /**
-   * Not supported in React views: calling this is a type error. Bind events as React props with `h.event`.
-   *
    * @example
    * ```ts
    * h.button.on("click", Message.Saved()) // type error
-   * h.button.props({ onClick: h.event(Message.Saved()) })
+   * h.button.prop("onClick", h.event(Message.Saved()))
    * ```
    *
-   * @deprecated Use `.props()` instead.
+   * @deprecated Not supported by `effect-ui-react`. Use `.prop()` with `h.event` instead.
    */
   on(event: never, handler: never, options?: never): this
 

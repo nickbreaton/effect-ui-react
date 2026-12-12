@@ -550,3 +550,26 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   // @ts-expect-error HTMLElement mount is rejected on a custom imperative-handle component.
   h.el(FancyComp).props({ label: "bad" }).onMount(ServiceMount())
 }
+
+export function checkPartsEvent(
+  h: React.H<Message>,
+  p: Component.PartsHelper<Message, {}, React.Elements>,
+  html: Component.PartsHelper<Message, {}, Html.Elements>
+) {
+  p.part("button", (b) => b.props({ onClick: React.event(p, { _tag: "Pressed" }) }))
+  p.part("button", (b) =>
+    b.props({
+      onClick: React.event(p, (event) => {
+        expectTypeOf(event.clientX).toEqualTypeOf<number>()
+        return event.clientX > 0 ? { _tag: "Pressed" } : undefined
+      })
+    }))
+  // @ts-expect-error The message must be one the component declares.
+  React.event(p, { _tag: "Unknown" })
+  // @ts-expect-error A callback must return one of the component's messages.
+  React.event(p, () => ({ _tag: "Unknown" }))
+  // @ts-expect-error Views bind events with `h.event`.
+  React.event(h, { _tag: "Pressed" })
+  // @ts-expect-error Parts of another vocabulary bind events their own way.
+  React.event(html, { _tag: "Pressed" })
+}

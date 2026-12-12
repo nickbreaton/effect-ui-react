@@ -393,7 +393,7 @@ export interface ReactElementBuilder<
    * h.button.prop("onClick", h.event(Message.Saved()))
    * ```
    *
-   * @deprecated Not supported by `effect-ui-react`. Use `.prop()` with `h.event` instead.
+   * @deprecated Not supported by `effect-ui-react`. Use `.prop()` with `h.event` instead, or `React.event` in `parts`.
    */
   on(event: never, handler: never, options?: never): this
 

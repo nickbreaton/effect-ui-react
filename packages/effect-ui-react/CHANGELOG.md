@@ -2,16 +2,13 @@
 
 ## Unreleased
 
-### Breaking changes
-
-- Reject `.attr()`, `.attrs()` and `.on()` on React view builders at compile time. Use `.props({ ... })`, with `h.event` (or `React.event` in `parts`) for handlers. ([#16](https://github.com/nickbreaton/effect-ui-react/pull/16))
-
 ### Features
 
 - Add `React.event(p, message)` to send messages from a headless component's `parts`, type-checked against the component's messages like `h.event`. ([#16](https://github.com/nickbreaton/effect-ui-react/pull/16))
 
 ### Other changes
 
+- Reject `.attr()`, `.attrs()` and `.on()` on React view builders at compile time. Use `.props({ ... })`, with `h.event` (or `React.event` in `parts`) for handlers. ([#16](https://github.com/nickbreaton/effect-ui-react/pull/16))
 - Ship TypeScript source files, declaration maps, and JavaScript source maps. ([#14](https://github.com/nickbreaton/effect-ui-react/pull/14))
 
 ## 0.5.0 (2026-12-10)

@@ -174,39 +174,6 @@ const App = React.component({
 })
 ```
 
-Headless components return `parts` instead of a `view`. There is no `h` in `parts`, so use `React.event` with the `p` helper to send messages:
-
-```ts
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { React } from "effect-ui-react"
-
-const Message = UiSchema.TaggedEnum({
-  Toggled: {}
-})
-
-export const Disclosure = React.component({
-  name: "Disclosure",
-  model: Schema.Boolean,
-  message: Message
-}).make({
-  init: () => false,
-  update: {
-    Toggled: ($) => !$.model
-  },
-  parts: (p, open) => ({
-    open,
-    trigger: p.part("button", (b) =>
-      b.props({
-        type: "button",
-        "aria-expanded": open,
-        onClick: React.event(p, Message.Toggled())
-      })
-    )
-  })
-})
-```
-
 Under the hood, this is all still constructed as a React element tree, with Effect UI acting as an external state store.
 
 ### Refs

@@ -4,7 +4,7 @@
 
 ### Breaking changes
 
-- Reject `.attr()`, `.attrs()` and `.on()` on React view builders at compile time. Use `.props({ ... })`, with `h.event` for handlers.
+- Reject `.attr()`, `.attrs()` and `.on()` on React view builders at compile time. Use `.props({ ... })`, with `h.event` for handlers. ([#16](https://github.com/nickbreaton/effect-ui-react/pull/16))
 
 ### Other changes
 

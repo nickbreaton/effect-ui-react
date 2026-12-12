@@ -10,7 +10,6 @@
   - `ReactDomPlay` in `effect-ui-react/dom/testing`: Effect UI's `Play` with React DOM as the renderer.
   - `ReactDomTest.mount` in `effect-ui-react/dom/testing`: mounts a component in the test document for the life of a `Scope`, to use with any testing library.
   - `act` in `effect-ui-react/testing`: React's `act`, which also accepts callbacks returning Effects.
-  - `effect-ui-react/dom/testing` needs the new optional peer dependencies `@testing-library/dom` and `@testing-library/user-event`.
 
 ### Other changes
 

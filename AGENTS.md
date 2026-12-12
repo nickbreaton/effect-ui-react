@@ -56,9 +56,9 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   They follow the same rules as the base package.
 - Put React DOM test helpers (`ReactDomPlay`, `ReactDomScene`, `ReactDomTest`) under `packages/effect-ui-react/src/dom/testing/`
   (exported as `effect-ui-react/dom/testing`), not re-exported from `effect-ui-react/dom`.
-  `@testing-library/dom` and `@testing-library/user-event` are optional peer dependencies and an
-  internal detail of `ReactDomPlay`. Nothing else may import them, except tests, and no public
-  type may mention them.
+  `@testing-library/dom` and `@testing-library/user-event` are regular dependencies and an
+  internal detail of `ReactDomPlay`, so they can be replaced. Nothing else may import them,
+  except tests, and no public type or doc may say that `ReactDomPlay` uses them.
 - Put all NitroUI convenience components and helpers in `packages/effect-ui-nitro/src/`
   (exported as `effect-ui-nitro`).
 - Keep `effect-ui-react`'s public modules (`React`, `ReactHost`, `ReactRefs`, the `dom`

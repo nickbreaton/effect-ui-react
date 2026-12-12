@@ -5,8 +5,11 @@
 ### Features
 
 - Add `React.event(p, message)` to send messages from a headless component's `parts`, type-checked against the component's messages like `h.event`. ([#16](https://github.com/nickbreaton/effect-ui-react/pull/16))
-- Add `ReactDomPlay` in `effect-ui-react/dom/testing`: Effect UI's `Play` tests with React DOM as the renderer. `@testing-library/dom` and `@testing-library/user-event` are new optional peer dependencies, needed only for this entry point. ([#17](https://github.com/nickbreaton/effect-ui-react/pull/17))
-- Add `ReactDomScene` in `effect-ui-react/dom/testing`: Effect UI's `HtmlScene` tests for React views, with no document and nothing rendered. ([#17](https://github.com/nickbreaton/effect-ui-react/pull/17))
+- Add testing utilities for React views ([#17](https://github.com/nickbreaton/effect-ui-react/pull/17)):
+  - `ReactDomScene` in `effect-ui-react/dom/testing`: Effect UI's `HtmlScene` for React views, with no document and nothing rendered.
+  - `ReactDomPlay` in `effect-ui-react/dom/testing/play`: Effect UI's `Play` with React DOM as the renderer. It needs the new optional peer dependencies `@testing-library/dom` and `@testing-library/user-event`.
+  - `ReactDomTest.mount` in `effect-ui-react/dom/testing`: mounts a component in the test document for the life of a `Scope`, to use with any testing library.
+  - `act` in `effect-ui-react/testing`: React's `act`, which also accepts callbacks returning Effects.
 
 ### Other changes
 

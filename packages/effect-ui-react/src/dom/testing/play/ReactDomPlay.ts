@@ -14,12 +14,15 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
 import type * as Scope from "effect/Scope"
-import { act, createElement, StrictMode } from "react"
+import * as Semaphore from "effect/Semaphore"
+import { createElement, StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import type { HostNode, InternalHost } from "../../internal/host"
-import type * as React from "../../React"
-import { makeDomHost } from "../internal/domHost"
-import type * as ReactDomHost from "../ReactDomHost"
+import type { HostNode, InternalHost } from "../../../internal/host"
+import type * as React from "../../../React"
+import { act } from "../../../testing/act"
+import { makeDomHost } from "../../internal/domHost"
+import { testDocument } from "../../internal/testDocument"
+import type * as ReactDomHost from "../../ReactDomHost"
 
 type Step = Effect.Effect<void, Play.StepError>
 
@@ -38,7 +41,8 @@ export interface Expect extends Play.Expect {
  * document as a user would, then settles the tree, its Commands and React.
  *
  * Locators see the whole document body, so they find content React portals
- * out of the tree, such as a dialog or a menu.
+ * out of the tree, such as a dialog or a menu. Focus and the keyboard belong to
+ * the document too, so it takes one Play at a time.
  *
  * An interaction counts as handled when it sends a message or changes the
  * document, since React components keep state of their own. One that does
@@ -112,8 +116,12 @@ const start = (start: Play.Start, caller: Function) =>
     start: start as any,
     around: Effect.fnUntraced(function*<A, R>(run: Effect.Effect<A, Play.StepError, R>) {
       const testHost = yield* TestHost.TestHost
+      const document = testDocument("ReactDomPlay")
       const internal = makeDomHost(document)
-      const page = makePage(document)
+      const page = yield* Effect.acquireRelease(
+        Effect.sync(() => makePage(document)),
+        (page) => Effect.sync(() => page.element.remove())
+      )
       const context = Context.merge(
         yield* Effect.context<R>(),
         yield* Layer.build(internal.rawLayer)
@@ -127,17 +135,13 @@ const start = (start: Play.Start, caller: Function) =>
     steps: Effect.fnUntraced(function*(driver) {
       const { internal, page } = yield* Run
       const testHost = yield* TestHost.TestHost
-      const root = createRoot(page.element)
-      yield* Effect.acquireRelease(
-        Effect.sync(() => inAct(() => root.render(createElement(StrictMode, null, createElement(internal.Root))))),
-        () =>
-          Effect.sync(() => {
-            inAct(() => root.unmount())
-            page.element.remove()
-          })
+      const root = yield* Effect.acquireRelease(
+        Effect.sync(() => createRoot(page.element)),
+        (root) => Effect.sync(() => inAct(() => root.unmount()))
       )
+      inAct(() => root.render(createElement(StrictMode, null, createElement(internal.Root))))
       page.refresh()
-      return makeSteps(driver, page, testHost)
+      return makeSteps(driver, page, testHost, yield* Semaphore.make(1))
     })
   })
 
@@ -185,21 +189,22 @@ interface Page {
   readonly contents: () => string
 }
 
-/** Marks the elements Plays render into, so each Play leaves out the others'. */
+/** Marks the element a Play renders into, for as long as it is open. */
 const pageAttribute = "data-react-dom-play"
 
 const makePage = (document: Document): Page => {
-  const before = new Set<ChildNode>(document.body.childNodes)
+  if (document.querySelector(`[${pageAttribute}]`) !== null) {
+    throw new Error(
+      "ReactDomPlay: another Play is open in this document, and they would share its focus and portals. " +
+        "Close its Scope first, and don't run tests in one file concurrently."
+    )
+  }
   const element = document.createElement("div")
   element.setAttribute(pageAttribute, "")
   document.body.append(element)
-  // Portals go to the body, so what appeared there since the mount is shown too.
-  const shown = (): ReadonlyArray<ChildNode> => [
-    ...element.childNodes,
-    ...Array.from(document.body.childNodes).filter((node) =>
-      !before.has(node) && !(node.nodeType === 1 && (node as Element).hasAttribute(pageAttribute))
-    )
-  ]
+  // Portals go anywhere in the body, so all of it is shown.
+  const shown = (): ReadonlyArray<ChildNode> =>
+    Array.from(document.body.childNodes).flatMap((node) => node === element ? Array.from(element.childNodes) : [node])
   let container: TestHost.TestElement | undefined
   let elements = new Map<Locator.Node, Element>()
 
@@ -263,7 +268,7 @@ const fieldProps = (element: Element): Record<string, unknown> => {
 
 const isDisabled = (element: Element): boolean => element.closest(":disabled") !== null
 
-const makeSteps = (driver: Play.Driver, page: Page, testHost: TestHost.TestHost) => {
+const makeSteps = (driver: Play.Driver, page: Page, testHost: TestHost.TestHost, turn: Semaphore.Semaphore) => {
   const document = page.element.ownerDocument
   const user = userEvent.setup({ document, delay: null })
 
@@ -315,12 +320,15 @@ const makeSteps = (driver: Play.Driver, page: Page, testHost: TestHost.TestHost)
       yield* before
       const updated = updates()
       const contents = page.contents()
+      const focused = document.activeElement
       result = yield* Effect.exit(withEvents(dispatch, () => body(element)))
       yield* driver.settle
       page.refresh()
-      handled = updates() > updated || page.contents() !== contents
+      handled = updates() > updated || page.contents() !== contents ||
+        // Moving focus is all these are for. Elsewhere it's a side effect, as when clicking a button that does nothing.
+        ((name === "focus" || name === "blur") && document.activeElement !== focused)
       yield* after
-    })
+    }).pipe(turn.withPermit)
   }
 
   return {
@@ -347,7 +355,7 @@ const makeSteps = (driver: Play.Driver, page: Page, testHost: TestHost.TestHost)
 /**
  * Runs `body` with each event Testing Library sends going through `dispatch`,
  * then waits for React to finish, effects and what they schedule right away
- * included.
+ * included. A Promise can't be stopped, so an interruption waits for it.
  */
 const withEvents = (
   dispatch: <A>(send: () => A) => A,
@@ -361,36 +369,18 @@ const withEvents = (
     } finally {
       configure({ eventWrapper })
     }
-    const restore = setActEnvironment()
-    try {
-      await act(async () => {})
-    } finally {
-      restore()
-    }
-  })
+  }).pipe(
+    Effect.andThen(Effect.suspend(() => act(async () => {}))),
+    Effect.uninterruptible
+  )
 
 /** Runs `f` in React's `act`, which commits the updates it causes. */
 const inAct = <A>(f: () => A): A => {
-  const restore = setActEnvironment()
-  try {
-    let result!: A
-    act(() => {
-      result = f()
-    })
-    return result
-  } finally {
-    restore()
-  }
-}
-
-/** React only accepts `act` while this global is set. Returns a function that puts the caller's value back. */
-const setActEnvironment = (): () => void => {
-  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
-  const previous = environment.IS_REACT_ACT_ENVIRONMENT
-  environment.IS_REACT_ACT_ENVIRONMENT = true
-  return () => {
-    environment.IS_REACT_ACT_ENVIRONMENT = previous
-  }
+  let result!: A
+  act(() => {
+    result = f()
+  })
+  return result
 }
 
 const matchers = (page: Page) => {

@@ -92,33 +92,19 @@ export const Counter = React.component({
 
 ### Passing Props
 
-React does not differentiate attributes from props, so use `.props` for everything, on both intrinsic elements and React components:
+React does not differentiate attributes from props, so use `.props` for everything, on both intrinsic elements and React components. For example, the counter's button above could become:
 
 ```ts
-import { Schema } from "effect"
-import { React } from "effect-ui-react"
-
-const SearchField = React.component({
-  name: "SearchField",
-  model: Schema.Null,
-  message: Schema.Never
-}).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) =>
-    h.label.props({ className: "field", htmlFor: "search" }).children(
-      "Search products",
-      h.input.props({
-        id: "search",
-        type: "search",
-        maxLength: 50,
-        autoFocus: true,
-        style: { width: 240 },
-        "aria-describedby": "search-hint",
-        "data-testid": "search"
-      })
-    )
-})
+view: (h, count) =>
+  h.button
+    .props({
+      type: "button",
+      className: "counter",
+      style: { fontWeight: "bold" },
+      "aria-label": "Increment count",
+      onClick: h.event(Message.ClickedIncrement())
+    })
+    .children(`Count: ${count}`)
 ```
 
 ### Component Composition

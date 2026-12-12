@@ -60,6 +60,7 @@
     "./dom/server": "./src/dom/server/index.ts",
     "./dom/testing": "./src/dom/testing/index.ts",
     "./dom/testing/library": "./src/dom/testing/library/index.ts",
+    "./testing": "./src/testing/index.ts",
     "./intrinsics": "./src/Intrinsics.ts",
     "./internal/*": "./src/internal/*.ts"
   },
@@ -86,6 +87,10 @@
       "./dom/testing/library": {
         "types": "./dist/dom/testing/library/index.d.ts",
         "default": "./dist/dom/testing/library/index.js"
+      },
+      "./testing": {
+        "types": "./dist/testing/index.d.ts",
+        "default": "./dist/testing/index.js"
       },
       "./intrinsics": {
         "types": "./dist/Intrinsics.d.ts",

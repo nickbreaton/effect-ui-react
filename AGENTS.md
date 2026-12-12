@@ -15,7 +15,7 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 # Monorepo layout and rendering conventions
 
 - Workspace packages live under `packages/`:
-  - `packages/effect-ui-react`: core library (`effect-ui-react`, `effect-ui-react/dom`, `effect-ui-react/dom/server`, `effect-ui-react/dom/testing`, and `effect-ui-react/dom/testing/library`)
+  - `packages/effect-ui-react`: core library (`effect-ui-react`, `effect-ui-react/testing`, `effect-ui-react/dom`, `effect-ui-react/dom/server`, `effect-ui-react/dom/testing`, and `effect-ui-react/dom/testing/library`)
   - `packages/effect-ui-nitro`: NitroUI convenience components and `NitroHost` (`effect-ui-nitro`), a renderer adapter built on `effect-ui-react`
   - `packages/example-comparison`: side-by-side DOM (`effect/ui/kit`) vs React (`@base-ui/react`) shopping list app
   - `packages/example-react-router`: React Router v7 example using `h.component` on `<Route Component={...} />`
@@ -50,6 +50,9 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
 - Put server rendering (`react-dom/server`) under `packages/effect-ui-react/src/dom/server/`
   (exported as `effect-ui-react/dom/server`), not re-exported from `effect-ui-react/dom`,
   so browser bundles never pull in `react-dom/server`.
+- Put renderer-agnostic test helpers (`act`, the Effect version of React's) under
+  `packages/effect-ui-react/src/testing/` (exported as `effect-ui-react/testing`),
+  not re-exported from `effect-ui-react`. They follow the same rules as the base package.
 - Put React DOM test helpers (`ReactDomTest`) under `packages/effect-ui-react/src/dom/testing/`
   (exported as `effect-ui-react/dom/testing`), not re-exported from `effect-ui-react/dom`.
   They depend only on `react` and `react-dom`, never on Testing Library or a test runner.

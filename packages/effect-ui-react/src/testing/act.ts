@@ -26,11 +26,7 @@ export function act(callback: () => unknown): unknown {
   let returned: unknown
   let committed: PromiseLike<unknown>
   try {
-    committed = reactAct((): any => {
-      returned = callback()
-      // React warns about returned values it can't wait for, such as Effects.
-      return isPromiseLike(returned) ? returned : undefined
-    })
+    committed = reactAct((): any => (returned = callback()))
   } catch (error) {
     restore()
     throw error

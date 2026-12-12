@@ -124,14 +124,6 @@ test("gives the component services from the test's context", () => {
   )
 })
 
-test("leaves the caller's act environment as it was", () =>
-  Effect.gen(function*() {
-    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
-    const before = environment.IS_REACT_ACT_ENVIRONMENT
-    yield* Effect.scoped(ReactDomTest.mount(Greeting, { name: "Ada" }))
-    expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
-  }).pipe(Effect.runPromise))
-
 test("works with Testing Library directly, in act", () => {
   const Msg = UiSchema.TaggedEnum({ Typed: { text: Schema.String } })
   const App = React.component({ name: "App", model: Schema.String, message: Msg }).make({

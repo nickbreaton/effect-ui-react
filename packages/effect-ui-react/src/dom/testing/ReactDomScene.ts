@@ -125,9 +125,7 @@ const htmlElement = (node: Element): Element => {
 
 const attributeNames: Readonly<Record<string, string>> = {
   className: "class",
-  htmlFor: "for",
-  acceptCharset: "accept-charset",
-  httpEquiv: "http-equiv"
+  htmlFor: "for"
 }
 
 // Attributes React writes as "true" and "false", along with `aria-*` and `data-*`.

@@ -212,6 +212,69 @@ it.layer(TestHost.layer())("ReactDomPlay", (it) => {
     })
   })
 
+  it.effect("fires single events with their fields", () => {
+    const Msg = UiSchema.TaggedEnum({ Got: { what: Schema.String } })
+    const Board = React.component({ name: "Board", model: Schema.String, message: Msg }).make({
+      init: () => "",
+      update: { Got: (_, { what }) => what },
+      view: (h, got) =>
+        h.div(
+          h.output(got),
+          h.section.props({
+            "aria-label": "Board",
+            onDoubleClick: h.event((event) => Msg.Got({ what: `double click at ${event.clientX}` })),
+            onDrop: h.event((event) => Msg.Got({ what: `dropped ${event.dataTransfer.getData("text/plain")}` }))
+          }).children(h.p("Card")),
+          h.input.props({
+            type: "file",
+            "aria-label": "Photo",
+            onChange: h.event((event) => Msg.Got({ what: `chose ${event.target.files?.[0]?.name}` }))
+          }),
+          h.fieldset.props({ inert: true }).children(
+            h.button.props({ onClick: h.event(Msg.Got({ what: "inert" })) }).children("Inert")
+          )
+        )
+    })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(Board, {})
+      const card = Locator.text("Card")
+      yield* play.fire(card, "dblclick", { clientX: 3 })
+      yield* play.expect(status).toHaveText("double click at 3")
+      yield* play.fire(card, "drop", { dataTransfer: { getData: () => "a note" } })
+      yield* play.expect(status).toHaveText("dropped a note")
+      yield* play.fire(HtmlLocator.label("Photo"), "change", { target: { files: [new File([], "cat.png")] } })
+      yield* play.expect(status).toHaveText("chose cat.png")
+      yield* play.fire(Locator.text("Inert"), "click")
+      yield* play.expect(status).toHaveText("inert")
+
+      yield* play.fire(card, "wheel")
+      yield* play.expectIgnored()
+    })
+  })
+
+  it.effect("fires custom events", () => {
+    const Listener = () => {
+      const [detail, setDetail] = useState("")
+      return createElement("output", {
+        ref: (element: HTMLElement | null) => {
+          const listen = (event: Event) => setDetail((event as CustomEvent<string>).detail)
+          element?.addEventListener("picked", listen)
+          return () => element?.removeEventListener("picked", listen)
+        }
+      }, detail)
+    }
+    const App = React.component({ name: "App", model: Schema.Null, message: UiSchema.TaggedEnum({ Noop: {} }) }).make({
+      init: () => null,
+      update: { Noop: ($) => $.model },
+      view: (h) => h.el(Listener)
+    })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(App, {})
+      yield* play.fire(status, "picked", { detail: "blue" })
+      yield* play.expect(status).toHaveText("blue")
+    })
+  })
+
   it.effect("finds and uses what a library portals out of the tree", () => {
     const Msg = UiSchema.TaggedEnum({ OpenChanged: { open: Schema.Boolean }, Picked: {} })
     const App = React.component({

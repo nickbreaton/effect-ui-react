@@ -1,4 +1,4 @@
-import { configure, getConfig } from "@testing-library/dom"
+import { configure, createEvent, fireEvent, getConfig } from "@testing-library/dom"
 import { userEvent } from "@testing-library/user-event"
 import type * as Component from "effect/ui/Component"
 import * as Renderer from "effect/ui/Renderer"
@@ -63,6 +63,20 @@ export interface ReactDomPlay<Model, Msg, Events, Props = never>
   submit(locator: Locator.Locator): Step
   focus(locator: Locator.Locator): Step
   blur(locator: Locator.Locator): Step
+  /**
+   * Sends one DOM event, such as `"dblclick"` or `"drop"`, to the one element
+   * `locator` matches, even when it is disabled or inert. `payload` has the
+   * event's fields, and those in its `target` are set on the element first:
+   *
+   * ```ts
+   * yield* play.fire(HtmlLocator.label("Photo"), "change", { target: { files: [file] } })
+   * ```
+   *
+   * Prefer a step that does what a user does, which sends every event of the
+   * action. React doesn't listen for `mouseenter`, `focus` and `blur` by those
+   * names, so use `hover`, `focus` and `blur` for them.
+   */
+  fire(locator: Locator.Locator, event: string, payload?: { readonly [field: string]: unknown }): Step
   /** Asserts on the elements `locator` matches, once the tree has settled. */
   expect(locator: Locator.Locator): Expect
 }
@@ -310,6 +324,7 @@ const makeSteps = (
       if (locator !== undefined) {
         const node = action.find(live(locator))
         element = page.elementOf(node)!
+        if (name === "fire") return action.heard(true)
         if (name !== "blur" && element.closest("[inert]") !== null) {
           throw new Error(`ReactDomPlay.${name}: ${locator.description} is inert`)
         }
@@ -353,8 +368,18 @@ const makeSteps = (
     submit: (locator: Locator.Locator) => interact("submit", locator, (element) => dispatch(() => HtmlLocator.submit(element))),
     focus: (locator: Locator.Locator) => interact("focus", locator, (element) => dispatch(() => (element as HTMLElement).focus())),
     blur: (locator: Locator.Locator) => interact("blur", locator, (element) => dispatch(() => (element as HTMLElement).blur())),
+    fire: (locator: Locator.Locator, event: string, payload?: { readonly [field: string]: unknown }) =>
+      interact("fire", locator, (element) => void fireEvent(element, makeEvent(element, event, payload))),
     expect: (locator: Locator.Locator) => driver.expect(live(locator), matchers(page))
   }
+}
+
+/** An event of the class browsers use for `name`, or a `CustomEvent` for a name of the app's own. */
+const makeEvent = (element: Element, name: string, payload: { readonly [field: string]: unknown } | undefined): Event => {
+  const known = (Object.keys(createEvent) as Array<keyof typeof createEvent>).find((key) => key.toLowerCase() === name)
+  return known === undefined
+    ? createEvent(name, element, payload, { EventType: "CustomEvent", defaultInit: { bubbles: true, cancelable: true } })
+    : createEvent[known](element, payload)
 }
 
 /**

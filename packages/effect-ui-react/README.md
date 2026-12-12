@@ -101,7 +101,7 @@ view: (h, count) =>
       type: "button",
       className: "counter",
       style: { fontWeight: "bold" },
-      "aria-label": "Increment count",
+      "data-testid": "counter",
       onClick: h.event(Message.ClickedIncrement())
     })
     .children(`Count: ${count}`)

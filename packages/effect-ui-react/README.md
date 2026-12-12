@@ -61,6 +61,39 @@ const App = React.component({
 })
 ```
 
+### Passing Props
+
+React does not differentiate attributes from props, so use `.props` for everything, on both intrinsic elements and React components:
+
+```ts
+import { Schema } from "effect"
+import { React } from "effect-ui-react"
+
+const SearchField = React.component({
+  name: "SearchField",
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    h.label.props({ className: "field", htmlFor: "search" }).children(
+      "Search products",
+      h.input.props({
+        id: "search",
+        type: "search",
+        maxLength: 50,
+        autoFocus: true,
+        style: { width: 240 },
+        "aria-describedby": "search-hint",
+        "data-testid": "search"
+      })
+    )
+})
+```
+
+Names and values are the ones React expects, such as `className` and `htmlFor`. To set a single prop, use `.prop("id", "search")`.
+
 ### Sending Messages
 
 Since React components do not differentiate props from events, the `h.event` adapter can be used to send messages:
@@ -331,7 +364,7 @@ export function ExistingReactApp() {
 ### Intrinsic elements
 
 - **Shorthands:** `h.div`, `h.input`, `h.svg`, and other tags render intrinsic React elements. `h.el("div")` is the explicit form.
-- **`.props()`:** accepts standard React props, including `className`, `htmlFor`, `style`, and event callbacks adapted with `h.event`. Effect UI's `.attr()`, `.attrs()` and `.on()` are type errors here; use `.props()` instead.
+- **`.props()`:** accepts standard React props, including `className`, `htmlFor`, `style`, and event callbacks adapted with `h.event`.
 - **`.children()`:** supplies text, elements, or Effect UI child components. Void elements such as `input` do not accept children.
 - **`.key()` / `.ref()`:** identify an element and attach a ref.
 - **Custom tags:** import `effect-ui-react/intrinsics` and augment its `IntrinsicElements` interface with your tag names and prop types. Add tags without children to `VoidIntrinsicElements`. The tags must be supported by your React renderer.

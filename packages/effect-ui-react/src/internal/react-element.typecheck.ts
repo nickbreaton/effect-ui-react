@@ -268,6 +268,27 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   h.el(Optional)
   // @ts-expect-error Raw props forwarding is not part of the builder API.
   h.el(Optional).spread({ label: "Label" })
+  // @ts-expect-error Attributes are set with `.props()`.
+  h.div.attr("id", "label")
+  // @ts-expect-error Attributes are set with `.props()`.
+  h.div.attrs({ id: "label" })
+  // @ts-expect-error Events are bound with `.props()` and `h.event`.
+  h.button.on("onClick", { _tag: "Pressed" })
+  // @ts-expect-error The setters stay forbidden further down a chain.
+  h.input.props({ type: "text" }).attr("id", "label")
+  // @ts-expect-error Component builders reject attributes.
+  h.el(Optional).attr("label", "Label")
+  // @ts-expect-error Component builders reject attribute bags.
+  h.el(Optional).attrs({ label: "Label" })
+  // @ts-expect-error Component builders reject direct event handlers.
+  h.el(Optional).on("onClick", { _tag: "Pressed" })
+  // @ts-expect-error Custom tags reject attributes.
+  h.el("custom-tag").attr("id", "label")
+
+  // Headless parts still accept React builders and keep their chain type.
+  const buttonPart = null as unknown as View.Part<"button", []>
+  buttonPart(h.button).props({ type: "button" }).children("Open")
+
   h.el(Required).props({ title: "Save", onSave: h.event({ _tag: "Pressed" }) })
   h.el(TypedInput).ref(inputRef).props({ value: "hi" })
   h.el(Input).ref((_el) => {}).props({ value: "hi" })

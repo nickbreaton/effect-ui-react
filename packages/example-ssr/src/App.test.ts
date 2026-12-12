@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
+import { expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { ReactDomTest } from "effect-ui-react/dom/testing"
 import { screen, userEvent } from "effect-ui-react/dom/testing/library"
 import { Story } from "effect/ui/testing"
-import { expect, test } from "vitest"
 import { App, AppMessage, type AppProps } from "./App"
 
 const sampleProps: AppProps = {
@@ -14,7 +14,7 @@ const sampleProps: AppProps = {
   ]
 }
 
-test("story: likes toggle and the filter updates", () => {
+it.effect("story: likes toggle and the filter updates", () =>
   Effect.gen(function*() {
     const story = yield* Story.make(App, sampleProps)
     story.send(AppMessage.Liked({ id: "1" }))
@@ -23,10 +23,9 @@ test("story: likes toggle and the filter updates", () => {
     expect(story.model.liked).toEqual([])
     story.send(AppMessage.ChangedFilter({ filter: "sourdough" }))
     expect(story.model.filter).toBe("sourdough")
-  }).pipe(Effect.scoped, Effect.runSync)
-})
+  }))
 
-test("mounted: liking and filtering posts", () =>
+it.effect("mounted: liking and filtering posts", () =>
   Effect.gen(function*() {
     yield* ReactDomTest.mount(App, sampleProps)
 
@@ -38,4 +37,4 @@ test("mounted: liking and filtering posts", () =>
     expect(search.value).toBe("sourdough")
     expect(screen.queryByText("Wood-fired basics")).toBeNull()
     expect(screen.getByText("Sourdough starters")).toBeDefined()
-  }).pipe(Effect.scoped, Effect.runPromise))
+  }))

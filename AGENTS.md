@@ -49,8 +49,9 @@ guide doesn't cover, search through the source code in `node_modules/effect/src`
   - `effect/ui/html` rendering APIs and `effect/ui/kit` ❌: these build DOM through Effect UI's own HTML host, not React
 - Put server rendering (`react-dom/server`) under `packages/effect-ui-react/src/dom/server/`
   (exported as `effect-ui-react/dom/server`), not re-exported from `effect-ui-react/dom`,
-  so browser bundles never pull in `react-dom/server`.
-- Put React DOM test helpers (`ReactDomPlay`) under `packages/effect-ui-react/src/dom/testing/`
+  so browser bundles never pull in `react-dom/server`. Test helpers in `dom/testing/` may
+  import it too.
+- Put React DOM test helpers (`ReactDomPlay`, `ReactDomScene`) under `packages/effect-ui-react/src/dom/testing/`
   (exported as `effect-ui-react/dom/testing`), not re-exported from `effect-ui-react/dom`.
   `@testing-library/dom` and `@testing-library/user-event` are optional peer dependencies,
   so nothing outside that folder may import them.

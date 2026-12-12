@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
-import { screen } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
 import { Effect } from "effect"
 import { ReactDomTest } from "effect-ui-react/dom/testing"
+import { screen, userEvent } from "effect-ui-react/dom/testing/library"
 import { Story } from "effect/ui/testing"
 import { expect, test } from "vitest"
 import { App, AppMessage, type AppProps } from "./App"
@@ -29,14 +28,13 @@ test("story: likes toggle and the filter updates", () => {
 
 test("mounted: liking and filtering posts", () =>
   Effect.gen(function*() {
-    const user = userEvent.setup()
     yield* ReactDomTest.mount(App, sampleProps)
 
-    yield* Effect.promise(() => user.click(screen.getByRole("button", { name: "♥ 3" })))
+    yield* userEvent.click(screen.getByRole("button", { name: "♥ 3" }))
     expect(screen.getByRole("button", { name: "♥ 4" })).toBeDefined()
 
     const search = screen.getByPlaceholderText<HTMLInputElement>("Filter posts")
-    yield* Effect.promise(() => user.type(search, "sourdough"))
+    yield* userEvent.type(search, "sourdough")
     expect(search.value).toBe("sourdough")
     expect(screen.queryByText("Wood-fired basics")).toBeNull()
     expect(screen.getByText("Sourdough starters")).toBeDefined()

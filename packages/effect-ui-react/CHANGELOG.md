@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add `ReactDomTest.mount` in `effect-ui-react/dom/testing`: mounts a component with React DOM in the test document for the life of the current `Scope`, running the mount and unmount inside React's `act`. ([#15](https://github.com/nickbreaton/effect-ui-react/pull/15))
+- Add `screen` and `userEvent` in `effect-ui-react/dom/testing/library`: Testing Library's `screen` and `userEvent`, with async queries and actions that return Effects. `@testing-library/dom` and `@testing-library/user-event` are new optional peer dependencies, needed only for this entry point. ([#15](https://github.com/nickbreaton/effect-ui-react/pull/15))
 - Ship TypeScript source files, declaration maps, and JavaScript source maps. ([#14](https://github.com/nickbreaton/effect-ui-react/pull/14))
 
 ## 0.5.0 (2026-12-10)

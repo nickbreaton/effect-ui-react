@@ -61,6 +61,22 @@ const App = React.component({
 })
 ```
 
+### Passing Props
+
+React does not differentiate attributes from props, so use `.props` for everything, on both intrinsic elements and React components. For example, the button above could become:
+
+```ts
+view: (h) =>
+  h.el(Button)
+    .props({
+      type: "button",
+      className: "primary",
+      style: { fontWeight: "bold" },
+      "data-testid": "hello"
+    })
+    .children("Hello, world!")
+```
+
 ### Sending Messages
 
 Since React components do not differentiate props from events, the `h.event` adapter can be used to send messages:
@@ -88,23 +104,6 @@ export const Counter = React.component({
       .props({ onClick: h.event(Message.ClickedIncrement()) })
       .children(`Count: ${count}`)
 })
-```
-
-### Passing Props
-
-React does not differentiate attributes from props, so use `.props` for everything, on both intrinsic elements and React components. For example, the counter's button above could become:
-
-```ts
-view: (h, count) =>
-  h.button
-    .props({
-      type: "button",
-      className: "counter",
-      style: { fontWeight: "bold" },
-      "data-testid": "counter",
-      onClick: h.event(Message.ClickedIncrement())
-    })
-    .children(`Count: ${count}`)
 ```
 
 ### Component Composition

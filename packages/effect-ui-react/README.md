@@ -121,8 +121,6 @@ const SearchField = React.component({
 })
 ```
 
-Names and values are the ones React expects, such as `className` and `htmlFor`. To set a single prop, use `.prop("id", "search")`.
-
 ### Component Composition
 
 Effect UI component composition works as normal. The counter above can be included in a parent component:

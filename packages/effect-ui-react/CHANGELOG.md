@@ -5,6 +5,7 @@
 ### Features
 
 - Add `React.event(p, message)` to send messages from a headless component's `parts`, type-checked against the component's messages like `h.event`. ([#16](https://github.com/nickbreaton/effect-ui-react/pull/16))
+- Add `ReactDomPlay` in `effect-ui-react/dom/testing`: Effect UI's `Play` tests with React DOM as the renderer. `@testing-library/dom` and `@testing-library/user-event` are new optional peer dependencies, needed only for this entry point.
 
 ### Other changes
 

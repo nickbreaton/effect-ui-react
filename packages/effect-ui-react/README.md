@@ -63,11 +63,11 @@ const App = React.component({
 
 ### Passing Props
 
-React does not differentiate attributes from props, so use `.props` for everything, on both intrinsic elements and React components. For example, the button above could become:
+React does not differentiate attributes from props, so use `.props` for everything, on both intrinsic elements and React components. For example, with an intrinsic `button`:
 
 ```ts
 view: (h) =>
-  h.el(Button)
+  h.button
     .props({
       id: "hello",
       type: "button",

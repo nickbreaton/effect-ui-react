@@ -86,7 +86,7 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { React } from "effect-ui-react"
 
-const Message = UiSchema.TaggedEnum({
+export const Message = UiSchema.TaggedEnum({
   ClickedIncrement: {}
 })
 
@@ -333,6 +333,103 @@ export function ExistingReactApp() {
   )
 }
 ```
+
+## Testing
+
+The examples below test the `Counter` from [Sending Messages](#sending-messages). Start with `Story` or `ReactDomScene`, and reach for the others when the test needs real React.
+
+| Test | For | Runs React | Needs a DOM |
+| --- | --- | --- | --- |
+| `Story` | `update` logic | No | No |
+| `ReactDomScene` | One component's view | No | No |
+| `ReactDomPlay` | Components working together | Yes | Yes |
+| `ReactDomTest` | Bringing your own testing tools | Yes | Yes |
+
+Tests that need a DOM run in a browser or an environment such as `happy-dom`. The examples use [`@effect/vitest`](https://www.npmjs.com/package/@effect/vitest).
+
+### Story
+
+Tests `update` by sending messages and checking the Model. This is Effect UI's own `Story`, as there is no view to render.
+
+```ts
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import { Story } from "effect/ui/testing"
+import { expect } from "vitest"
+import { Counter, Message } from "./Counter"
+
+it.effect("counts up", () =>
+  Effect.gen(function*() {
+    const story = yield* Story.make(Counter, {})
+    story.send(Message.ClickedIncrement())
+    expect(story.model).toBe(1)
+  }))
+```
+
+### ReactDomScene
+
+Tests what one component's view shows and which messages it sends. Child components and React components don't render. Use `childEmit` to stand in for a child's events, and `ReactDomScene.component(Button)` to find a React component.
+
+```ts
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import { ReactDomScene } from "effect-ui-react/dom/testing"
+import { HtmlLocator } from "effect/ui/html/testing"
+import { Counter } from "./Counter"
+
+it.effect("counts clicks", () =>
+  Effect.gen(function*() {
+    const scene = yield* ReactDomScene.make(Counter, {})
+    const button = HtmlLocator.role("button")
+    scene.click(button)
+    scene.expect(button).toHaveText("Count: 1")
+  }))
+```
+
+### ReactDomPlay
+
+Tests the whole tree as a user would use it, with its children, Commands and Layers running.
+
+Effect UI's `HtmlPlay` needs no DOM, because it renders to a tree in memory. `ReactDomPlay` renders with React DOM into a real document, because React components keep their own state, run effects and open portals.
+
+```ts
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import { ReactDomPlay } from "effect-ui-react/dom/testing"
+import { HtmlLocator } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
+import { Counter } from "./Counter"
+
+it.effect("counts clicks", () =>
+  Effect.gen(function*() {
+    const play = yield* ReactDomPlay.make(Counter, {})
+    const button = HtmlLocator.role("button")
+    yield* play.click(button)
+    yield* play.expect(button).toHaveText("Count: 1")
+  }).pipe(Effect.provide(TestHost.layer())))
+```
+
+### ReactDomTest
+
+For bringing your own testing tools. It only mounts the component, and any library that works with the DOM can take it from there. This example checks accessibility with [axe](https://github.com/dequelabs/axe-core).
+
+```ts
+import { it } from "@effect/vitest"
+import axe from "axe-core"
+import { Effect } from "effect"
+import { ReactDomTest } from "effect-ui-react/dom/testing"
+import { expect } from "vitest"
+import { Counter } from "./Counter"
+
+it.effect("is accessible", () =>
+  Effect.gen(function*() {
+    const { container } = yield* ReactDomTest.mount(Counter, {})
+    const results = yield* Effect.promise(() => axe.run(container))
+    expect(results.violations).toEqual([])
+  }))
+```
+
+Wrap anything that makes React update, such as a click, in `act` from `effect-ui-react/testing`.
 
 ## API
 

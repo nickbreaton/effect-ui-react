@@ -1,0 +1,68 @@
+import type * as Component from "effect/ui/Component"
+import type * as View from "effect/ui/View"
+import * as Effect from "effect/Effect"
+import * as Scope from "effect/Scope"
+import type * as Renderer from "effect/ui/Renderer"
+import type * as React from "../../React"
+import { act } from "../../testing/act"
+import { testDocument } from "../internal/testDocument"
+import * as ReactDomHost from "../ReactDomHost"
+
+/** Handle to a component mounted in the test document. */
+export interface MountedApp<out Model, in Msg, in Props = never> {
+  readonly root: Renderer.Root<Model, Msg, Props>
+  /** The element the component renders into, attached to `document.body`. */
+  readonly container: HTMLElement
+  /**
+   * Waits for updates already under way to be committed. Run it after changing
+   * the app from outside, as with `root.send`, `root.setProps` or
+   * `TestClock.adjust`. It doesn't wait for Commands that take real time.
+   */
+  readonly settle: Effect.Effect<void>
+}
+
+/**
+ * Mounts `component` with React DOM in a new element in `document.body`, for
+ * the life of the current `Scope`. The first render is committed when this
+ * returns. Closing the `Scope` unmounts the component and removes the element.
+ *
+ * Use it with any library that acts on a document, in React's `act` (see
+ * `effect-ui-react/testing`). `ReactDomPlay` covers most tests with steps of
+ * its own.
+ */
+export const mount = <
+  Name extends string,
+  Props,
+  Model,
+  Msg,
+  Events,
+  R,
+  V extends View.Elements,
+  RP = never
+>(
+  component: Component.Members<Name, Props, Model, Msg, Events, R, V, any> & ReactDomHost.ReactRoot<V>,
+  props: Component.PropsInput<Props, never, RP>
+): Effect.Effect<
+  MountedApp<Model, Msg, Props>,
+  never,
+  Exclude<R | RP, React.Host> | Scope.Scope
+> =>
+  Effect.gen(function*() {
+    const container = yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const document = testDocument("ReactDomTest")
+        return document.body.appendChild(document.createElement("div"))
+      }),
+      (element) => Effect.sync(() => element.remove())
+    )
+    // Unmounts in `act` too, which a finalizer of the test's own scope wouldn't.
+    const scope = yield* Effect.acquireRelease(
+      Scope.make(),
+      (scope, exit) => act(() => Scope.close(scope, exit))
+    )
+    const root = yield* act(() => ReactDomHost.mountEffect(component, props, container).pipe(Scope.provide(scope)))
+    return { root, container, settle }
+  })
+
+// Yielding lets Effect UI flush, and leaving `act` commits what it flushed.
+const settle = Effect.suspend(() => act(() => Effect.yieldNow))

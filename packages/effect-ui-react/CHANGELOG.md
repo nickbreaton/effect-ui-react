@@ -1,15 +1,20 @@
 # Changelog
 
-## 0.5.1 (2026-12-12)
+## Unreleased
 
 ### Features
 
-- Add `React.event(p, message)` to send messages from a headless component's `parts`, type-checked against the component's messages like `h.event`. ([#16](https://github.com/nickbreaton/effect-ui-react/pull/16))
 - Add testing utilities for React views ([#17](https://github.com/nickbreaton/effect-ui-react/pull/17)):
   - `ReactDomScene` in `effect-ui-react/dom/testing`: Effect UI's `HtmlScene` for React views, with no document and nothing rendered.
   - `ReactDomPlay` in `effect-ui-react/dom/testing`: Effect UI's `Play` with React DOM as the renderer.
   - `ReactDomTest.mount` in `effect-ui-react/dom/testing`: mounts a component in the test document for the life of a `Scope`, to use with any testing library.
   - `act` in `effect-ui-react/testing`: React's `act`, which also accepts callbacks returning Effects.
+
+## 0.5.1 (2026-12-12)
+
+### Features
+
+- Add `React.event(p, message)` to send messages from a headless component's `parts`, type-checked against the component's messages like `h.event`. ([#16](https://github.com/nickbreaton/effect-ui-react/pull/16))
 
 ### Other changes
 

@@ -126,6 +126,7 @@ it.layer(TestHost.layer())("ReactDomPlay", (it) => {
       yield* play.expectIgnored()
       yield* play.blur(button("Add"))
       yield* play.expect(button("Add")).toBeFocused(false)
+      expect((yield* failure(play.blur(button("Add"))))?.message).toContain("is not focused")
     }))
 
   it.effect("runs overlapping steps one after another", () =>
@@ -176,7 +177,64 @@ it.layer(TestHost.layer())("ReactDomPlay", (it) => {
     })
   })
 
-  it.effect("types into a controlled field, seeing each key", () => {
+  it.effect("moves the pointer between buttons and focuses before release", () => {
+    const events: Array<string> = []
+    const App = React.component({ name: "Pointer", model: Schema.Number, message: CounterMsg }).make({
+      init: () => 0,
+      update: { Incremented: ($) => $.model + 1 },
+      view: (h, model) => h.div(
+        h.button.props({
+          onPointerEnter: h.event(CounterMsg.Incremented()),
+          onPointerLeave: () => { events.push("leave") }
+        }).children("First"),
+        h.button.props({
+          onPointerDown: (event) => { events.push(event.pointerType) },
+          onFocus: () => { events.push("focus") },
+          onPointerUp: () => { events.push("up") },
+          onClick: h.event(CounterMsg.Incremented())
+        }).children("Second"),
+        h.output(String(model))
+      )
+    })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(App, {})
+      yield* play.hover(button("First"))
+      yield* play.click(button("Second"))
+      expect(events).toEqual(["leave", "mouse", "focus", "up"])
+      yield* play.expect(status).toHaveText("2")
+    })
+  })
+
+  it.effect("honors canceled keystrokes, tabs past disabled controls and activates with Space", () => {
+    const App = React.component({ name: "Keys", model: Schema.Number, message: CounterMsg }).make({
+      init: () => 0,
+      update: { Incremented: ($) => $.model + 1 },
+      view: (h, model) => h.div(
+        h.input.props({ onKeyDown: (event) => { if (event.key === "x") event.preventDefault() } }),
+        h.button.props({ disabled: true }).children("Disabled"),
+        h.button.props({ onClick: h.event(CounterMsg.Incremented()) }).children("Add"),
+        h.output(String(model))
+      )
+    })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(App, {})
+      const field = HtmlLocator.role("textbox")
+      yield* play.focus(field)
+      yield* play.press("a")
+      yield* play.press("x")
+      yield* play.expectIgnored()
+      yield* play.press("b")
+      yield* play.expect(field).toHaveValue("ab")
+      yield* play.press("Backspace")
+      yield* play.expect(field).toHaveValue("a")
+      yield* play.press("Tab")
+      yield* play.expect(button("Add")).toBeFocused()
+      yield* play.press(" ")
+      yield* play.expect(status).toHaveText("1")
+    })
+  })
+
+  it.effect("replaces a controlled value in one update without taking focus", () => {
     const Msg = UiSchema.TaggedEnum({ Changed: { value: Schema.String }, Submitted: {} })
     const App = React.component({
       name: "App",
@@ -203,12 +261,75 @@ it.layer(TestHost.layer())("ReactDomPlay", (it) => {
       const play = yield* ReactDomPlay.make(App, {})
       yield* play.type(name, "a{b[c")
       yield* play.expect(name).toHaveValue("A{B[C")
-      yield* play.expect(name).toBeFocused()
+      expect(play.root.log().filter((entry) => entry._tag === "Update")).toHaveLength(1)
+      yield* play.expect(name).toBeFocused(false)
+      yield* play.focus(name)
       yield* play.press("Enter")
       yield* play.expect(status).toHaveText("A{B[C")
       yield* play.type(name, "x")
       yield* play.submit(name)
       yield* play.expect(status).toHaveText("X")
+    })
+  })
+
+  it.effect("changes a select, checkbox, radio and file input through React", () => {
+    const Msg = UiSchema.TaggedEnum({ Changed: { value: Schema.String } })
+    const Form = React.component({ name: "Form", model: Schema.String, message: Msg }).make({
+      init: () => "",
+      update: { Changed: (_, { value }) => value },
+      view: (h, value) => h.div(
+        h.select.props({
+          onChange: h.event((event) => Msg.Changed({ value: event.currentTarget.value }))
+        }).children(h.option("One"), h.option("Two")),
+        h.input.props({
+          type: "checkbox",
+          onChange: h.event((event) => Msg.Changed({ value: String(event.currentTarget.checked) }))
+        }),
+        h.input.props({ type: "radio", onChange: h.event(Msg.Changed({ value: "selected" })) }),
+        h.input.props({
+          type: "file",
+          "aria-label": "Photo",
+          onChange: h.event((event) => Msg.Changed({ value: event.currentTarget.files?.[0]?.name ?? "" }))
+        }),
+        h.output(value)
+      )
+    })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(Form, {})
+      yield* play.change(HtmlLocator.role("combobox"), "Two")
+      yield* play.expect(status).toHaveText("Two")
+      const box = HtmlLocator.role("checkbox")
+      expect((yield* failure(play.change(box, "yes")))?.message).toContain("checked")
+      yield* play.change(box, { checked: true })
+      yield* play.expect(status).toHaveText("true")
+      yield* play.change(box, { checked: true })
+      yield* play.expectIgnored()
+      yield* play.expect(box).toBeChecked()
+      yield* play.change(box, { checked: false })
+      yield* play.expect(status).toHaveText("false")
+      yield* play.change(HtmlLocator.role("radio"), { checked: true })
+      yield* play.expect(status).toHaveText("selected")
+      yield* play.change(HtmlLocator.label("Photo"), { files: [new File([], "cat.png")] })
+      yield* play.expect(status).toHaveText("cat.png")
+    })
+  })
+
+  it.effect("sends a targeted keydown with modifiers without moving focus or activating the button", () => {
+    const App = React.component({ name: "Shortcut", model: Schema.Number, message: CounterMsg }).make({
+      init: () => 0,
+      update: { Incremented: ($) => $.model + 1 },
+      view: (h) => h.button.props({
+        onKeyDown: h.event((event) => event.key === "Enter" && event.code === "Enter" && event.ctrlKey && event.shiftKey
+          ? CounterMsg.Incremented()
+          : undefined),
+        onClick: h.event(CounterMsg.Incremented())
+      }).children("Save")
+    })
+    return Effect.gen(function*() {
+      const play = yield* ReactDomPlay.make(App, {})
+      yield* play.keydown(button("Save"), "Enter", { code: "Enter", ctrl: true, shift: true })
+      yield* play.expect(button("Save")).toBeFocused(false)
+      expect(play.root.model()).toBe(1)
     })
   })
 

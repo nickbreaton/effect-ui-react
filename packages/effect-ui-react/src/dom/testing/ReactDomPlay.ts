@@ -3,6 +3,7 @@ import { userEvent } from "@testing-library/user-event"
 import type * as Component from "effect/ui/Component"
 import * as Renderer from "effect/ui/Renderer"
 import type * as View from "effect/ui/View"
+import type * as Html from "effect/ui/html/Html"
 import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator"
 import type * as Case from "effect/ui/testing/Case"
 import * as Locator from "effect/ui/testing/Locator"
@@ -23,6 +24,13 @@ import { act } from "../../testing/act"
 import { makeDomHost } from "../internal/domHost"
 import { testDocument } from "./internal/testDocument"
 import type * as ReactDomHost from "../ReactDomHost"
+
+type Change =
+  | string
+  | { readonly value: string; readonly checked?: never; readonly files?: never }
+  | { readonly checked: boolean; readonly value?: never; readonly files?: never }
+  | { readonly files: ReadonlyArray<File>; readonly value?: never; readonly checked?: never }
+type KeyDetails = Partial<Pick<Html.KeyPayload, "code" | "alt" | "ctrl" | "meta" | "shift" | "repeat" | "composing">>
 
 type Step = Effect.Effect<void, Play.StepError>
 
@@ -55,8 +63,15 @@ export interface ReactDomPlay<Model, Msg, Events, Props = never>
   click(target: string | Locator.Locator): Step
   /** Moves the pointer over the one element `locator` matches. */
   hover(locator: Locator.Locator): Step
-  /** Replaces a field's value by typing `value`, one key at a time. */
+  /** Replaces a field's value and sends one input event without moving focus. */
   type(locator: Locator.Locator, value: string): Step
+  /**
+   * Changes a field, selects an option, sets a checkbox or radio, or chooses files.
+   * React handles checked changes through clicks. Select another radio to clear the current one.
+   */
+  change(locator: Locator.Locator, value: Change): Step
+  /** Sends one bubbling keydown to the target without focusing it or performing the key's default action. */
+  keydown(locator: Locator.Locator, key: string, details?: KeyDetails): Step
   /** Presses `key`, such as `"Enter"` or `"a"`, on the focused element. */
   press(key: string): Step
   /** Submits the form `locator` matches, or the one the matched element is in. */
@@ -69,7 +84,7 @@ export interface ReactDomPlay<Model, Msg, Events, Props = never>
    * event's fields, and those in its `target` are set on the element first:
    *
    * ```ts
-   * yield* play.fire(HtmlLocator.label("Photo"), "change", { target: { files: [file] } })
+   * yield* play.fire(card, "drop", { dataTransfer })
    * ```
    *
    * Prefer a step that does what a user does, which sends every event of the
@@ -345,8 +360,8 @@ const makeSteps = (
       yield* driver.settle
       page.refresh()
       handled = updates() > updated || page.contents() !== contents ||
-        // Moving focus is all these are for. Elsewhere it's a side effect, as when clicking a button that does nothing.
-        ((name === "focus" || name === "blur") && document.activeElement !== focused)
+        // Keyboard navigation can move focus without changing markup. A click that only moves focus still counts as ignored.
+        ((name === "focus" || name === "blur" || name === "press") && document.activeElement !== focused)
       yield* after
     }).pipe(turn.withPermit)
   }
@@ -360,14 +375,49 @@ const makeSteps = (
       ),
     hover: (locator: Locator.Locator) => interact("hover", locator, (element) => user.hover(element)),
     type: (locator: Locator.Locator, value: string) =>
-      interact("type", locator, async (element) => {
-        await user.clear(element)
-        if (value !== "") await user.type(element, value.replace(/[{[]/g, "$&$&"))
+      interact("type", locator, (element) => void fireEvent.input(element, { target: { value } })),
+    change: (locator: Locator.Locator, value: Change) =>
+      interact("change", locator, (element) => {
+        const target: Exclude<Change, string> = typeof value === "string" ? { value } : value
+        if (!element.matches('input[type="checkbox"], input[type="radio"]')) {
+          if (target.checked !== undefined) throw new Error("ReactDomPlay.change: checked requires a checkbox or radio")
+          if (target.files !== undefined && !element.matches('input[type="file"]')) {
+            throw new Error("ReactDomPlay.change: files requires a file input")
+          }
+          fireEvent.change(element, { target })
+          return
+        }
+        if (target.checked === undefined) throw new Error("ReactDomPlay.change: pass { checked } for a checkbox or radio")
+        const input = element as HTMLInputElement
+        if (input.checked === target.checked) return
+        if (input.type === "radio" && !target.checked) {
+          throw new Error("ReactDomPlay.change: select another radio to clear this one")
+        }
+        fireEvent.click(input)
+      }),
+    keydown: (locator: Locator.Locator, key: string, details: KeyDetails = {}) =>
+      interact("keydown", locator, (element) => {
+        fireEvent.keyDown(element, {
+          key,
+          code: details.code,
+          altKey: details.alt,
+          ctrlKey: details.ctrl,
+          shiftKey: details.shift,
+          metaKey: details.meta,
+          repeat: details.repeat,
+          isComposing: details.composing
+        })
       }),
     press: (key: string) => interact("press", undefined, () => user.keyboard(`{${key}}`)),
     submit: (locator: Locator.Locator) => interact("submit", locator, (element) => dispatch(() => HtmlLocator.submit(element))),
-    focus: (locator: Locator.Locator) => interact("focus", locator, (element) => dispatch(() => (element as HTMLElement).focus())),
-    blur: (locator: Locator.Locator) => interact("blur", locator, (element) => dispatch(() => (element as HTMLElement).blur())),
+    focus: (locator: Locator.Locator) => interact("focus", locator, (element) => {
+      dispatch(() => (element as HTMLElement).focus())
+      if (document.activeElement !== element) throw new Error(`ReactDomPlay.focus: ${locator.description} cannot take focus`)
+    }),
+    blur: (locator: Locator.Locator) => interact("blur", locator, (element) => {
+      if (document.activeElement !== element) throw new Error(`ReactDomPlay.blur: ${locator.description} is not focused`)
+      dispatch(() => (element as HTMLElement).blur())
+    }),
     fire: (locator: Locator.Locator, event: string, payload?: { readonly [field: string]: unknown }) =>
       interact("fire", locator, (element) => void fireEvent(element, makeEvent(element, event, payload))),
     expect: (locator: Locator.Locator) => driver.expect(live(locator), matchers(page))

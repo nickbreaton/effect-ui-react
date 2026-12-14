@@ -5,7 +5,7 @@ import * as Scope from "effect/Scope"
 import type * as Renderer from "effect/ui/Renderer"
 import type * as React from "../../React"
 import { act } from "../../testing/act"
-import { testDocument } from "../internal/testDocument"
+import { testDocument } from "./internal/testDocument"
 import * as ReactDomHost from "../ReactDomHost"
 
 /** Handle to a component mounted in the test document. */

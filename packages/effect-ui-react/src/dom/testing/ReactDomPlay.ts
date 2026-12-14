@@ -21,7 +21,7 @@ import type { HostNode, InternalHost } from "../../internal/host"
 import type * as React from "../../React"
 import { act } from "../../testing/act"
 import { makeDomHost } from "../internal/domHost"
-import { testDocument } from "../internal/testDocument"
+import { testDocument } from "./internal/testDocument"
 import type * as ReactDomHost from "../ReactDomHost"
 
 type Step = Effect.Effect<void, Play.StepError>

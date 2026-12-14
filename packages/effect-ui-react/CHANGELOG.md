@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Add `ReactDomTest.mount` for scoped React DOM tests and `act` for interactions that return Effects. Async tests can use `await using` with `mount(...).runPromise()`.
+
 ## 0.5.1 (2026-12-12)
 
 ### Features

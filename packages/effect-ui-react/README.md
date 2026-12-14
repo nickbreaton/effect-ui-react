@@ -334,6 +334,45 @@ export function ExistingReactApp() {
 }
 ```
 
+## Testing
+
+Use `ReactDomTest.mount` with your own DOM testing tools in a browser or a simulated DOM such as `happy-dom`. Prefer the Effect API. It uses the test's services and unmounts the component when the test's scope closes.
+
+```ts
+// @vitest-environment happy-dom
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import { ReactDomTest } from "effect-ui-react/dom/testing"
+import { act } from "effect-ui-react/testing"
+import { expect } from "vitest"
+import { Counter } from "./Counter"
+
+it.effect("counts clicks", () =>
+  Effect.gen(function*() {
+    const app = yield* ReactDomTest.mount(Counter, {})
+    const button = app.container.querySelector("button")!
+    act(() => button.click())
+    yield* app.settle
+    expect(button.textContent).toBe("Count: 1")
+  }))
+```
+
+Wrap interactions that update React in `act`. Use `yield* act(...)` for callbacks that return an Effect or a Promise. After a synchronous interaction, `yield* app.settle` waits for pending Effect UI updates to reach the DOM.
+
+In an existing async test, use `await using` if the component needs no additional services. The app unmounts when the block ends, even if an assertion throws.
+
+```ts
+// @vitest-environment happy-dom
+import { expect, test } from "vitest"
+import { ReactDomTest } from "effect-ui-react/dom/testing"
+import { Counter } from "./Counter"
+
+test("starts at zero", async () => {
+  await using app = await ReactDomTest.mount(Counter, {}).runPromise()
+  expect(app.container.textContent).toBe("Count: 0")
+})
+```
+
 ## API
 
 ### React.component and view helpers

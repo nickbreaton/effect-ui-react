@@ -336,20 +336,15 @@ export function ExistingReactApp() {
 
 ## Testing
 
-The examples below test the `Counter` from [Sending Messages](#sending-messages). Start with `Story` or `ReactDomScene`, and reach for the others when the test needs real React.
+Start with [Story](#story) for update logic or [ReactDomScene](#reactdomscene) for one component's view. Both run without React or a DOM.
 
-| Test | For | Runs React | Needs a DOM |
-| --- | --- | --- | --- |
-| `Story` | `update` logic | No | No |
-| `ReactDomScene` | One component's view | No | No |
-| `ReactDomPlay` | Components working together | Yes | Yes |
-| `ReactDomTest` | Bringing your own testing tools | Yes | Yes |
+When you need React to render, use [ReactDomPlay](#reactdomplay) for built-in interactions and assertions or [ReactDomTest](#reactdomtest) to bring your own tools. Both run in a browser or a DOM environment such as `happy-dom`.
 
-Tests that need a DOM run in a browser or an environment such as `happy-dom`. The examples use [`@effect/vitest`](https://www.npmjs.com/package/@effect/vitest).
+The examples use [`@effect/vitest`](https://www.npmjs.com/package/@effect/vitest) and the `Counter` from [Sending Messages](#sending-messages).
 
 ### Story
 
-Tests `update` by sending messages and checking the Model. This is Effect UI's own `Story`, as there is no view to render.
+Use Effect UI's `Story` to send messages to `update` and check the resulting Model.
 
 ```ts
 import { it } from "@effect/vitest"
@@ -368,7 +363,7 @@ it.effect("counts up", () =>
 
 ### ReactDomScene
 
-Tests what one component's view shows and which messages it sends. Child components and React components don't render. Use `childEmit` to stand in for a child's events, and `ReactDomScene.component(Button)` to find a React component.
+Interact with one component's view and check what it shows. Use `childEmit` to simulate an event from a child. A scene can find a React component with `ReactDomScene.component(Button)` and inspect the props you passed it without rendering it.
 
 ```ts
 import { it } from "@effect/vitest"
@@ -388,9 +383,9 @@ it.effect("counts clicks", () =>
 
 ### ReactDomPlay
 
-Tests the whole tree as a user would use it, with its children, Commands and Layers running.
+Use a Play when your test depends on a Command running, a child rendering or a React component managing its own state. `TestHost.layer()` runs the component and its Commands.
 
-Effect UI's `HtmlPlay` needs no DOM, because it renders to a tree in memory. `ReactDomPlay` renders with React DOM into a real document, because React components keep their own state, run effects and open portals.
+Effect UI's `HtmlPlay` renders to a tree in memory. `ReactDomPlay` uses React DOM so React components can run effects and open portals.
 
 ```ts
 import { it } from "@effect/vitest"
@@ -409,9 +404,11 @@ it.effect("counts clicks", () =>
   }).pipe(Effect.provide(TestHost.layer())))
 ```
 
+Like `HtmlPlay`, `play.type(field, "hello")` replaces the value in one input event. To test individual keystrokes, focus the field and use `play.press(key)`.
+
 ### ReactDomTest
 
-For bringing your own testing tools. It only mounts the component, and any library that works with the DOM can take it from there. This example checks accessibility with [axe](https://github.com/dequelabs/axe-core).
+Mount the component and pass its container to your own testing tools. This example checks for accessibility violations with [axe](https://github.com/dequelabs/axe-core).
 
 ```ts
 import { it } from "@effect/vitest"
@@ -421,7 +418,7 @@ import { ReactDomTest } from "effect-ui-react/dom/testing"
 import { expect } from "vitest"
 import { Counter } from "./Counter"
 
-it.effect("is accessible", () =>
+it.effect("has no violations reported by axe", () =>
   Effect.gen(function*() {
     const { container } = yield* ReactDomTest.mount(Counter, {})
     const results = yield* Effect.promise(() => axe.run(container))
@@ -429,7 +426,7 @@ it.effect("is accessible", () =>
   }))
 ```
 
-Wrap anything that makes React update, such as a click, in `act` from `effect-ui-react/testing`.
+With `ReactDomTest`, wrap interactions that update React in `act` from `effect-ui-react/testing`. `ReactDomPlay` does this for you.
 
 ## API
 

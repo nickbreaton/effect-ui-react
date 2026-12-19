@@ -22,6 +22,29 @@ async function clickElement(target: HTMLElement, isReact: boolean) {
   else await run()
 }
 
+test("exports", () => {
+  expect(Object.keys(ReactDomCommand).sort()).toMatchInlineSnapshot(`
+    [
+      "Blur",
+      "Focus",
+      "Measure",
+      "RequestSubmit",
+      "ScrollIntoView",
+      "Select",
+      "ShowPicker",
+      "WaitForAnimations",
+      "blur",
+      "focus",
+      "measure",
+      "requestSubmit",
+      "scrollIntoView",
+      "select",
+      "showPicker",
+      "waitForAnimations",
+    ]
+  `)
+})
+
 test("HtmlCommand refs work on HTML elements, React components, keyed lists, and missing refs", async () => {
   const HtmlInput = Renderer.ref<HTMLInputElement>("HtmlInput")
   const ReactInput = Renderer.ref<HTMLInputElement>("ReactInput")
@@ -384,27 +407,4 @@ test("HtmlCommand.waitForPaint sends its message once the browser has painted", 
     })
     element.remove()
   }
-})
-
-test("exports", () => {
-  expect(Object.keys(ReactDomCommand).sort()).toMatchInlineSnapshot(`
-    [
-      "Blur",
-      "Focus",
-      "Measure",
-      "RequestSubmit",
-      "ScrollIntoView",
-      "Select",
-      "ShowPicker",
-      "WaitForAnimations",
-      "blur",
-      "focus",
-      "measure",
-      "requestSubmit",
-      "scrollIntoView",
-      "select",
-      "showPicker",
-      "waitForAnimations",
-    ]
-  `)
 })

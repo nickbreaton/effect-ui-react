@@ -25,6 +25,14 @@ const Counter = React.component({
     h.button.props({ type: "button", onClick: h.event(Msg.Incremented()) }).children(`count ${model.count}`)
 })
 
+test("exports", () => {
+  expect(Object.keys(ReactDomServer).sort()).toMatchInlineSnapshot(`
+    [
+      "renderToString",
+    ]
+  `)
+})
+
 test("renderToString output hydrates in place and becomes interactive", async () => {
   const html = await Effect.runPromise(ReactDomServer.renderToString(Counter, { start: 5 }))
   expect(html).toBe(`<button type="button">count 5</button>`)
@@ -93,12 +101,4 @@ test("a made component shows its Suspense fallback on the server and renders on 
     await act(async () => reactRoot?.unmount())
     element.remove()
   }
-})
-
-test("exports", () => {
-  expect(Object.keys(ReactDomServer).sort()).toMatchInlineSnapshot(`
-    [
-      "renderToString",
-    ]
-  `)
 })

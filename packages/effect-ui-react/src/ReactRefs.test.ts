@@ -19,6 +19,15 @@ async function clickElement(target: HTMLElement, isReact: boolean) {
   else await run()
 }
 
+test("exports", () => {
+  expect(Object.keys(ReactRefs).sort()).toMatchInlineSnapshot(`
+    [
+      "lookup",
+      "withRef",
+    ]
+  `)
+})
+
 test("ReactRefs.lookup in a custom Command returns the real mounted DOM Element", async () => {
   const TargetInput = Renderer.ref<HTMLInputElement>("TargetInput")
   let lookedUp: unknown
@@ -201,13 +210,4 @@ test("ReactRefs.withRef resolves a ref issued from root init once React commits"
     })
     element.remove()
   }
-})
-
-test("exports", () => {
-  expect(Object.keys(ReactRefs).sort()).toMatchInlineSnapshot(`
-    [
-      "lookup",
-      "withRef",
-    ]
-  `)
 })

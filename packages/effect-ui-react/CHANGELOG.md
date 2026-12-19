@@ -1,11 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Features
-
-- Add `ReactDomTest.mount` for scoped React DOM tests and `act` to run synchronous, Promise, and Effect callbacks as lazy Effects.
-
 ## 0.5.1 (2026-12-12)
 
 ### Features

@@ -334,30 +334,6 @@ export function ExistingReactApp() {
 }
 ```
 
-## Testing
-
-Use `ReactDomTest.mount` with your own DOM testing tools in a browser or a simulated DOM such as `happy-dom`. The mount uses the test's services and unmounts the component when the test's scope closes.
-
-```ts
-// @vitest-environment happy-dom
-import { it } from "@effect/vitest"
-import { Effect } from "effect"
-import { ReactDomTest } from "effect-ui-react/dom/testing"
-import { act } from "effect-ui-react/testing"
-import { expect } from "vitest"
-import { Counter } from "./Counter"
-
-it.effect("counts clicks", () =>
-  Effect.gen(function*() {
-    const app = yield* ReactDomTest.mount(Counter, {})
-    const button = app.container.querySelector("button")!
-    yield* act(() => button.click())
-    expect(button.textContent).toBe("Count: 1")
-  }))
-```
-
-Use `yield* act(...)` for synchronous interactions and callbacks that return a Promise or an Effect. After changing the app outside React with `app.root.send`, `app.root.setProps`, or `TestClock.adjust`, use `yield* app.settle` to wait for pending updates to reach the DOM.
-
 ## API
 
 ### React.component and view helpers

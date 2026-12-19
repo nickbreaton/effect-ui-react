@@ -7,31 +7,12 @@ import type * as React from "../../React"
 import { act } from "../../testing/act"
 import * as ReactDomHost from "../ReactDomHost"
 
-/** Handle to a component mounted in the test document. */
 export interface MountedApp<out Model, in Msg, in Props = never> {
   readonly root: Renderer.Root<Model, Msg, Props>
-  /** The element the component renders into, attached to `document.body`. */
   readonly container: HTMLElement
-  /**
-   * Waits for updates already under way to be committed. Run it after changing
-   * the app from outside, as with `root.send`, `root.setProps` or
-   * `TestClock.adjust`. It doesn't wait for Commands that take real time.
-   */
   readonly settle: Effect.Effect<void>
 }
 
-/**
- * Mounts `component` with React DOM in a new element in `document.body`, for
- * the life of the current `Scope`. The first render is committed when this
- * returns. Closing the `Scope` unmounts the component and removes the element.
- *
- * Use it with any library that acts on a document, in React's `act` (see
- * `effect-ui-react/testing`).
- *
- * ```ts
- * const app = yield* ReactDomTest.mount(Counter, {})
- * ```
- */
 export const mount = <
   Name extends string,
   Props,

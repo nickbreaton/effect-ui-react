@@ -3,19 +3,6 @@ import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import { act as reactAct } from "react"
 
-/**
- * Runs the callback inside React's `act` each time the Effect runs and
- * waits for React to commit the resulting updates.
- *
- * ```ts
- * yield* act(() => root.render(element))
- * yield* act(() => saveWithPromise())
- * yield* act(() => saveWithEffect())
- * ```
- *
- * Thrown errors and Promise rejections become defects. Returned Effects
- * retain their services and typed failures.
- */
 export function act<A = never, E = never, R = never>(callback: () => Effect.Effect<A, E, R>): Effect.Effect<A, E, R>
 export function act<A>(callback: () => PromiseLike<A>): Effect.Effect<A>
 export function act<A>(callback: () => A): Effect.Effect<A>
@@ -37,7 +24,6 @@ export function act(callback: () => unknown): Effect.Effect<unknown, unknown, un
   )
 }
 
-/** React only accepts `act` while this global is set. Returns a function that puts the caller's value back. */
 const setActEnvironment = (): () => void => {
   const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
   const previous = environment.IS_REACT_ACT_ENVIRONMENT

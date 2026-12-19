@@ -7621,7 +7621,7 @@ snapshots:
       package-manager-detector: 1.10.0
       picocolors: 1.1.1
       prompts: 2.4.2
-      tinyexec: 1.5.1
+      tinyexec: 1.4.0
 
   '@react-native/asset-utils@0.88.1': {}
 

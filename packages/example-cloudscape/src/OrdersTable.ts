@@ -101,10 +101,6 @@ export const OrdersTable = React.component({
       variant: "container",
       items,
       trackBy: "id",
-      // Let cells wrap so the seven columns fit a laptop-width layout. Otherwise the
-      // table is a scrollbar's width too wide, and Cloudscape's sticky horizontal
-      // scrollbar shows up from inside a ResizeObserver callback, which makes the
-      // browser report "ResizeObserver loop completed with undelivered notifications".
       wrapLines: true,
       selectionType: "multi",
       selectedItems: selected,

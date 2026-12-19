@@ -32,6 +32,18 @@ async function submitForm(form: HTMLFormElement, isReact: boolean) {
   else await run()
 }
 
+test("exports", () => {
+  expect(Object.keys(ReactDomHost).sort()).toMatchInlineSnapshot(`
+    [
+      "hydrate",
+      "hydrateEffect",
+      "mount",
+      "mountEffect",
+      "toReactComponent",
+    ]
+  `)
+})
+
 test("preserves caret position when editing in the middle of a controlled React input", async () => {
   const Msg = UiSchema.TaggedEnum({ Changed: { value: Schema.String }, Cleared: {} })
   const ControlledApp = React.component({

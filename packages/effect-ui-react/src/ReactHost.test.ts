@@ -39,6 +39,17 @@ async function clickElement(target: HTMLElement, isReact: boolean) {
   else await run()
 }
 
+test("exports", () => {
+  expect(Object.keys(ReactHost).sort()).toMatchInlineSnapshot(`
+    [
+      "Provider",
+      "mount",
+      "mountEffect",
+      "toReactComponent",
+    ]
+  `)
+})
+
 test("untouched React subtrees bail out and keep stable handler references across commits", async () => {
   let staticRenders = 0
   let counterRenders = 0

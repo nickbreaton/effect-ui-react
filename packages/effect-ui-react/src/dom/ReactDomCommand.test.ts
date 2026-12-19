@@ -385,3 +385,26 @@ test("HtmlCommand.waitForPaint sends its message once the browser has painted", 
     element.remove()
   }
 })
+
+test("exports", () => {
+  expect(Object.keys(ReactDomCommand).sort()).toMatchInlineSnapshot(`
+    [
+      "Blur",
+      "Focus",
+      "Measure",
+      "RequestSubmit",
+      "ScrollIntoView",
+      "Select",
+      "ShowPicker",
+      "WaitForAnimations",
+      "blur",
+      "focus",
+      "measure",
+      "requestSubmit",
+      "scrollIntoView",
+      "select",
+      "showPicker",
+      "waitForAnimations",
+    ]
+  `)
+})

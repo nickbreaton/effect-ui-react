@@ -202,3 +202,12 @@ test("ReactRefs.withRef resolves a ref issued from root init once React commits"
     element.remove()
   }
 })
+
+test("exports", () => {
+  expect(Object.keys(ReactRefs).sort()).toMatchInlineSnapshot(`
+    [
+      "lookup",
+      "withRef",
+    ]
+  `)
+})

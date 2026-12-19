@@ -94,3 +94,11 @@ test("a made component shows its Suspense fallback on the server and renders on 
     element.remove()
   }
 })
+
+test("exports", () => {
+  expect(Object.keys(ReactDomServer).sort()).toMatchInlineSnapshot(`
+    [
+      "renderToString",
+    ]
+  `)
+})

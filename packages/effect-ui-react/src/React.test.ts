@@ -265,3 +265,15 @@ test("React.event sends a headless component's messages from its parts", async (
     element.remove()
   }
 })
+
+test("exports", () => {
+  expect(Object.keys(React).sort()).toMatchInlineSnapshot(`
+    [
+      "Host",
+      "component",
+      "event",
+      "name",
+      "vocabulary",
+    ]
+  `)
+})

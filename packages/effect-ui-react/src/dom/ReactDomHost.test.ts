@@ -561,3 +561,15 @@ test("ReactHost.Provider shares MemoMap layers between a nested ReactDomHost.toR
   }
   expect(releases).toBe(1)
 })
+
+test("exports", () => {
+  expect(Object.keys(ReactDomHost).sort()).toMatchInlineSnapshot(`
+    [
+      "hydrate",
+      "hydrateEffect",
+      "mount",
+      "mountEffect",
+      "toReactComponent",
+    ]
+  `)
+})

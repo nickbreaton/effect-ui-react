@@ -3087,3 +3087,14 @@ test("ReactHost.Provider shares MemoMap layers between a nested toReactComponent
     element.remove()
   }
 })
+
+test("exports", () => {
+  expect(Object.keys(ReactHost).sort()).toMatchInlineSnapshot(`
+    [
+      "Provider",
+      "mount",
+      "mountEffect",
+      "toReactComponent",
+    ]
+  `)
+})

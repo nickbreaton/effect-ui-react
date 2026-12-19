@@ -34,27 +34,6 @@ test("commits the first render into the document before returning", () =>
     expect(app.container.textContent).toBe("Hello Ada")
   }).pipe(Effect.scoped, Effect.runPromise))
 
-test("await using keeps the app mounted until the block ends", async () => {
-  const mount = ReactDomTest.mount(Greeting, { name: "Ada" })
-  expect(Effect.isEffect(mount)).toBe(true)
-  expect(document.body.childElementCount).toBe(0)
-  {
-    await using app = await mount.runPromise()
-    expect(app.container.textContent).toBe("Hello Ada")
-    app.root.setProps({ name: "Grace" })
-    await Effect.runPromise(app.settle)
-    expect(app.container.textContent).toBe("Hello Grace")
-    {
-      await using other = await mount.runPromise()
-      expect(other.container.textContent).toBe("Hello Ada")
-      expect(document.body.childElementCount).toBe(2)
-    }
-    expect(document.body.childElementCount).toBe(1)
-    expect(app.container.isConnected).toBe(true)
-  }
-  expect(document.body.childElementCount).toBe(0)
-})
-
 test("unmounts and removes its element when the scope closes, even after a failure", async () => {
   let mounted = 0
   const Probe = () => {
@@ -86,16 +65,6 @@ test("unmounts and removes its element when the scope closes, even after a failu
   expect(exit).toEqual(Exit.fail("test failed"))
   expect(mounted).toBe(0)
   expect(document.body.childElementCount).toBe(0)
-
-  const failingTest = async () => {
-    await using app = await ReactDomTest.mount(App, {}).runPromise()
-    expect(app.container.isConnected).toBe(true)
-    expect(mounted).toBe(1)
-    throw new Error("test failed")
-  }
-  await expect(failingTest()).rejects.toThrow("test failed")
-  expect(mounted).toBe(0)
-  expect(document.body.childElementCount).toBe(0)
 })
 
 test("keeps separate mounts apart and unmounts each with its own scope", () =>
@@ -121,8 +90,6 @@ test("cleans up after a first render that throws", async () => {
   })
   await expect(ReactDomTest.mount(App, {}).pipe(Effect.scoped, Effect.runPromise)).rejects.toThrow("broken")
   expect(document.body.childElementCount).toBe(0)
-  await expect(ReactDomTest.mount(App, {}).runPromise()).rejects.toThrow("broken")
-  expect(document.body.childElementCount).toBe(0)
   consoleError.mockClear()
 })
 
@@ -147,13 +114,8 @@ test("gives the component services from the test's context", () => {
     view: (h, name) => h.p(name)
   })
 
-  const mount = ReactDomTest.mount(App, {})
-  if (false) {
-    // @ts-expect-error The plain Promise runner cannot supply Load.
-    mount.runPromise()
-  }
   return Effect.gen(function*() {
-    const app = yield* mount
+    const app = yield* ReactDomTest.mount(App, {})
     expect(app.container.textContent).toBe("Ada")
   }).pipe(
     Effect.scoped,

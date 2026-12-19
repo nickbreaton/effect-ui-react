@@ -218,3 +218,11 @@ it.effect("settle commits updates from moving the TestClock", () => {
     expect(app.container.textContent).toBe("3")
   })
 })
+
+it("exports", () => {
+  expect(Object.keys(ReactDomTest).sort()).toMatchInlineSnapshot(`
+    [
+      "mount",
+    ]
+  `)
+})

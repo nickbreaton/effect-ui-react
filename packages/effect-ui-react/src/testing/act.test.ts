@@ -5,6 +5,7 @@ import { createElement, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, expectTypeOf, vi } from "vitest"
 import { act } from "./index"
+import * as Act from "./act"
 
 // React reports missing `act` calls and unmount problems through console.error.
 const consoleError = vi.spyOn(console, "error")
@@ -113,3 +114,11 @@ it.effect("sets the act environment only while the callback's work runs", () =>
     yield* Effect.exit(act(() => Effect.fail("failed")))
     expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
   }))
+
+it("exports", () => {
+  expect(Object.keys(Act).sort()).toMatchInlineSnapshot(`
+    [
+      "act",
+    ]
+  `)
+})

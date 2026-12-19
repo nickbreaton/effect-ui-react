@@ -138,3 +138,33 @@ it.effect("sets the act environment only while the callback's work runs", () =>
     yield* Effect.exit(act(() => Effect.fail("failed")))
     expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
   }))
+
+it.effect("keeps the outer act open after a nested failure", () =>
+  Effect.gen(function*() {
+    const { container, root, setCount } = yield* makeCounter
+    yield* act(() => Effect.gen(function*() {
+      const failure = yield* Effect.exit(act(() => Effect.fail("inner")))
+      expect(failure).toEqual(Exit.fail("inner"))
+      expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(true)
+      setCount(1)
+    }))
+    expect(container.textContent).toBe("1")
+    yield* act(() => root.unmount())
+  }))
+
+it.effect("restores the environment after a commit fails and allows the next render", () =>
+  Effect.gen(function*() {
+    const before = environment.IS_REACT_ACT_ENVIRONMENT
+    const container = document.createElement("div")
+    const root = createRoot(container)
+    const error = new Error("commit failed")
+    const failOnMount = (element: HTMLDivElement | null) => {
+      if (element) throw error
+    }
+    const render = act(() => root.render(createElement("div", { ref: failOnMount })))
+    expect(yield* Effect.exit(render)).toEqual(Exit.die(error))
+    expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
+    yield* act(() => root.render(createElement("p", null, "recovered")))
+    expect(container.textContent).toBe("recovered")
+    yield* act(() => root.unmount())
+  }))

@@ -15,7 +15,6 @@ export function act(callback: () => unknown): Effect.Effect<unknown, unknown, un
   )
 }
 
-// Keep React's act scope open until the calling fiber finishes, even on interruption.
 const beginAct = Effect.sync(() => {
   let done!: () => void
   const pending = new Promise<void>((resolve) => { done = resolve })

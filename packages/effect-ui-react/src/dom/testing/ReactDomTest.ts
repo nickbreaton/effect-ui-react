@@ -35,7 +35,6 @@ export const mount = <
       Effect.sync(() => document.body.appendChild(document.createElement("div"))),
       (element) => Effect.sync(() => element.remove())
     )
-    // Unmounts in `act` too, which a finalizer of the test's own scope wouldn't.
     const scope = yield* Effect.acquireRelease(
       Scope.make(),
       (scope, exit) => act(() => Scope.close(scope, exit))
@@ -44,5 +43,4 @@ export const mount = <
     return { root, container, settle }
   })
 
-// Yielding lets Effect UI flush, and leaving `act` commits what it flushed.
 const settle = act(() => Effect.yieldNow)

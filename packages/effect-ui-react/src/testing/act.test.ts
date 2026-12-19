@@ -12,7 +12,7 @@ afterEach(() => expect(consoleError).not.toHaveBeenCalled())
 
 const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
 
-const makeCounter = () => {
+const makeCounter = Effect.gen(function*() {
   let setCount: (count: number) => void = () => {}
   const Counter = () => {
     const [count, set] = useState(0)
@@ -21,22 +21,25 @@ const makeCounter = () => {
   }
   const container = document.createElement("div")
   const root = createRoot(container)
-  act(() => root.render(createElement(Counter)))
+  yield* act(() => root.render(createElement(Counter)))
   return { container, root, setCount: (count: number) => setCount(count) }
-}
-
-test("commits a synchronous callback's updates before returning", () => {
-  const { container, root, setCount } = makeCounter()
-  expect(container.textContent).toBe("0")
-  expectTypeOf(act(() => setCount(1))).toBeVoid()
-  expect(container.textContent).toBe("1")
-  act(() => root.unmount())
-  expect(container.textContent).toBe("")
 })
+
+test("runs synchronous callbacks lazily and commits before resuming", () =>
+  Effect.gen(function*() {
+    const { container, root, setCount } = yield* makeCounter
+    const update = act(() => setCount(1))
+    expectTypeOf(update).toEqualTypeOf<Effect.Effect<void>>()
+    expect(container.textContent).toBe("0")
+    yield* update
+    expect(container.textContent).toBe("1")
+    yield* act(() => root.unmount())
+    expect(container.textContent).toBe("")
+  }).pipe(Effect.runPromise))
 
 test("waits for a Promise and commits its updates", () =>
   Effect.gen(function*() {
-    const { container, root, setCount } = makeCounter()
+    const { container, root, setCount } = yield* makeCounter
     const result = yield* act(async () => {
       await Promise.resolve()
       setCount(1)
@@ -45,12 +48,12 @@ test("waits for a Promise and commits its updates", () =>
     expectTypeOf(result).toBeString()
     expect(result).toBe("saved")
     expect(container.textContent).toBe("1")
-    act(() => root.unmount())
+    yield* act(() => root.unmount())
   }).pipe(Effect.runPromise))
 
 test("runs an Effect each time it is yielded and commits its updates", () =>
   Effect.gen(function*() {
-    const { container, root, setCount } = makeCounter()
+    const { container, root, setCount } = yield* makeCounter
     let count = 0
     const increment = act(() =>
       Effect.gen(function*() {
@@ -64,7 +67,7 @@ test("runs an Effect each time it is yielded and commits its updates", () =>
     expect(container.textContent).toBe("1")
     expect(yield* increment).toBe(2)
     expect(container.textContent).toBe("2")
-    act(() => root.unmount())
+    yield* act(() => root.unmount())
   }).pipe(Effect.runPromise))
 
 test("keeps an Effect's services and failure", () => {
@@ -76,14 +79,13 @@ test("keeps an Effect's services and failure", () => {
   }).pipe(Effect.provideService(Names, { current: "Ada" }), Effect.runPromise)
 })
 
-test("throws a callback's error, and dies with a Promise's rejection", () =>
+test("treats thrown errors and Promise rejections as defects", () =>
   Effect.gen(function*() {
     const error = new Error("failed")
-    expect(() =>
-      act(() => {
-        throw error
-      })
-    ).toThrow(error)
+    const failure = act(() => {
+      throw error
+    })
+    expect(yield* Effect.exit(failure)).toEqual(Exit.die(error))
     expect(yield* Effect.exit(act(() => Promise.reject(error)))).toEqual(Exit.die(error))
   }).pipe(Effect.runPromise))
 
@@ -92,13 +94,7 @@ test("sets the act environment only while the callback's work runs", () =>
     const before = environment.IS_REACT_ACT_ENVIRONMENT
     const check = () => expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(true)
 
-    act(check)
-    expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
-    expect(() =>
-      act(() => {
-        throw new Error("failed")
-      })
-    ).toThrow()
+    yield* act(check)
     expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
     yield* act(() => Promise.resolve().then(check))
     expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)

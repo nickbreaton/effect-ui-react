@@ -69,4 +69,4 @@ export const mount = <
   })
 
 // Yielding lets Effect UI flush, and leaving `act` commits what it flushed.
-const settle = Effect.suspend(() => act(() => Effect.yieldNow))
+const settle = act(() => Effect.yieldNow)

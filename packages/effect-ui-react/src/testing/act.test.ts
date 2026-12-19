@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { it } from "@effect/vitest"
-import { Context, Effect, Exit } from "effect"
+import { Context, Effect, Exit, Fiber } from "effect"
 import { createElement, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, expectTypeOf, vi } from "vitest"
@@ -90,6 +90,12 @@ it.effect("runs an Effect each time it is yielded and commits its updates", () =
     yield* act(() => root.unmount())
   }))
 
+it.effect("runs the callback Effect on the calling fiber", () =>
+  Effect.gen(function*() {
+    const caller = yield* Effect.fiberId
+    expect(yield* act(() => Effect.fiberId)).toBe(caller)
+  }))
+
 it.effect("keeps an Effect's services and failure", () => {
   class Names extends Context.Service<Names, { readonly current: string }>()("test/Names") {}
 
@@ -107,6 +113,16 @@ it.effect("treats thrown errors and Promise rejections as defects", () =>
     })
     expect(yield* Effect.exit(failure)).toEqual(Exit.die(error))
     expect(yield* Effect.exit(act(() => Promise.reject(error)))).toEqual(Exit.die(error))
+  }))
+
+it.effect("closes act when the callback is interrupted", () =>
+  Effect.gen(function*() {
+    const before = environment.IS_REACT_ACT_ENVIRONMENT
+    const fiber = yield* Effect.forkScoped(act(() => Effect.never), { startImmediately: true })
+    expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(true)
+    yield* Fiber.interrupt(fiber)
+    expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
+    expect(yield* act(() => 42)).toBe(42)
   }))
 
 it.effect("sets the act environment only while the callback's work runs", () =>

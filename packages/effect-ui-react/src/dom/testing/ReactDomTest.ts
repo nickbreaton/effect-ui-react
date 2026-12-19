@@ -32,12 +32,7 @@ export const mount = <
 > =>
   Effect.gen(function*() {
     const container = yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        if (typeof document === "undefined") {
-          throw new Error("ReactDomTest needs a DOM. With Vitest, start the file with `// @vitest-environment happy-dom`.")
-        }
-        return document.body.appendChild(document.createElement("div"))
-      }),
+      Effect.sync(() => document.body.appendChild(document.createElement("div"))),
       (element) => Effect.sync(() => element.remove())
     )
     // Unmounts in `act` too, which a finalizer of the test's own scope wouldn't.

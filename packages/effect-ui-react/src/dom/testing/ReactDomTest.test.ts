@@ -105,14 +105,6 @@ it.effect("cleans up after a first render that throws", () =>
     consoleError.mockClear()
   }))
 
-it.effect("says when there is no DOM", () =>
-  Effect.gen(function*() {
-    vi.stubGlobal("document", undefined)
-    const exit = yield* ReactDomTest.mount(Greeting, { name: "Ada" }).pipe(Effect.scoped, Effect.exit)
-    vi.unstubAllGlobals()
-    expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain("ReactDomTest needs a DOM")
-  }))
-
 it.effect("gives the component services from the test's context", () => {
   class Names extends Context.Service<Names, { readonly current: string }>()("test/Names") {}
   const Msg = UiSchema.TaggedEnum({ Loaded: { name: Schema.String } })

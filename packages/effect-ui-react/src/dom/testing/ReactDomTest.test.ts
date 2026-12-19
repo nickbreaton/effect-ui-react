@@ -167,7 +167,6 @@ test("settle commits a sent message, and new props", () => {
 
     const button = app.container.querySelector("button")!
     yield* act(() => button.click())
-    yield* app.settle
     expect(button.textContent).toBe("Total: 2")
   }).pipe(Effect.scoped, Effect.runPromise)
 })

@@ -352,12 +352,11 @@ it.effect("counts clicks", () =>
     const app = yield* ReactDomTest.mount(Counter, {})
     const button = app.container.querySelector("button")!
     yield* act(() => button.click())
-    yield* app.settle
     expect(button.textContent).toBe("Count: 1")
   }))
 ```
 
-Use `yield* act(...)` for synchronous interactions and callbacks that return a Promise or an Effect. After a synchronous interaction, `yield* app.settle` waits for pending Effect UI updates to reach the DOM.
+Use `yield* act(...)` for synchronous interactions and callbacks that return a Promise or an Effect. After changing the app outside React with `app.root.send`, `app.root.setProps`, or `TestClock.adjust`, use `yield* app.settle` to wait for pending updates to reach the DOM.
 
 ## API
 

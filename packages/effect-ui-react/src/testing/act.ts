@@ -4,8 +4,8 @@ import * as Exit from "effect/Exit"
 import { act as reactAct } from "react"
 
 /**
- * React's `act`, which also accepts a callback returning an Effect. The
- * renders the callback causes are committed by the time it is done:
+ * Runs the callback inside React's `act` each time the Effect runs and
+ * waits for React to commit the resulting updates.
  *
  * ```ts
  * yield* act(() => root.render(element))
@@ -13,7 +13,6 @@ import { act as reactAct } from "react"
  * yield* act(() => saveWithEffect())
  * ```
  *
- * Each run calls the callback inside React's act and waits for its updates.
  * Thrown errors and Promise rejections become defects. Returned Effects
  * retain their services and typed failures.
  */

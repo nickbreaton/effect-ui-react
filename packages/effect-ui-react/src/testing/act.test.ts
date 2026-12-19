@@ -37,6 +37,16 @@ test("runs synchronous callbacks lazily and commits before resuming", () =>
     expect(container.textContent).toBe("")
   }).pipe(Effect.runPromise))
 
+test("returns synchronous values and starts a fresh Promise on each run", () =>
+  Effect.gen(function*() {
+    expect(yield* act(() => 42)).toBe(42)
+    let calls = 0
+    const next = act(async () => ++calls)
+    expect(calls).toBe(0)
+    expect(yield* next).toBe(1)
+    expect(yield* next).toBe(2)
+  }).pipe(Effect.runPromise))
+
 test("waits for a Promise and commits its updates", () =>
   Effect.gen(function*() {
     const { container, root, setCount } = yield* makeCounter

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
+import { it } from "@effect/vitest"
 import { Context, Effect, Exit } from "effect"
 import { createElement, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, beforeEach, expect, expectTypeOf, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, expectTypeOf, vi } from "vitest"
 import { act } from "./index"
 
 // React reports missing `act` calls and unmount problems through console.error.
@@ -25,7 +26,7 @@ const makeCounter = Effect.gen(function*() {
   return { container, root, setCount: (count: number) => setCount(count) }
 })
 
-test("runs synchronous callbacks lazily and commits before resuming", () =>
+it.effect("runs synchronous callbacks lazily and commits before resuming", () =>
   Effect.gen(function*() {
     const { container, root, setCount } = yield* makeCounter
     const update = act(() => setCount(1))
@@ -35,9 +36,9 @@ test("runs synchronous callbacks lazily and commits before resuming", () =>
     expect(container.textContent).toBe("1")
     yield* act(() => root.unmount())
     expect(container.textContent).toBe("")
-  }).pipe(Effect.runPromise))
+  }))
 
-test("returns synchronous values and starts a fresh Promise on each run", () =>
+it.effect("returns synchronous values and starts a fresh Promise on each run", () =>
   Effect.gen(function*() {
     expect(yield* act(() => 42)).toBe(42)
     let calls = 0
@@ -45,9 +46,9 @@ test("returns synchronous values and starts a fresh Promise on each run", () =>
     expect(calls).toBe(0)
     expect(yield* next).toBe(1)
     expect(yield* next).toBe(2)
-  }).pipe(Effect.runPromise))
+  }))
 
-test("waits for a Promise and commits its updates", () =>
+it.effect("waits for a Promise and commits its updates", () =>
   Effect.gen(function*() {
     const { container, root, setCount } = yield* makeCounter
     const result = yield* act(async () => {
@@ -59,9 +60,9 @@ test("waits for a Promise and commits its updates", () =>
     expect(result).toBe("saved")
     expect(container.textContent).toBe("1")
     yield* act(() => root.unmount())
-  }).pipe(Effect.runPromise))
+  }))
 
-test("runs an Effect each time it is yielded and commits its updates", () =>
+it.effect("runs an Effect each time it is yielded and commits its updates", () =>
   Effect.gen(function*() {
     const { container, root, setCount } = yield* makeCounter
     let count = 0
@@ -78,18 +79,18 @@ test("runs an Effect each time it is yielded and commits its updates", () =>
     expect(yield* increment).toBe(2)
     expect(container.textContent).toBe("2")
     yield* act(() => root.unmount())
-  }).pipe(Effect.runPromise))
+  }))
 
-test("keeps an Effect's services and failure", () => {
+it.effect("keeps an Effect's services and failure", () => {
   class Names extends Context.Service<Names, { readonly current: string }>()("test/Names") {}
 
   return Effect.gen(function*() {
     expect(yield* act(() => Effect.map(Names, ({ current }) => current))).toBe("Ada")
     expect(yield* Effect.exit(act(() => Effect.fail("failed")))).toEqual(Exit.fail("failed"))
-  }).pipe(Effect.provideService(Names, { current: "Ada" }), Effect.runPromise)
+  }).pipe(Effect.provideService(Names, { current: "Ada" }))
 })
 
-test("treats thrown errors and Promise rejections as defects", () =>
+it.effect("treats thrown errors and Promise rejections as defects", () =>
   Effect.gen(function*() {
     const error = new Error("failed")
     const failure = act(() => {
@@ -97,9 +98,9 @@ test("treats thrown errors and Promise rejections as defects", () =>
     })
     expect(yield* Effect.exit(failure)).toEqual(Exit.die(error))
     expect(yield* Effect.exit(act(() => Promise.reject(error)))).toEqual(Exit.die(error))
-  }).pipe(Effect.runPromise))
+  }))
 
-test("sets the act environment only while the callback's work runs", () =>
+it.effect("sets the act environment only while the callback's work runs", () =>
   Effect.gen(function*() {
     const before = environment.IS_REACT_ACT_ENVIRONMENT
     const check = () => expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(true)
@@ -111,4 +112,4 @@ test("sets the act environment only while the callback's work runs", () =>
     yield* act(() => Effect.sync(check))
     yield* Effect.exit(act(() => Effect.fail("failed")))
     expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
-  }).pipe(Effect.runPromise))
+  }))

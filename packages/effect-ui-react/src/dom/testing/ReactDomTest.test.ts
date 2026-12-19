@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
+import { it } from "@effect/vitest"
 import { screen } from "@testing-library/dom"
 import { userEvent } from "@testing-library/user-event"
 import { Command, Renderer, Subscription, UiSchema } from "effect/ui"
 import { Cause, Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { useEffect } from "react"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, vi } from "vitest"
 import { React } from "../../index"
 import { act } from "../../testing"
 import { ReactDomCommand } from "../index"
@@ -27,47 +28,48 @@ const consoleError = vi.spyOn(console, "error")
 beforeEach(() => consoleError.mockClear())
 afterEach(() => expect(consoleError).not.toHaveBeenCalled())
 
-test("commits the first render into the document before returning", () =>
+it.effect("commits the first render into the document before returning", () =>
   Effect.gen(function*() {
     const app = yield* ReactDomTest.mount(Greeting, { name: "Ada" })
     expect(app.container.isConnected).toBe(true)
     expect(app.container.textContent).toBe("Hello Ada")
-  }).pipe(Effect.scoped, Effect.runPromise))
+  }))
 
-test("unmounts and removes its element when the scope closes, even after a failure", async () => {
-  let mounted = 0
-  const Probe = () => {
-    useEffect(() => {
-      mounted++
-      return () => {
-        mounted--
-      }
-    }, [])
-    return null
-  }
-  const App = React.component({
-    name: "App",
-    model: Schema.Null,
-    message: UiSchema.TaggedEnum({ Noop: {} })
-  }).make({
-    init: () => null,
-    update: { Noop: ($) => $.model },
-    view: (h) => h.el(Probe)
-  })
+it.effect("unmounts and removes its element when the scope closes, even after a failure", () =>
+  Effect.gen(function*() {
+    let mounted = 0
+    const Probe = () => {
+      useEffect(() => {
+        mounted++
+        return () => {
+          mounted--
+        }
+      }, [])
+      return null
+    }
+    const App = React.component({
+      name: "App",
+      model: Schema.Null,
+      message: UiSchema.TaggedEnum({ Noop: {} })
+    }).make({
+      init: () => null,
+      update: { Noop: ($) => $.model },
+      view: (h) => h.el(Probe)
+    })
 
-  const exit = await Effect.gen(function*() {
-    yield* ReactDomTest.mount(App, {})
-    expect(mounted).toBe(1)
-    expect(document.body.childElementCount).toBe(1)
-    return yield* Effect.fail("test failed")
-  }).pipe(Effect.scoped, Effect.runPromiseExit)
+    const exit = yield* Effect.gen(function*() {
+      yield* ReactDomTest.mount(App, {})
+      expect(mounted).toBe(1)
+      expect(document.body.childElementCount).toBe(1)
+      return yield* Effect.fail("test failed")
+    }).pipe(Effect.scoped, Effect.exit)
 
-  expect(exit).toEqual(Exit.fail("test failed"))
-  expect(mounted).toBe(0)
-  expect(document.body.childElementCount).toBe(0)
-})
+    expect(exit).toEqual(Exit.fail("test failed"))
+    expect(mounted).toBe(0)
+    expect(document.body.childElementCount).toBe(0)
+  }))
 
-test("keeps separate mounts apart and unmounts each with its own scope", () =>
+it.effect("keeps separate mounts apart and unmounts each with its own scope", () =>
   Effect.gen(function*() {
     const scope = yield* Scope.make()
     const first = yield* ReactDomTest.mount(Greeting, { name: "Ada" }).pipe(Scope.provide(scope))
@@ -77,30 +79,33 @@ test("keeps separate mounts apart and unmounts each with its own scope", () =>
     expect(first.container.isConnected).toBe(false)
     expect(first.container.textContent).toBe("")
     expect(second.container.textContent).toBe("Hello Grace")
-  }).pipe(Effect.scoped, Effect.runPromise))
+  }))
 
-test("cleans up after a first render that throws", async () => {
-  const Broken = (): never => {
-    throw new Error("broken")
-  }
-  const App = React.component({ name: "App", model: Schema.Null, message: UiSchema.TaggedEnum({ Noop: {} }) }).make({
-    init: () => null,
-    update: { Noop: ($) => $.model },
-    view: (h) => h.el(Broken)
-  })
-  await expect(ReactDomTest.mount(App, {}).pipe(Effect.scoped, Effect.runPromise)).rejects.toThrow("broken")
-  expect(document.body.childElementCount).toBe(0)
-  consoleError.mockClear()
-})
+it.effect("cleans up after a first render that throws", () =>
+  Effect.gen(function*() {
+    const Broken = (): never => {
+      throw new Error("broken")
+    }
+    const App = React.component({ name: "App", model: Schema.Null, message: UiSchema.TaggedEnum({ Noop: {} }) }).make({
+      init: () => null,
+      update: { Noop: ($) => $.model },
+      view: (h) => h.el(Broken)
+    })
+    const exit = yield* ReactDomTest.mount(App, {}).pipe(Effect.scoped, Effect.exit)
+    expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain("broken")
+    expect(document.body.childElementCount).toBe(0)
+    consoleError.mockClear()
+  }))
 
-test("says when there is no DOM", async () => {
-  vi.stubGlobal("document", undefined)
-  const exit = await ReactDomTest.mount(Greeting, { name: "Ada" }).pipe(Effect.scoped, Effect.runPromiseExit)
-  vi.unstubAllGlobals()
-  expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain("ReactDomTest needs a DOM")
-})
+it.effect("says when there is no DOM", () =>
+  Effect.gen(function*() {
+    vi.stubGlobal("document", undefined)
+    const exit = yield* ReactDomTest.mount(Greeting, { name: "Ada" }).pipe(Effect.scoped, Effect.exit)
+    vi.unstubAllGlobals()
+    expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain("ReactDomTest needs a DOM")
+  }))
 
-test("gives the component services from the test's context", () => {
+it.effect("gives the component services from the test's context", () => {
   class Names extends Context.Service<Names, { readonly current: string }>()("test/Names") {}
   const Msg = UiSchema.TaggedEnum({ Loaded: { name: Schema.String } })
   class Load extends Command.Service<Load>()("test/Load", { args: {}, success: Msg }) {
@@ -118,13 +123,11 @@ test("gives the component services from the test's context", () => {
     const app = yield* ReactDomTest.mount(App, {})
     expect(app.container.textContent).toBe("Ada")
   }).pipe(
-    Effect.scoped,
-    Effect.provide(Load.layer.pipe(Layer.provide(Layer.succeed(Names, { current: "Ada" })))),
-    Effect.runPromise
+    Effect.provide(Load.layer.pipe(Layer.provide(Layer.succeed(Names, { current: "Ada" }))))
   )
 })
 
-test("works with Testing Library directly, in act", () => {
+it.effect("works with Testing Library directly, in act", () => {
   const Msg = UiSchema.TaggedEnum({ Typed: { text: Schema.String } })
   const App = React.component({ name: "App", model: Schema.String, message: Msg }).make({
     init: () => "",
@@ -137,10 +140,10 @@ test("works with Testing Library directly, in act", () => {
     const input = screen.getByRole<HTMLInputElement>("textbox")
     yield* act(() => userEvent.type(input, "abc"))
     expect(input.value).toBe("ABC")
-  }).pipe(Effect.scoped, Effect.runPromise)
+  })
 })
 
-test("settle commits a sent message, and new props", () => {
+it.effect("settle commits a sent message, and new props", () => {
   const Msg = UiSchema.TaggedEnum({ Incremented: {} })
   const Counter = React.component({
     name: "Counter",
@@ -168,10 +171,10 @@ test("settle commits a sent message, and new props", () => {
     const button = app.container.querySelector("button")!
     yield* act(() => button.click())
     expect(button.textContent).toBe("Total: 2")
-  }).pipe(Effect.scoped, Effect.runPromise)
+  })
 })
 
-test("settle commits what a Command sends after waiting for a commit", () => {
+it.effect("settle commits what a Command sends after waiting for a commit", () => {
   const Msg = UiSchema.TaggedEnum({ Opened: {}, Focused: {} })
   const input = Renderer.ref<HTMLInputElement>("input")
   const App = React.component({
@@ -193,10 +196,10 @@ test("settle commits what a Command sends after waiting for a commit", () => {
     yield* app.settle
     expect(document.activeElement).toBe(app.container.querySelector("input"))
     expect(app.container.textContent).toBe("focused")
-  }).pipe(Effect.scoped, Effect.runPromise)
+  })
 })
 
-test("settle commits updates from moving the TestClock", () => {
+it.effect("settle commits updates from moving the TestClock", () => {
   const Msg = UiSchema.TaggedEnum({ Ticked: {} })
   const Timer = React.component({ name: "Timer", model: Schema.Number, message: Msg }).make({
     init: () => 0,
@@ -213,5 +216,5 @@ test("settle commits updates from moving the TestClock", () => {
     yield* TestClock.adjust("3 seconds")
     yield* app.settle
     expect(app.container.textContent).toBe("3")
-  }).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise)
+  })
 })

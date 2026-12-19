@@ -101,6 +101,7 @@ export const OrdersTable = React.component({
       variant: "container",
       items,
       trackBy: "id",
+      wrapLines: true,
       selectionType: "multi",
       selectedItems: selected,
       onSelectionChange: h.event((event: Detail<{ readonly selectedItems: ReadonlyArray<Order> }>) =>

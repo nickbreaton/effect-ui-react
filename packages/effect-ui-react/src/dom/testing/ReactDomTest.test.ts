@@ -12,6 +12,14 @@ import { act } from "../../testing"
 import { ReactDomCommand } from "../index"
 import { ReactDomTest } from "./index"
 
+it("exports", () => {
+  expect(Object.keys(ReactDomTest).sort()).toMatchInlineSnapshot(`
+    [
+      "mount",
+    ]
+  `)
+})
+
 const Greeting = React.component({
   name: "Greeting",
   props: Schema.Struct({ name: Schema.String }),
@@ -217,12 +225,4 @@ it.effect("settle commits updates from moving the TestClock", () => {
     yield* app.settle
     expect(app.container.textContent).toBe("3")
   })
-})
-
-it("exports", () => {
-  expect(Object.keys(ReactDomTest).sort()).toMatchInlineSnapshot(`
-    [
-      "mount",
-    ]
-  `)
 })

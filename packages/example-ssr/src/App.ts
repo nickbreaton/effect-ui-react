@@ -17,7 +17,7 @@ export const AppProps = Schema.Struct({
 })
 export type AppProps = typeof AppProps.Type
 
-export const AppMessage = UiSchema.TaggedEnum({
+const AppMessage = UiSchema.TaggedEnum({
   Liked: { id: Schema.String },
   ChangedFilter: { filter: Schema.String }
 })

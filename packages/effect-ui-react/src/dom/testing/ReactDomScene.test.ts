@@ -155,24 +155,22 @@ test("submits through the button, prevents the default and checks the Command", 
       .expect(name).toHaveValue("")
   }).pipe(Effect.scoped, Effect.runPromise))
 
-test("calls an imported component's callback, and takes a child's event", () => {
+test("keeps React components opaque and accepts events from Effect UI children", () => {
   start()
-    .fire(Locator.attr("aria-label", "Agree"), "onCheckedChange", [true])
-    .expect(Locator.attr("data-agreed", "true")).toExist()
+    .expect(Locator.attr("aria-label", "Agree")).toBeAbsent()
+    .expect(Locator.tag("$react")).toBeAbsent()
     .childEmit(Picker, PickerEvents.Chosen())
     .expect(status).toHaveText("1")
 })
 
-test("sends to handlers whose props don't start with `on`", () => {
+test("runs a form action with the submitted fields", () => {
   const Sent = UiSchema.TaggedEnum({ Sent: { text: Schema.String } })
-  const Rating = (_: { readonly pick: (label: string, stars: number) => void }) => null
   const Review = React.component({ name: "Review", model: Schema.String, message: Sent }).make({
     init: () => "",
     update: { Sent: (_, { text }) => text },
     view: (h, sent) =>
       h.form.props({ action: h.event((data) => Sent.Sent({ text: String((data as FormData).get("title")) })) }).children(
         h.input.props({ name: "title", defaultValue: "Lamp" }),
-        h.el(Rating).props({ pick: h.event((label, stars) => Sent.Sent({ text: `${label}: ${stars}` })) }),
         h.output(sent),
         h.button("Send")
       )
@@ -183,9 +181,6 @@ test("sends to handlers whose props don't start with `on`", () => {
   const submitted = scene.click("Send")
   expect(submitted.defaultPrevented).toBe(true)
   submitted.expect(status).toHaveText("Lamp")
-
-  // A component's callback keeps its own name and arguments.
-  scene.fire(Locator.tag("$react"), "pick", ["Good", 4]).expect(status).toHaveText("Good: 4")
 })
 
 test("reads the markup a view gives a headless child", () => {
@@ -235,15 +230,27 @@ test("reads inline styles as React writes them", () => {
     .expect(Locator.and(Locator.tag("span"), Locator.attr("style"))).toBeAbsent()
 })
 
-test("finds an imported component by reference", () => {
-  const agree = ReactDomScene.component(Checkbox.Root)
-  start()
-    .expect(agree).toHaveCount(1)
-    .fire(agree, "onCheckedChange", [true])
-    .expect(Locator.attr("data-agreed", "true")).toExist()
-
-  const Switch = (_: { readonly onToggle?: () => void }) => null
-  expect(() => start().fire(ReactDomScene.component(Switch), "onToggle", [])).toThrow("nothing matches component Switch")
+test("handles a keyed checkbox child's event without reaching into its React view", () => {
+  const Toggle = UiSchema.TaggedEnum({ Changed: { checked: Schema.Boolean } })
+  const Check = React.component({ name: "Check", model: Schema.Null, message: Toggle, events: Toggle }).make({
+    init: () => null,
+    update: { Changed: ($, message) => $.emit(message) },
+    view: (h) => h.el(Checkbox.Root).props({
+      onCheckedChange: h.event((checked) => Toggle.Changed({ checked }))
+    }).children(h.button("Inside"))
+  })
+  const Parent = React.component({ name: "Parent", model: Schema.Boolean, message: Toggle }).make({
+    init: () => false,
+    update: { Changed: (_, { checked }) => checked },
+    view: (h, checked) => h.div(
+      Check(h, { key: "first", onEmit: { Changed: ({ checked }) => Toggle.Changed({ checked }) } }),
+      h.output(checked ? "Selected" : "Empty")
+    )
+  })
+  ReactDomScene.start(Check, {}).expect(Locator.text("Inside")).toBeAbsent()
+  ReactDomScene.start(Parent, {})
+    .childEmit(Check, "first", Toggle.Changed({ checked: true }))
+    .expect(status).toHaveText("Selected")
 })
 
 test("says when two handlers stand for one event", () => {

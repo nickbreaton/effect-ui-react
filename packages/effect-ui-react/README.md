@@ -86,7 +86,7 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { React } from "effect-ui-react"
 
-export const Message = UiSchema.TaggedEnum({
+const Message = UiSchema.TaggedEnum({
   ClickedIncrement: {}
 })
 
@@ -336,34 +336,9 @@ export function ExistingReactApp() {
 
 ## Testing
 
-Start with [Story](#story) for update logic or [ReactDomScene](#reactdomscene) for one component's view. Both run without React or a DOM.
+Use `ReactDomScene` to [test a component's view in isolation](https://ui.effect.website/#story-and-scene-tests) without a DOM. Interact with intrinsic elements and use `childEmit` to simulate events from Effect UI children. React components passed to `h.el` are opaque.
 
-When you need React to render, use [ReactDomPlay](#reactdomplay) for built-in interactions and assertions or [ReactDomTest](#reactdomtest) to bring your own tools. Both run in a browser or a DOM environment such as `happy-dom`.
-
-The examples use [`@effect/vitest`](https://www.npmjs.com/package/@effect/vitest) and the `Counter` from [Sending Messages](#sending-messages).
-
-### Story
-
-Use Effect UI's `Story` to send messages to `update` and check the resulting Model.
-
-```ts
-import { it } from "@effect/vitest"
-import { Effect } from "effect"
-import { Story } from "effect/ui/testing"
-import { expect } from "vitest"
-import { Counter, Message } from "./Counter"
-
-it.effect("counts up", () =>
-  Effect.gen(function*() {
-    const story = yield* Story.make(Counter, {})
-    story.send(Message.ClickedIncrement())
-    expect(story.model).toBe(1)
-  }))
-```
-
-### ReactDomScene
-
-Interact with one component's view and check what it shows. Use `childEmit` to simulate an event from a child. A scene can find a React component with `ReactDomScene.component(Button)` and inspect the props you passed it without rendering it.
+This example uses [`@effect/vitest`](https://www.npmjs.com/package/@effect/vitest) and the `Counter` from [Sending Messages](#sending-messages).
 
 ```ts
 import { it } from "@effect/vitest"
@@ -380,53 +355,6 @@ it.effect("counts clicks", () =>
     scene.expect(button).toHaveText("Count: 1")
   }))
 ```
-
-### ReactDomPlay
-
-Use a Play when your test depends on a Command running, a child rendering or a React component managing its own state. `TestHost.layer()` runs the component and its Commands.
-
-Effect UI's `HtmlPlay` renders to a tree in memory. `ReactDomPlay` uses React DOM so React components can run effects and open portals.
-
-```ts
-import { it } from "@effect/vitest"
-import { Effect } from "effect"
-import { ReactDomPlay } from "effect-ui-react/dom/testing"
-import { HtmlLocator } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
-import { Counter } from "./Counter"
-
-it.effect("counts clicks", () =>
-  Effect.gen(function*() {
-    const play = yield* ReactDomPlay.make(Counter, {})
-    const button = HtmlLocator.role("button")
-    yield* play.click(button)
-    yield* play.expect(button).toHaveText("Count: 1")
-  }).pipe(Effect.provide(TestHost.layer())))
-```
-
-Like `HtmlPlay`, `play.type(field, "hello")` replaces the value in one input event. To test individual keystrokes, focus the field and use `play.press(key)`.
-
-### ReactDomTest
-
-Mount the component and pass its container to your own testing tools. This example checks for accessibility violations with [axe](https://github.com/dequelabs/axe-core).
-
-```ts
-import { it } from "@effect/vitest"
-import axe from "axe-core"
-import { Effect } from "effect"
-import { ReactDomTest } from "effect-ui-react/dom/testing"
-import { expect } from "vitest"
-import { Counter } from "./Counter"
-
-it.effect("has no violations reported by axe", () =>
-  Effect.gen(function*() {
-    const { container } = yield* ReactDomTest.mount(Counter, {})
-    const results = yield* Effect.promise(() => axe.run(container))
-    expect(results.violations).toEqual([])
-  }))
-```
-
-With `ReactDomTest`, wrap interactions that update React in `act` from `effect-ui-react/testing`. `ReactDomPlay` does this for you.
 
 ## API
 

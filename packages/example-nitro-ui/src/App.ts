@@ -87,14 +87,16 @@ const PizzaRow = React.component({
             fontSize: 17,
             fontWeight: "semibold",
             color: theme.text,
-            numberOfLines: 1
+            numberOfLines: 1,
+            iosRenderer: "core-text"
           }
         }).children(h.props.pizza.name),
         Text(h, {
           props: {
             fontSize: 15,
             color: theme.secondary,
-            numberOfLines: 1
+            numberOfLines: 1,
+            iosRenderer: "core-text"
           }
         }).children(details(h.props.pizza))
       ),
@@ -170,7 +172,9 @@ const MenuScreen = React.component({
             style: { background: theme.bg }
           }
         }).children(
-          Text(h, { props: { color: theme.secondary } }).children(
+          Text(h, {
+            props: { color: theme.secondary, numberOfLines: 1, iosRenderer: "core-text" }
+          }).children(
             model.status === "loading" ? "Loading the menu…" : "Could not load the menu."
           )
         )
@@ -301,14 +305,17 @@ const PizzaScreen = React.component({
             props: {
               fontSize: 30,
               fontWeight: "bold",
-              color: theme.text
+              color: theme.text,
+              iosRenderer: "label"
             }
           }).children(pizza.name),
           Text(h, {
             props: {
               fontSize: 15,
               color: theme.secondary,
-              layout: { marginTop: 6 }
+              layout: { marginTop: 6 },
+              numberOfLines: 1,
+              iosRenderer: "core-text"
             }
           }).children(details(pizza)),
 
@@ -317,7 +324,9 @@ const PizzaScreen = React.component({
               fontSize: 20,
               fontWeight: "bold",
               color: theme.text,
-              layout: { marginTop: 28, marginBottom: 10 }
+              layout: { marginTop: 28, marginBottom: 10 },
+              numberOfLines: 1,
+              iosRenderer: "core-text"
             }
           }).children("Size"),
           View(h, { props: { layout: { flexDirection: "row", gap: 10 } } }).children(
@@ -338,7 +347,9 @@ const PizzaScreen = React.component({
                   Text(h, {
                     props: {
                       fontWeight: "semibold",
-                      color: selected ? theme.onAccent : theme.text
+                      color: selected ? theme.onAccent : theme.text,
+                      numberOfLines: 1,
+                      iosRenderer: "core-text"
                     }
                   }).children(label)
                 )
@@ -350,7 +361,9 @@ const PizzaScreen = React.component({
               fontSize: 20,
               fontWeight: "bold",
               color: theme.text,
-              layout: { marginTop: 28, marginBottom: 10 }
+              layout: { marginTop: 28, marginBottom: 10 },
+              numberOfLines: 1,
+              iosRenderer: "core-text"
             }
           }).children("Delivery address"),
           TextInput(h, {
@@ -371,14 +384,20 @@ const PizzaScreen = React.component({
             }
           }).children(
             Text(h, {
-              props: { fontSize: 17, fontWeight: "semibold", color: theme.onAccent }
+              props: {
+                fontSize: 17,
+                fontWeight: "semibold",
+                color: theme.onAccent,
+                numberOfLines: 1,
+                iosRenderer: "core-text"
+              }
             }).children(placing ? "Placing order…" : "Order")
           ),
 
           model.error === null
             ? null
             : Text(h, {
-              props: { color: theme.error, layout: { marginTop: 12 } }
+              props: { color: theme.error, layout: { marginTop: 12 }, iosRenderer: "label" }
             }).children(model.error),
 
           model.order === null
@@ -389,10 +408,12 @@ const PizzaScreen = React.component({
                 style: { background: theme.card, cornerRadius: 12 }
               }
             }).children(
-              Text(h, { props: { fontWeight: "semibold", color: theme.text } }).children(
+              Text(h, {
+                props: { fontWeight: "semibold", color: theme.text, numberOfLines: 1, iosRenderer: "core-text" }
+              }).children(
                 `Order #${model.order.id} ${model.order.status}`
               ),
-              Text(h, { props: { fontSize: 15, color: theme.secondary } }).children(
+              Text(h, { props: { fontSize: 15, color: theme.secondary, iosRenderer: "label" } }).children(
                 `${model.order.pizza} (${model.order.size}) to ${model.order.address}, about ${model.order.etaMinutes} min`
               )
             )

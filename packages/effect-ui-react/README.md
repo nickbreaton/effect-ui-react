@@ -343,16 +343,19 @@ export function ExistingReactApp() {
 
 ### ReactDomTest
 
-Use `ReactDomTest.mount` to render the [counter above](#sending-messages). When the test scope closes, the component unmounts and its container is removed.
+Use `ReactDomTest.mount` to render the [counter above](#sending-messages). Use `act` to wait for React to commit updates after a click. When the test scope closes, the component unmounts and its container is removed.
 
 ```ts
 import { ReactDomTest } from "effect-ui-react/dom/testing"
+import { act } from "effect-ui-react/testing"
 import { Counter } from "./Counter"
 
-it.effect("shows the initial count", () =>
+it.effect("increments the count on click", () =>
   Effect.gen(function*() {
     const { container } = yield* ReactDomTest.mount(Counter, {})
     expect(container.textContent).toBe("Count: 0")
+    yield* act(() => container.querySelector("button")!.click())
+    expect(container.textContent).toBe("Count: 1")
   }))
 ```
 

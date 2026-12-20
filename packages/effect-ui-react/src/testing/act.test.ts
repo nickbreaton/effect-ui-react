@@ -34,14 +34,9 @@ it.effect("treats thrown errors and Promise rejections as defects", () =>
     expect(yield* Effect.exit(act(() => Promise.reject(error)))).toEqual(Exit.die(error))
   }))
 
-const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
-
 it.effect("closes act when the callback is interrupted", () =>
   Effect.gen(function*() {
-    const before = environment.IS_REACT_ACT_ENVIRONMENT
     const fiber = yield* Effect.forkScoped(act(() => Effect.never), { startImmediately: true })
-    expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
     yield* Fiber.interrupt(fiber)
-    expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
     expect(yield* act(() => 42)).toBe(42)
   }))

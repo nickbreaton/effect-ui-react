@@ -334,6 +334,31 @@ export function ExistingReactApp() {
 }
 ```
 
+## Testing
+
+- **Scene** — Test one component in isolation through its view without running its commands.
+- **Story** — Unsupported.
+- **Play** — Unsupported.
+- **Test** — Render a component into a real or mocked DOM with `ReactDomTest`.
+
+### ReactDomTest
+
+Use `ReactDomTest.mount` to render the [counter above](#sending-messages). When the test scope closes, the component unmounts and its container is removed.
+
+```ts
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import { ReactDomTest } from "effect-ui-react/dom/testing"
+import { expect } from "vitest"
+import { Counter } from "./Counter"
+
+it.effect("shows the initial count", () =>
+  Effect.gen(function*() {
+    const { container } = yield* ReactDomTest.mount(Counter, {})
+    expect(container.textContent).toBe("Count: 0")
+  }))
+```
+
 ## API
 
 ### React.component and view helpers

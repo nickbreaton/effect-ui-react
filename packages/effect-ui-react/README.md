@@ -346,10 +346,7 @@ export function ExistingReactApp() {
 Use `ReactDomTest.mount` to render the [counter above](#sending-messages). When the test scope closes, the component unmounts and its container is removed.
 
 ```ts
-import { it } from "@effect/vitest"
-import { Effect } from "effect"
 import { ReactDomTest } from "effect-ui-react/dom/testing"
-import { expect } from "vitest"
 import { Counter } from "./Counter"
 
 it.effect("shows the initial count", () =>
@@ -370,11 +367,8 @@ npm install --save-dev @testing-library/dom @testing-library/user-event
 Use `yield*` for actions like `userEvent.click` and queries like `screen.findByRole`. Queries like `screen.getByRole` stay synchronous.
 
 ```ts
-import { it } from "@effect/vitest"
-import { Effect } from "effect"
 import { ReactDomTest } from "effect-ui-react/dom/testing"
 import { screen, userEvent } from "effect-ui-react/dom/testing/library"
-import { expect } from "vitest"
 import { Counter } from "./Counter"
 
 it.effect("increments the count on click", () =>

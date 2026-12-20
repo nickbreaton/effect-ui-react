@@ -9,12 +9,11 @@ import { OvenTimer } from "./OvenTimer"
 
 it.effect("counts elapsed seconds", () =>
   Effect.gen(function*() {
-    const app = yield* ReactDomTest.mount(OvenTimer, {
+    yield* ReactDomTest.mount(OvenTimer, {
       pizza: "Margherita"
     })
 
     yield* TestClock.adjust("3 seconds")
-    yield* app.settle
 
     expect(screen.getByRole("timer")).toHaveTextContent("3 seconds")
   }))

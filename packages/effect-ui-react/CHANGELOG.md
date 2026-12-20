@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Add `act` at `effect-ui-react/testing` and `ReactDomTest.mount` at `effect-ui-react/dom/testing` for scoped React DOM component tests. ([#18](https://github.com/nickbreaton/effect-ui-react/pull/18))
+- Add Effect wrappers for Testing Library (`screen`, `within`, `userEvent`, `waitFor`, `waitForElementToBeRemoved`) at `effect-ui-react/dom/testing/library`, with `@testing-library/dom` and `@testing-library/user-event` as optional peer dependencies. ([#20](https://github.com/nickbreaton/effect-ui-react/pull/20))
+
 ## 0.5.1 (2026-12-12)
 
 ### Features

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises"
-import { defineConfig, type Plugin } from "vite"
+import type { Plugin } from "vite"
+import { defineConfig } from "vitest/config"
 
 // Renders `/` on the server through Vite's SSR module loader, then hands the
 // page to the browser, where `entry-client.ts` hydrates it.
@@ -28,4 +29,7 @@ const ssr = (): Plugin => ({
   }
 })
 
-export default defineConfig({ plugins: [ssr()] })
+export default defineConfig({
+  plugins: [ssr()],
+  test: { environment: "happy-dom" }
+})

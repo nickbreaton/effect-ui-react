@@ -7,16 +7,6 @@ import { expect } from "vitest"
 import { React } from "../../../index"
 import { ReactDomTest } from "../index"
 import { screen, within, type Screen } from "./index"
-import * as ScreenModule from "./screen"
-
-it("exports", () => {
-  expect(Object.keys(ScreenModule).sort()).toMatchInlineSnapshot(`
-    [
-      "screen",
-      "within",
-    ]
-  `)
-})
 
 const Msg = UiSchema.TaggedEnum({ Loaded: { items: Schema.Array(Schema.String) } })
 

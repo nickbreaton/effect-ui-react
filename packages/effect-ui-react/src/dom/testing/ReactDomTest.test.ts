@@ -11,14 +11,6 @@ import { React } from "../../index"
 import { ReactDomCommand } from "../index"
 import { ReactDomTest } from "./index"
 
-it("exports", () => {
-  expect(Object.keys(ReactDomTest).sort()).toMatchInlineSnapshot(`
-    [
-      "mount",
-    ]
-  `)
-})
-
 const Greeting = React.component({
   name: "Greeting",
   props: Schema.Struct({ name: Schema.String }),

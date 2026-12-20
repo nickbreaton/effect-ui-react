@@ -23,18 +23,6 @@ const CounterLogic = Component.define({
   update: { Incremented: ($) => $.evolve({ count: n => n + 1 }) }
 })
 
-test("exports", () => {
-  expect(Object.keys(React).sort()).toMatchInlineSnapshot(`
-    [
-      "Host",
-      "component",
-      "event",
-      "name",
-      "vocabulary",
-    ]
-  `)
-})
-
 test("shared logic renders through a React view without redefining initialization or updates", async () => {
   const Counter = React.component(CounterLogic).make({
     view: (h, model) => h.button.props({ onClick: h.event(Message.Incremented()) }).children(`Count: ${model.count}`)

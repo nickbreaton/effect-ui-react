@@ -2,14 +2,6 @@
 - Effect: before writing Effect code, read `packages/effect-ui-react/node_modules/effect/AGENTS.md` (and `node_modules/effect/src` when needed).
 - Tests: colocate unit tests (`Foo.ts` → `Foo.test.ts`); add cases there instead of creating standalone test files.
 - E2E tests: assert only user-visible behavior (roles, labels, text), never Effect UI internals.
-- Schemas: never use `Schema.Any`; use real schemas or `Schema.declare` with a precise type for live objects.
-- Package boundaries:
-  - Keep `packages/effect-ui-react/src/` (outside `dom/`) renderer-agnostic: no `react-dom`, `effect/ui/html`, or browser globals.
-  - Never re-export `dom/server/` from `dom/`.
-  - `effect-ui-react/internal/*` is only for renderer adapters (e.g. `effect-ui-nitro`), never app or example code.
-  - In library packages (`effect-ui-react`, `effect-ui-nitro`), import Effect via direct subpaths (`effect/Effect`, `effect/ui/View`), not barrels.
-- React host & bridge invariants:
-  - Name helpers for the tree they live in: `EffectUI.<Role>` / `EffectUI(<Name>)` for React components/contexts, `React.<Role>` for Effect UI components; boundaries keep the Effect component's name.
-  - Subscribe React to Effect UI strictly via `useSyncExternalStore`. Avoid `useRef`, `useEffect`, and `useLayoutEffect` (only exception: the post-commit `useLayoutEffect` in `packages/effect-ui-react/src/internal/host.ts`); confirm before adding another.
-  - Avoid `WeakMap`/`WeakSet` (prefer host- or `HostNode`-scoped `Map`/`Set` or symbol brands); confirm before introducing one.
-  - No timing or scheduling hacks (`queueMicrotask`, `requestAnimationFrame`, `setTimeout`, `setInterval`, `Promise.resolve().then`, `flushSync`, `startTransition`, `MutationObserver`, `ResizeObserver`). Updates flow synchronously from `commit()` to `useSyncExternalStore`.
+- Naming: name library helpers for the tree they live in — `EffectUI.<Role>` / `EffectUI(<Name>)` for React components/contexts, `React.<Role>` for Effect UI components; boundaries keep the Effect component's name.
+- React lifecycle: keep a tight hold on React's lifecycle and concurrent rendering by subscribing strictly via `useSyncExternalStore` — hook/scheduling APIs like `useEffect`, `useLayoutEffect`, `useRef`, `startTransition`, `flushSync`, and timers (`setTimeout`, `queueMicrotask`, etc.) are banned by lint so updates flow synchronously from Effect UI's `commit()`.
+- Lint: run `pnpm lint` to check repo invariants; confirm with the user before adding any `oxlint-disable` exception.

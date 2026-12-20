@@ -23,8 +23,10 @@ import {
   Fragment,
   isValidElement,
   useContext,
+  // oxlint-disable-next-line eslint/no-restricted-imports -- approved post-commit isomorphic layout effect
   useEffect,
   use,
+  // oxlint-disable-next-line eslint/no-restricted-imports -- approved post-commit isomorphic layout effect
   useLayoutEffect,
   useState,
   useSyncExternalStore,

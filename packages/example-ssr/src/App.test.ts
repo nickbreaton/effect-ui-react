@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest"
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { ReactDomTest } from "effect-ui-react/dom/testing"
-import { screen, userEvent } from "effect-ui-react/testing/library"
+import { screen, userEvent } from "effect-ui-react/dom/testing/library"
 import { expect } from "vitest"
 import { App } from "./App"
 

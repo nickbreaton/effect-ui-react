@@ -63,7 +63,7 @@
     "./testing": "./src/testing/index.ts",
     "./intrinsics": "./src/Intrinsics.ts",
     "./internal/*": "./src/internal/*.ts",
-    "./testing/library": "./src/dom/testing/library/index.ts"
+    "./dom/testing/library": "./src/dom/testing/library/index.ts"
   },
   "publishConfig": {
     "access": "public",
@@ -97,7 +97,7 @@
         "types": "./dist/internal/*.d.ts",
         "default": "./dist/internal/*.js"
       },
-      "./testing/library": {
+      "./dom/testing/library": {
         "types": "./dist/dom/testing/library/index.d.ts",
         "default": "./dist/dom/testing/library/index.js"
       }

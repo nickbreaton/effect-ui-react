@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect"
 import { act as reactAct } from "react"
+import { acquireActEnvironment } from "./actEnvironment"
 
 export function act<A = never, E = never, R = never>(callback: () => Effect.Effect<A, E, R>): Effect.Effect<A, E, R>
 export function act<A>(callback: () => PromiseLike<A>): Effect.Effect<A>
@@ -18,7 +19,7 @@ export function act(callback: () => unknown): Effect.Effect<unknown, unknown, un
 const beginAct = Effect.sync(() => {
   let done!: () => void
   const pending = new Promise<void>((resolve) => { done = resolve })
-  const restore = setActEnvironment()
+  const restore = acquireActEnvironment()
   const committed = (async () => {
     try {
       await reactAct(() => pending)
@@ -31,12 +32,3 @@ const beginAct = Effect.sync(() => {
     return committed
   })
 })
-
-const setActEnvironment = (): () => void => {
-  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
-  const previous = environment.IS_REACT_ACT_ENVIRONMENT
-  environment.IS_REACT_ACT_ENVIRONMENT = true
-  return () => {
-    environment.IS_REACT_ACT_ENVIRONMENT = previous
-  }
-}

@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import "@testing-library/jest-dom/vitest"
 import { it } from "@effect/vitest"
 import { Effect } from "effect"

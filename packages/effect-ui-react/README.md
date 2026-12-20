@@ -359,6 +359,33 @@ it.effect("shows the initial count", () =>
   }))
 ```
 
+#### Testing Library
+
+For convenience, `effect-ui-react/testing/library` wraps [Testing Library](https://testing-library.com/) user actions and asynchronous queries in Effects. Install both optional peer dependencies to use these wrappers.
+
+```sh
+npm install --save-dev @testing-library/dom @testing-library/user-event
+```
+
+Use `yield*` for actions like `userEvent.click` and queries like `screen.findByRole`. Queries like `screen.getByRole` stay synchronous.
+
+```ts
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import { ReactDomTest } from "effect-ui-react/dom/testing"
+import { screen, userEvent } from "effect-ui-react/testing/library"
+import { expect } from "vitest"
+import { Counter } from "./Counter"
+
+it.effect("increments the count on click", () =>
+  Effect.gen(function*() {
+    yield* ReactDomTest.mount(Counter, {})
+    const button = screen.getByRole("button", { name: "Count: 0" })
+    yield* userEvent.click(button)
+    expect(button.textContent).toBe("Count: 1")
+  }))
+```
+
 ## API
 
 ### React.component and view helpers

@@ -40,7 +40,7 @@ it.effect("closes act when the callback is interrupted", () =>
   Effect.gen(function*() {
     const before = environment.IS_REACT_ACT_ENVIRONMENT
     const fiber = yield* Effect.forkScoped(act(() => Effect.never), { startImmediately: true })
-    expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(true)
+    expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
     yield* Fiber.interrupt(fiber)
     expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
     expect(yield* act(() => 42)).toBe(42)

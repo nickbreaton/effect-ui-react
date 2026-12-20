@@ -18,7 +18,7 @@ export function act(callback: () => unknown): Effect.Effect<unknown, unknown, un
 const beginAct = Effect.sync(() => {
   let done!: () => void
   const pending = new Promise<void>((resolve) => { done = resolve })
-  const restore = acquireActEnvironment()
+  const restore = setActEnvironment()
   const committed = (async () => {
     try {
       await reactAct(() => pending)
@@ -32,17 +32,11 @@ const beginAct = Effect.sync(() => {
   })
 })
 
-const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-let users = 0
-let previous: PropertyDescriptor | undefined
-
-export const acquireActEnvironment = () => {
-  if (users === 0) previous = Object.getOwnPropertyDescriptor(environment, "IS_REACT_ACT_ENVIRONMENT")
+const setActEnvironment = (): () => void => {
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
+  const previous = environment.IS_REACT_ACT_ENVIRONMENT
   environment.IS_REACT_ACT_ENVIRONMENT = true
-  users++
   return () => {
-    if (--users > 0) return
-    if (previous) Object.defineProperty(environment, "IS_REACT_ACT_ENVIRONMENT", previous)
-    else delete environment.IS_REACT_ACT_ENVIRONMENT
+    environment.IS_REACT_ACT_ENVIRONMENT = previous
   }
 }

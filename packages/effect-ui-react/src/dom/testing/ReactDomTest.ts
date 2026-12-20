@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect"
 import * as Scope from "effect/Scope"
 import type * as Renderer from "effect/ui/Renderer"
 import type * as React from "../../React"
-import { acquireActEnvironment, act } from "../../testing/act"
+import { act } from "../../testing/act"
 import * as ReactDomHost from "../ReactDomHost"
 
 export interface MountedApp<out Model, in Msg, in Props = never> {
@@ -40,8 +40,23 @@ export const mount = <
       (scope, exit) => act(() => Scope.close(scope, exit))
     )
     const root = yield* act(() => ReactDomHost.mountEffect(component, props, container).pipe(Scope.provide(scope)))
-    yield* Effect.acquireRelease(Effect.sync(acquireActEnvironment), (restore) => Effect.sync(restore))
+    yield* actEnvironment
     return { root, container, settle }
   })
 
 const settle = act(() => Effect.yieldNow)
+
+const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
+let mounts = 0
+let previous: boolean | undefined
+
+const actEnvironment = Effect.acquireRelease(
+  Effect.sync(() => {
+    if (mounts === 0) previous = environment.IS_REACT_ACT_ENVIRONMENT
+    environment.IS_REACT_ACT_ENVIRONMENT = true
+    mounts++
+  }),
+  () => Effect.sync(() => {
+    if (--mounts === 0) environment.IS_REACT_ACT_ENVIRONMENT = previous
+  })
+)

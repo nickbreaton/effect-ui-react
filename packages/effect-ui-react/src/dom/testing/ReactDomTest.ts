@@ -53,6 +53,7 @@ export const mount = <
 
 const settle = act(() => Effect.yieldNow)
 
+// https://react.dev/reference/react/act#error-the-current-testing-environment-is-not-configured-to-support-act
 const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
 let mounts = 0
 let previous: boolean | undefined

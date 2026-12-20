@@ -103,7 +103,7 @@ it.effect("restores the act environment when the first render fails", () =>
       update: { Noop: () => null },
       view: (h) => h.el(() => { throw new Error("broken") })
     })
-    const exit = yield* Effect.exit(ReactDomTest.mount(Broken, {}))
+    const exit = yield* Effect.exit(Effect.scoped(ReactDomTest.mount(Broken, {})))
     expect(Exit.isFailure(exit)).toBe(true)
     expect(environment.IS_REACT_ACT_ENVIRONMENT).toBe(before)
   }))

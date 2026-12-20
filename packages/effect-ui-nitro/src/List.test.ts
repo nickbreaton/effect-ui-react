@@ -67,8 +67,7 @@ vi.mock("nitro-ui-renderer", () => {
   return {
     View: MockNitroView,
     List: MockNitroList,
-    ListDataSource: MockListDataSource,
-    createListDataSource: <Types,>() => new MockListDataSource<Types>()
+    ListDataSource: MockListDataSource
   }
 })
 
@@ -78,7 +77,7 @@ vi.mock("nitro-ui-navigation", () => ({
 }))
 
 const { List, View } = await import("./index")
-const { createListDataSource } = await import("nitro-ui-renderer")
+const { ListDataSource } = await import("nitro-ui-renderer")
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -125,7 +124,7 @@ test("nitro-ui List bridges Effect UI child components, elements, static rendere
     readonly divider: undefined
   }
 
-  const dataSource = createListDataSource<Rows>()
+  const dataSource = new ListDataSource<Rows>()
   dataSource.replaceData([
     { key: "h1", type: "header", data: { label: "Posts" } },
     { key: "1", type: "item", data: { id: "1", title: "Alpha" } },
@@ -236,7 +235,7 @@ test("nitro-ui List bridges refreshControl.onRefresh into Effect UI messages wit
   capturedRefreshControls.length = 0
 
   type Rows = { readonly row: { readonly id: string } }
-  const dataSource = createListDataSource<Rows>()
+  const dataSource = new ListDataSource<Rows>()
   dataSource.replaceData([{ key: "1", type: "row", data: { id: "1" } }])
 
   const Msg = UiSchema.TaggedEnum({

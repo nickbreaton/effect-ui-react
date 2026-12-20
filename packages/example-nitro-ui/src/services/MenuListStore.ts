@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Schema } from "effect"
-import { createListDataSource, ListDataSource } from "nitro-ui-renderer"
+import { ListDataSource } from "nitro-ui-renderer"
 import type { Pizza } from "./PizzaApi"
 
 export type MenuRows = {
@@ -20,7 +20,7 @@ export class MenuListStore extends Context.Service<
   )
 
   static readonly layer = Layer.sync(MenuListStore, () => {
-    const dataSource = createListDataSource<MenuRows>({
+    const dataSource = new ListDataSource<MenuRows>({
       isContentEqualByType: {
         pizza: (before, after) =>
           before.data.id === after.data.id && before.data.price === after.data.price

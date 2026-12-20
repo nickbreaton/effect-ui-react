@@ -13,6 +13,8 @@
   "devDependencies": {
     "@base-ui/react": "^1.9.0",
     "@effect/vitest": "4.2.1",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/user-event": "^14.6.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -60,7 +62,8 @@
     "./dom/testing": "./src/dom/testing/index.ts",
     "./testing": "./src/testing/index.ts",
     "./intrinsics": "./src/Intrinsics.ts",
-    "./internal/*": "./src/internal/*.ts"
+    "./internal/*": "./src/internal/*.ts",
+    "./dom/testing/library": "./src/dom/testing/library/index.ts"
   },
   "publishConfig": {
     "access": "public",
@@ -93,16 +96,28 @@
       "./internal/*": {
         "types": "./dist/internal/*.d.ts",
         "default": "./dist/internal/*.js"
+      },
+      "./dom/testing/library": {
+        "types": "./dist/dom/testing/library/index.d.ts",
+        "default": "./dist/dom/testing/library/index.js"
       }
     }
   },
   "peerDependencies": {
     "effect": "~4.2.1",
     "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "react-dom": "^19.3.0",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/user-event": "^14.6.0"
   },
   "peerDependenciesMeta": {
     "react-dom": {
+      "optional": true
+    },
+    "@testing-library/dom": {
+      "optional": true
+    },
+    "@testing-library/user-event": {
       "optional": true
     }
   }

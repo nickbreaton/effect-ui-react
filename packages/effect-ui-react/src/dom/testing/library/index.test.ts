@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import * as Library from "./index"
 
-test("exports", () => {
+test("exports intended contracts", () => {
   expect(Object.keys(Library).sort()).toMatchInlineSnapshot(`
     [
       "screen",

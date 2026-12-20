@@ -4,15 +4,6 @@ import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import { expect } from "vitest"
 import { act } from "./index"
-import * as Act from "./act"
-
-it("exports", () => {
-  expect(Object.keys(Act).sort()).toMatchInlineSnapshot(`
-    [
-      "act",
-    ]
-  `)
-})
 
 it.effect("runs Effects on the calling fiber and preserves typed failures", () =>
   Effect.gen(function*() {

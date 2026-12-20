@@ -8,16 +8,6 @@ import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import { expect, vi } from "vitest"
 import { waitFor, waitForElementToBeRemoved } from "./index"
-import * as WaitFor from "./waitFor"
-
-it("exports", () => {
-  expect(Object.keys(WaitFor).sort()).toMatchInlineSnapshot(`
-    [
-      "waitFor",
-      "waitForElementToBeRemoved",
-    ]
-  `)
-})
 
 it.effect("waitFor retries thrown assertions lazily and returns the successful value", () =>
   Effect.gen(function*() {

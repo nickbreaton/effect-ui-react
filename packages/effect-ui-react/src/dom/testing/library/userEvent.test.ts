@@ -6,15 +6,6 @@ import { expect } from "vitest"
 import { React } from "../../../index"
 import { ReactDomTest } from "../index"
 import { screen, userEvent } from "./index"
-import * as UserEvent from "./userEvent"
-
-it("exports", () => {
-  expect(Object.keys(UserEvent).sort()).toMatchInlineSnapshot(`
-    [
-      "userEvent",
-    ]
-  `)
-})
 
 const Msg = UiSchema.TaggedEnum({
   Clicked: { shift: Schema.Boolean },

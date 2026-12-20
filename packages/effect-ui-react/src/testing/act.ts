@@ -18,25 +18,9 @@ export function act(callback: () => unknown): Effect.Effect<unknown, unknown, un
 const beginAct = Effect.sync(() => {
   let done!: () => void
   const pending = new Promise<void>((resolve) => { done = resolve })
-  const restore = setActEnvironment()
-  const committed = (async () => {
-    try {
-      await reactAct(() => pending)
-    } finally {
-      restore()
-    }
-  })()
+  const committed = Promise.resolve(reactAct(() => pending))
   return Effect.promise(() => {
     done()
     return committed
   })
 })
-
-const setActEnvironment = (): () => void => {
-  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
-  const previous = environment.IS_REACT_ACT_ENVIRONMENT
-  environment.IS_REACT_ACT_ENVIRONMENT = true
-  return () => {
-    environment.IS_REACT_ACT_ENVIRONMENT = previous
-  }
-}

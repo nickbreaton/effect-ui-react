@@ -31,6 +31,7 @@ export const mount = <
   Exclude<R | RP, React.Host> | Scope.Scope
 > =>
   Effect.gen(function*() {
+    yield* actEnvironment
     const container = yield* Effect.acquireRelease(
       Effect.sync(() => document.body.appendChild(document.createElement("div"))),
       (element) => Effect.sync(() => element.remove())
@@ -44,3 +45,19 @@ export const mount = <
   })
 
 const settle = act(() => Effect.yieldNow)
+
+// https://react.dev/reference/react/act#error-the-current-testing-environment-is-not-configured-to-support-act
+const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
+let mounts = 0
+let previous: boolean | undefined
+
+const actEnvironment = Effect.acquireRelease(
+  Effect.sync(() => {
+    if (mounts === 0) previous = environment.IS_REACT_ACT_ENVIRONMENT
+    environment.IS_REACT_ACT_ENVIRONMENT = true
+    mounts++
+  }),
+  () => Effect.sync(() => {
+    if (--mounts === 0) environment.IS_REACT_ACT_ENVIRONMENT = previous
+  })
+)

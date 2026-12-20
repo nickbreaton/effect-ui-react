@@ -343,7 +343,7 @@ export function ExistingReactApp() {
 
 ### ReactDomTest
 
-Use `ReactDomTest.mount` to render the [counter above](#sending-messages). Use `act` to wait for React to commit updates after a click. When the test scope closes, the component unmounts and its container is removed.
+Use `ReactDomTest.mount` to render the [counter above](#sending-messages). When the test scope closes, the component unmounts and its container is removed.
 
 ```ts
 import { ReactDomTest } from "effect-ui-react/dom/testing"

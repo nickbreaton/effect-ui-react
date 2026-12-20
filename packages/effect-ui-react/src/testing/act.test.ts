@@ -9,6 +9,7 @@ import * as Act from "./act"
 it("exports", () => {
   expect(Object.keys(Act).sort()).toMatchInlineSnapshot(`
     [
+      "acquireActEnvironment",
       "act",
     ]
   `)

@@ -1,0 +1,270 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "benchmark/**",
+    "tools/**",
+    "playwright.config.ts"
+  ],
+  "categories": {
+    "correctness": "off"
+  },
+  "jsPlugins": [
+    {
+      "name": "repo",
+      "specifier": "./tools/oxlint/repo-rules.mjs"
+    }
+  ],
+  "rules": {
+    "repo/no-schema-any": "error",
+    "repo/no-promise-resolve-then": "error",
+    "eslint/no-restricted-globals": [
+      "error",
+      {
+        "name": "WeakMap",
+        "message": "Avoid WeakMap; prefer host- or HostNode-scoped Map or symbol brands."
+      },
+      {
+        "name": "WeakSet",
+        "message": "Avoid WeakSet; prefer host- or HostNode-scoped Set or symbol brands."
+      },
+      {
+        "name": "queueMicrotask",
+        "message": "Avoid timing/scheduling hacks; updates must flow synchronously from commit() to useSyncExternalStore."
+      },
+      {
+        "name": "requestAnimationFrame",
+        "message": "Avoid timing/scheduling hacks; updates must flow synchronously from commit() to useSyncExternalStore."
+      },
+      {
+        "name": "setTimeout",
+        "message": "Avoid timing/scheduling hacks; updates must flow synchronously from commit() to useSyncExternalStore."
+      },
+      {
+        "name": "setInterval",
+        "message": "Avoid timing/scheduling hacks; updates must flow synchronously from commit() to useSyncExternalStore."
+      },
+      {
+        "name": "MutationObserver",
+        "message": "Avoid DOM observer hacks; updates must flow synchronously from commit() to useSyncExternalStore."
+      },
+      {
+        "name": "ResizeObserver",
+        "message": "Avoid DOM observer hacks; updates must flow synchronously from commit() to useSyncExternalStore."
+      }
+    ],
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "react-dom",
+            "importNames": ["flushSync"],
+            "message": "Avoid flushSync; updates must flow synchronously from commit() to useSyncExternalStore."
+          },
+          {
+            "name": "react",
+            "importNames": ["startTransition"],
+            "message": "Avoid startTransition; updates must flow synchronously from commit() to useSyncExternalStore."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "packages/effect-ui-react/src/*.ts",
+        "packages/effect-ui-react/src/internal/*.ts"
+      ],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          { "name": "WeakMap", "message": "Avoid WeakMap; prefer host- or HostNode-scoped Map or symbol brands." },
+          { "name": "WeakSet", "message": "Avoid WeakSet; prefer host- or HostNode-scoped Set or symbol brands." },
+          { "name": "queueMicrotask", "message": "Avoid timing/scheduling hacks." },
+          { "name": "requestAnimationFrame", "message": "Avoid timing/scheduling hacks." },
+          { "name": "setTimeout", "message": "Avoid timing/scheduling hacks." },
+          { "name": "setInterval", "message": "Avoid timing/scheduling hacks." },
+          { "name": "MutationObserver", "message": "Avoid DOM observer hacks." },
+          { "name": "ResizeObserver", "message": "Avoid DOM observer hacks." },
+          { "name": "window", "message": "Keep packages/effect-ui-react/src/ (outside dom/) renderer-agnostic with zero browser globals." },
+          { "name": "document", "message": "Keep packages/effect-ui-react/src/ (outside dom/) renderer-agnostic with zero browser globals." },
+          { "name": "HTMLElement", "message": "Keep packages/effect-ui-react/src/ (outside dom/) renderer-agnostic with zero browser globals." },
+          { "name": "Element", "message": "Keep packages/effect-ui-react/src/ (outside dom/) renderer-agnostic with zero browser globals." },
+          { "name": "navigator", "message": "Keep packages/effect-ui-react/src/ (outside dom/) renderer-agnostic with zero browser globals." }
+        ],
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import Effect modules via direct subpaths (e.g. effect/Effect) in library packages."
+              },
+              {
+                "name": "effect/ui",
+                "message": "Import Effect UI modules via direct subpaths (e.g. effect/ui/View) in library packages."
+              },
+              {
+                "name": "effect/reactivity",
+                "message": "Import Effect reactivity modules via direct subpaths (e.g. effect/reactivity/Atom) in library packages."
+              },
+              {
+                "name": "react",
+                "importNames": ["useRef", "useEffect", "useLayoutEffect", "startTransition"],
+                "message": "Subscribe React to Effect UI strictly via useSyncExternalStore; avoid useRef/useEffect/useLayoutEffect/startTransition."
+              },
+              {
+                "name": "react-dom",
+                "message": "Keep packages/effect-ui-react/src/ (outside dom/) renderer-agnostic with zero react-dom imports."
+              },
+              {
+                "name": "effect/ui/html",
+                "message": "Keep packages/effect-ui-react/src/ (outside dom/) renderer-agnostic with zero effect/ui/html imports."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["react-dom/*", "effect/ui/html/*", "./dom", "./dom/*", "../dom", "../dom/*"],
+                "message": "Keep packages/effect-ui-react/src/ (outside dom/) renderer-agnostic."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/effect-ui-react/src/dom/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import Effect modules via direct subpaths (e.g. effect/Effect) in library packages."
+              },
+              {
+                "name": "effect/ui",
+                "message": "Import Effect UI modules via direct subpaths (e.g. effect/ui/View) in library packages."
+              },
+              {
+                "name": "effect/reactivity",
+                "message": "Import Effect reactivity modules via direct subpaths (e.g. effect/reactivity/Atom) in library packages."
+              },
+              {
+                "name": "react",
+                "importNames": ["useRef", "useEffect", "useLayoutEffect", "startTransition"],
+                "message": "Subscribe React to Effect UI strictly via useSyncExternalStore; avoid useRef/useEffect/useLayoutEffect/startTransition."
+              },
+              {
+                "name": "react-dom",
+                "importNames": ["flushSync"],
+                "message": "Avoid flushSync; updates must flow synchronously from commit() to useSyncExternalStore."
+              },
+              {
+                "name": "react-dom/server",
+                "message": "Never pull react-dom/server into effect-ui-react/dom; keep it under dom/server/."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["./server", "./server/*"],
+                "message": "Never re-export or import dom/server/ from effect-ui-react/dom."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/effect-ui-react/src/dom/server/*.ts",
+        "packages/effect-ui-nitro/src/**/*.ts"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import Effect modules via direct subpaths (e.g. effect/Effect) in library packages."
+              },
+              {
+                "name": "effect/ui",
+                "message": "Import Effect UI modules via direct subpaths (e.g. effect/ui/View) in library packages."
+              },
+              {
+                "name": "effect/reactivity",
+                "message": "Import Effect reactivity modules via direct subpaths (e.g. effect/reactivity/Atom) in library packages."
+              },
+              {
+                "name": "react",
+                "importNames": ["useRef", "useEffect", "useLayoutEffect", "startTransition"],
+                "message": "Subscribe React to Effect UI strictly via useSyncExternalStore; avoid useRef/useEffect/useLayoutEffect/startTransition."
+              },
+              {
+                "name": "react-dom",
+                "importNames": ["flushSync"],
+                "message": "Avoid flushSync; updates must flow synchronously from commit() to useSyncExternalStore."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/example-*/src/**/*.{ts,tsx}"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "react-dom",
+                "importNames": ["flushSync"],
+                "message": "Avoid flushSync; updates must flow synchronously from commit() to useSyncExternalStore."
+              },
+              {
+                "name": "react",
+                "importNames": ["startTransition"],
+                "message": "Avoid startTransition; updates must flow synchronously from commit() to useSyncExternalStore."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["effect-ui-react/internal/*"],
+                "message": "effect-ui-react/internal/* is only for renderer adapters, never application or example code."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.typecheck.ts",
+        "**/*.e2e.ts"
+      ],
+      "rules": {
+        "repo/no-promise-resolve-then": "off",
+        "eslint/no-restricted-globals": [
+          "error",
+          {
+            "name": "WeakMap",
+            "message": "Avoid WeakMap; prefer host- or HostNode-scoped Map or symbol brands."
+          },
+          {
+            "name": "WeakSet",
+            "message": "Avoid WeakSet; prefer host- or HostNode-scoped Set or symbol brands."
+          }
+        ],
+        "eslint/no-restricted-imports": "off"
+      }
+    }
+  ]
+}

@@ -345,8 +345,6 @@ export function ExistingReactApp() {
 
 Use `ReactDomTest.mount` to render the [counter above](#sending-messages). When the test scope closes, the component unmounts and its container is removed.
 
-`ReactDomTest.mount` enables [React’s `act` warnings](https://react.dev/reference/react/act#troubleshooting) while the component is mounted. If you use `act` on its own, set `globalThis.IS_REACT_ACT_ENVIRONMENT = true` in your test setup unless your test framework already does so.
-
 ```ts
 import { it } from "@effect/vitest"
 import { Effect } from "effect"

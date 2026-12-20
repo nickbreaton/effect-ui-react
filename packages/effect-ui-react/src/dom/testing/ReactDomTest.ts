@@ -40,7 +40,7 @@ export const mount = <
       (scope, exit) => act(() => Scope.close(scope, exit))
     )
     const root = yield* act(() => ReactDomHost.mountEffect(component, props, container).pipe(Scope.provide(scope)))
-    yield* acquireActEnvironment(scope)
+    yield* Effect.acquireRelease(Effect.sync(acquireActEnvironment), (restore) => Effect.sync(restore))
     return { root, container, settle }
   })
 

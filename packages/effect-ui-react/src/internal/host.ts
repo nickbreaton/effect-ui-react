@@ -1,3 +1,4 @@
+import * as Mount from "effect/ui/Mount"
 import * as Renderer from "effect/ui/Renderer"
 import type * as View from "effect/ui/View"
 import type * as Component from "effect/ui/Component"
@@ -62,16 +63,6 @@ const useIsomorphicLayoutEffect =
 const HostNodeBrand = Symbol.for("effect-ui-react/host-node")
 
 const isHostNode = Predicate.hasProperty(HostNodeBrand) as Predicate.Refinement<unknown, HostNode>
-
-interface InternalIssuedMount {
-  readonly args: unknown
-  readonly run: (
-    node: unknown,
-    args: unknown,
-    changes: Stream.Stream<unknown>,
-    send: (result: unknown) => Effect.Effect<void>
-  ) => Effect.Effect<void>
-}
 
 interface BoundaryProps {
   readonly boundary: BoundaryState
@@ -615,6 +606,19 @@ function trackTarget(target: BridgeTarget, initialProps: unknown, onChange: () =
   }
 }
 
+// `Mount.run` takes the factory that issues a mount, and the renderer hands the
+// host one that is already issued, with its types erased. So this makes a
+// factory of the same definition that issues `mount`.
+const factoryOf = (mount: Mount.Any): Mount.Factory<{}, unknown, unknown> =>
+  Object.assign(
+    () => mount as Mount.Issued<unknown, never, unknown, unknown>,
+    Mount.make(
+      mount.name,
+      { args: mount.argsSchema as Schema.Struct<{}> },
+      (): Effect.Effect<unknown> => Effect.never
+    )
+  )
+
 /**
  * Creates a renderer-agnostic React host instance for `effect/ui`.
  * Depends only on `effect`, `effect/ui`, and `react` (no `react-dom` or DOM globals).
@@ -1032,8 +1036,24 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   ): Effect.fn.Return<void> {
     const resolved = yield* resolveRef(hostMount.node)
     if (Option.isNone(resolved)) return
-    const issued = hostMount.mount as unknown as InternalIssuedMount
-    return yield* issued.run(resolved.value, issued.args, changes, send)
+    // The renderer provides the services the body requires, and a Scope it
+    // closes before it interrupts the body. So the body gets a Scope of its own:
+    // interrupting the body closes it, or the element's Scope does once the body
+    // has returned.
+    const scope = yield* Scope.make()
+    return yield* (Mount.run(factoryOf(hostMount.mount), {
+      node: resolved.value,
+      args: hostMount.mount.args as {},
+      changes: changes as Stream.Stream<{}>,
+      send
+    }).pipe(
+      Scope.provide(scope),
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit)
+          ? Effect.addFinalizer((elementExit) => Scope.close(scope, elementExit))
+          : Scope.close(scope, exit)
+      )
+    ) as Effect.Effect<void>)
   })
 
   const host: Renderer.Host<HostNode> = {

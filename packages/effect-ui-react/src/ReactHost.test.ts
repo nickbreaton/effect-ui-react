@@ -597,6 +597,75 @@ test("onMount runs Mount.make with real DOM node, streams arg changes, maps mess
   }
 })
 
+it.effect("a mount keeps what it acquired until its element goes, even after its body returns", () => {
+  const log: Array<string> = []
+  const Track = Mount.make("Track", {}, (node: HTMLElement) =>
+    Effect.acquireRelease(
+      Effect.sync(() => { log.push(`acquired ${node.localName}`) }),
+      () => Effect.sync(() => { log.push("released") })
+    ).pipe(Effect.as(Component.noop)))
+  const Message = UiSchema.TaggedEnum({ Renamed: {}, Hidden: {} })
+  const App = React.component({
+    name: "TrackApp",
+    model: Schema.Struct({ label: Schema.String, visible: Schema.Boolean }),
+    message: Message
+  }).make({
+    init: () => ({ label: "a", visible: true }),
+    update: {
+      Renamed: ($) => $.evolve({ label: "b" }),
+      Hidden: ($) => $.evolve({ visible: false })
+    },
+    view: (h, model) => h.div(model.visible ? h.p.onMount(Track()).children(model.label) : null)
+  })
+  return Effect.gen(function* () {
+    const app = yield* ReactDomTest.mount(App, {})
+    app.root.send(Message.Renamed())
+    yield* app.settle
+    expect(app.container.textContent).toBe("b")
+    expect(log).toEqual(["acquired p"])
+    app.root.send(Message.Hidden())
+    yield* app.settle
+    expect(log).toEqual(["acquired p", "released"])
+  })
+})
+
+it.effect("a mount stops before what it acquired is released", () => {
+  const log: Array<string> = []
+  const Draw = Mount.make("Draw", { args: { label: Schema.String } }, (_node: HTMLElement, _args, changes) =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => { log.push("acquired") }),
+        () => Effect.sync(() => { log.push("released") })
+      )
+      yield* Stream.runForEach(changes, ({ label }) => Effect.sync(() => { log.push(`drew ${label}`) })).pipe(
+        Effect.ensuring(Effect.sync(() => { log.push("stopped") }))
+      )
+      log.push("ran on")
+      return Component.noop
+    }))
+  const Message = UiSchema.TaggedEnum({ Renamed: {}, Hidden: {} })
+  const App = React.component({
+    name: "DrawApp",
+    model: Schema.Struct({ label: Schema.String, visible: Schema.Boolean }),
+    message: Message
+  }).make({
+    init: () => ({ label: "a", visible: true }),
+    update: {
+      Renamed: ($) => $.evolve({ label: "b" }),
+      Hidden: ($) => $.evolve({ visible: false })
+    },
+    view: (h, model) => h.div(model.visible ? h.p.onMount(Draw({ label: model.label })) : null)
+  })
+  return Effect.gen(function* () {
+    const app = yield* ReactDomTest.mount(App, {})
+    app.root.send(Message.Renamed())
+    yield* app.settle
+    app.root.send(Message.Hidden())
+    yield* app.settle
+    expect(log).toEqual(["acquired", "drew a", "drew b", "stopped", "released"])
+  })
+})
+
 it.effect("h.render hands React the element a headless component's view renders, with nothing around it", () => {
   const Disclosure = Component.define({
     name: "Disclosure",

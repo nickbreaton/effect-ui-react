@@ -127,15 +127,24 @@ export type HostNodeOfProps<P> = P extends unknown
     : unknown
   : never
 
-type RefValue<R> =
-  | R
-  | (ExtractRefTarget<R> extends never
-      ? never
-      : Renderer.Ref<any> & { readonly "~Node"?: (_: never) => ExtractRefTarget<R> })
-
-export type RefParam<P> = P extends unknown
+// What a component's `ref` prop hands out, or `never` when it takes no ref.
+type RefTargetOf<P> = P extends unknown
   ? "ref" extends keyof P
-    ? RefValue<NonNullable<P["ref"]>>
+    ? ExtractRefTarget<P["ref"]>
+    : never
+  : never
+
+// An Effect UI ref, or `never` when the component takes no ref: `any` would
+// otherwise match, whatever the target.
+type EffectRefOf<P, N> = P extends unknown
+  ? "ref" extends keyof P
+    ? [NonNullable<P["ref"]>] extends [ReactRef<any>] ? Renderer.Ref<N> : never
+    : never
+  : never
+
+type ReactRefOf<P> = P extends unknown
+  ? "ref" extends keyof P
+    ? NonNullable<P["ref"]>
     : never
   : never
 
@@ -399,9 +408,12 @@ export interface ReactElementBuilder<
    */
   on(event: never, handler: never, options?: never): this
 
-  ref(ref: RefParam<P>): this
   /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
   ref(ref: never): this
+  // `N` may be more specific than the declared target: libraries often type
+  // `ref` as `Ref<HTMLElement>` whatever element they render. Last, since
+  // TypeScript reports a mismatch against the last overload.
+  ref<N extends RefTargetOf<P>>(ref: ReactRefOf<P> | EffectRefOf<P, N>): this
 
   onMount<This, R2 = never>(
     this: This,

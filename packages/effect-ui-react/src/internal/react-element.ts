@@ -518,7 +518,6 @@ export function renderProp(value: unknown): unknown {
 type AnyBuilder = View.ElementBuilder<any, any, any, any>
 
 const baseProto = View.ElementBuilder.prototype
-const emptyElementProps = new View.ElementBuilder("").elementProps
 
 function applyRef(builder: AnyBuilder, ref: unknown): AnyBuilder {
   if (isEffectRef(ref)) {
@@ -793,9 +792,7 @@ function applyReactProps(
         collectNestedPropMarkers(collector, value, name, 0)
       }
     }
-    nextProps ??= collector.current.elementProps === emptyElementProps
-      ? {}
-      : { ...collector.current.elementProps }
+    nextProps ??= { ...collector.current.elementProps }
     Record.assignProperty(nextProps, name, value)
   }
 

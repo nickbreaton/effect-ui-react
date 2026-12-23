@@ -1,4 +1,5 @@
 import * as Component from "effect/ui/Component"
+import type * as Renderer from "effect/ui/Renderer"
 import type * as View from "effect/ui/View"
 import * as Equivalence from "effect/Equivalence"
 import * as Predicate from "effect/Predicate"
@@ -64,6 +65,29 @@ const RENDER_EVENT = "$renderDispatch"
 
 /** Whether an element with these handlers renders dynamic content (`h.render(fn)`). */
 export const hasRenderHandler = (handlers: Readonly<Record<string, unknown>>): boolean => RENDER_EVENT in handlers
+
+/**
+ * Lets content rendered inside React callbacks send messages through the
+ * element that declared the callback. The renderer only accepts handlers it
+ * gave the host, and it never sees the ones inside a callback's content, so
+ * the element carries this one, whose payload produces the message.
+ */
+export const withRenderHandler = (
+  builder: View.ElementBuilder<any, any, any, any>
+): View.ElementBuilder<any, any, any, any> => builder.on(RENDER_EVENT, runRendered)
+
+const runRendered = (produce: () => unknown): unknown => produce()
+
+/** Sends the message `produce` returns through an element's render handler, reported as `event`. */
+export function dispatchRendered(
+  events: Renderer.Events | undefined,
+  event: string,
+  produce: () => unknown,
+  onMessage?: (() => void) | undefined
+): boolean {
+  const handler = events?.handlers[RENDER_EVENT]
+  return handler === undefined ? false : events!.dispatch(event, handler, produce, onMessage)
+}
 
 /**
  * An internal React `FunctionComponent<P>` produced by the host bridge,

@@ -37,6 +37,7 @@ import {
 import { jsx, jsxs } from "react/jsx-runtime"
 import * as React from "../React"
 import {
+  dispatchRendered,
   makeListeners,
   PROP_MARKER_COMPONENT,
   PROP_MARKER_RENDER,
@@ -554,8 +555,6 @@ const ContentTargetSchema = Schema.declare((input): input is ContentTarget =>
   Predicate.hasProperty(input, "source") && isSource(input.source)
 )
 
-const renderDispatchIdentity = (msg: unknown) => msg
-
 // Gives view content React asked for through a callback a component to render
 // in. A placed Effect component needs none and is mounted as it is.
 const PlacementShell = React.component({
@@ -605,6 +604,10 @@ function trackTarget(target: BridgeTarget, initialProps: unknown, onChange: () =
     close: () => unsubscribe?.()
   }
 }
+
+/** An element's events, which stop once it's removed. */
+const activeEvents = (target: HostNode): Renderer.Events | undefined =>
+  target.eventsSuspended ? undefined : target.events
 
 // `Mount.run` takes the factory that issues a mount, and the renderer hands the
 // host one that is already issued, with its types erased. So this makes a
@@ -857,7 +860,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   function getRenderDispatch(target: HostNode): (msg: unknown) => void {
     if (target.renderDispatch === undefined) {
       target.renderDispatch = (msg: unknown) => {
-        target.events?.dispatch("$renderDispatch", renderDispatchIdentity, msg)
+        dispatchRendered(activeEvents(target), "render", () => msg)
       }
     }
     return target.renderDispatch
@@ -897,7 +900,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     if (events !== undefined && (target.handlerCache === undefined || target.eventBinding === undefined)) {
       if (hasOwnKeys(events.handlers)) {
         target.handlerCache ??= Object.create(null) as EventHandlerCache
-        target.eventBinding ??= makeEventBinding(target.eventsSuspended ? undefined : events)
+        target.eventBinding ??= makeEventBinding(activeEvents(target))
       }
     }
     const markers = scanPropMarkers(target.props)
@@ -954,7 +957,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
       propOverrides,
       renderDynamic: renderBridge !== undefined
         ? (view) => renderView(view, {
-            getBinding: () => target.events,
+            getBinding: () => activeEvents(target),
             dispatchMessage: getRenderDispatch(target),
             bridge: renderBridge,
             onBeforeDispatch: options?.onBeforeDispatch
@@ -1155,7 +1158,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
       }
       markAncestorsHaveEvents(target.parent)
       if (target.eventBinding !== undefined) {
-        target.eventBinding.current = target.eventsSuspended ? undefined : target.events
+        target.eventBinding.current = activeEvents(target)
       }
       if (target.handlerCache !== undefined) {
         for (const name in target.handlerCache) {

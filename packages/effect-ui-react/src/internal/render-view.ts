@@ -1,8 +1,14 @@
 import type * as Renderer from "effect/ui/Renderer"
 import * as View from "effect/ui/View"
+import * as Predicate from "effect/Predicate"
 import { createElement, Fragment, type Key, type ReactElement, type ReactNode } from "react"
 import { isPlacementOutlet } from "./child-placement"
-import { containsComponentMarker, DynamicNodeBridge, type HostBridge } from "./react-component-bridge"
+import {
+  containsComponentMarker,
+  dispatchRendered,
+  DynamicNodeBridge,
+  type HostBridge
+} from "./react-component-bridge"
 import { toReactElement } from "./to-react-element"
 
 /**
@@ -101,18 +107,15 @@ export function renderView<Msg>(
         ? {
             handlers: node.handlers,
             options: node.eventOptions,
-            dispatch: (event, handler, payload, onMessage) => {
-              const parentBinding = runtime.getBinding()
-              if (parentBinding === undefined) return false
-              return parentBinding.dispatch(
+            dispatch: (event, handler, payload, onMessage) =>
+              dispatchRendered(
+                runtime.getBinding(),
                 event,
-                handler,
-                payload,
+                () => Predicate.isFunction(handler) ? handler(payload) : handler,
                 onMessage !== undefined
                   ? () => onMessage(node.eventOptions[event] ?? {})
                   : undefined
               )
-            }
           }
         : undefined
 

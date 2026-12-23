@@ -27,6 +27,7 @@ import {
   isEventMarker,
   isNestedPropsContainer,
   isRenderMarker,
+  withRenderHandler,
   type BridgedComponent,
   type ComponentPropMarker
 } from "./react-component-bridge"
@@ -502,8 +503,6 @@ export function renderProp(value: unknown): unknown {
   return { [RenderSymbol]: { kind: "view", view: value } }
 }
 
-const renderDispatchIdentity = (msg: unknown) => msg
-
 type AnyBuilder = View.ElementBuilder<any, any, any, any>
 
 const baseProto = View.ElementBuilder.prototype
@@ -524,16 +523,8 @@ function applyOnMount(builder: AnyBuilder, mount: unknown): AnyBuilder {
 // Tells the view's boundary that React may mount an Effect component from here.
 const applyHasComponent = (builder: AnyBuilder): AnyBuilder => baseProto.prop.call(builder, "$hasComponent", true)
 
-function withRenderCallback(
-  builder: AnyBuilder,
-  marker: unknown
-): AnyBuilder {
-  return baseProto.on.call(
-    baseProto.prop.call(builder, "children", marker),
-    "$renderDispatch",
-    renderDispatchIdentity
-  )
-}
+const withRenderCallback = (builder: AnyBuilder, marker: unknown): AnyBuilder =>
+  withRenderHandler(baseProto.prop.call(builder, "children", marker))
 
 // Both `.children(...)` and props bags use the same child normalization.
 function applyChildren(
@@ -636,9 +627,7 @@ const makeCollector = (current: AnyBuilder): NestedPropCollector => ({
 
 function applyCollected(collector: NestedPropCollector): AnyBuilder {
   let current = collector.current
-  if (collector.hasRenderCallback) {
-    current = baseProto.on.call(current, "$renderDispatch", renderDispatchIdentity)
-  }
+  if (collector.hasRenderCallback) current = withRenderHandler(current)
   if (collector.hasComponent) current = applyHasComponent(current)
   return collector.propNodes === undefined ? current : View.withContent(current, collector.propNodes)
 }
@@ -715,11 +704,7 @@ function applyReactProp(builder: AnyBuilder, name: string, value: unknown): AnyB
     if (spec.kind === "view") {
       return View.withContent(builder, [makePropNode(name, spec.view)])
     }
-    return baseProto.on.call(
-      baseProto.prop.call(builder, name, value),
-      "$renderDispatch",
-      renderDispatchIdentity
-    )
+    return withRenderHandler(baseProto.prop.call(builder, name, value))
   }
   if (isComponentMarker(value)) {
     return applyHasComponent(baseProto.prop.call(builder, name, value))

@@ -116,26 +116,18 @@ const defineBase = Component.withElements<Elements>({ name, tags: {} })
  * preserving shared owners, collected reports and locally provided services.
  */
 export const component: Component.Define<Elements> = ((
-  options: Parameters<Component.Define<Elements>>[0] | Component.Any,
+  options: { readonly name: string } | Component.Any,
   extra?: object
 ) => {
-  const isLogic = Component.isComponent(options) && "~logic" in options
-  const definition = isLogic ? options.definition : options as Parameters<Component.Define<Elements>>[0]
-  // Logic carries non-enumerable markers. Inherit them without changing the
-  // original component, which other hosts can still finish independently.
-  const input = isLogic
-    ? Object.create(options, { definition: { value: definition } })
-    : definition
+  // A Logic is a component, which other hosts can finish too.
+  const name = Component.isComponent(options) ? options.definition.name : options.name
   const def = (defineBase as unknown as (options: unknown, extra?: object) => {
     make: (rest: Record<string, unknown>) => unknown
-  })(input, extra)
-  const makeBase = def.make as (rest: Record<string, unknown>) => unknown
-  ;(def as { make: unknown }).make = (rest: Record<string, unknown>) => {
-    if (typeof rest.view !== "function") {
-      const made = makeBase(rest)
-      return made
-    }
-    const boundaryView = makeBoundaryView(definition.name)
+  })(options, extra)
+  const makeBase = def.make
+  def.make = (rest) => {
+    if (typeof rest.view !== "function") return makeBase(rest)
+    const boundaryView = makeBoundaryView(name)
     const userView = rest.view as (h: unknown, model: unknown) => View.Input<unknown, unknown>
     return makeBase({
       ...rest,

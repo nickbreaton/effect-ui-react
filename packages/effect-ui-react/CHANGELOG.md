@@ -18,6 +18,7 @@
 - Keep components passed with `h.component` or rendered by `h.render` callbacks children of the component whose view declared them, wherever React renders them. Shared state and locally provided services now come from there, matching where their requirements are type-checked, instead of from the nearest Effect component around them in the React tree. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 - Keep content React is still showing, such as a component passed with `h.component` during its exit animation, when headless siblings before it go away in the same update. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 - Ignore events from `h.render(...)` callback content once the element it was passed to is gone, as with that element's own events. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+- Stop `h` from turning `toJSON`, `asymmetricMatch` and keys that aren't valid tag names into elements, so it can be serialized and compared. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 
 ### Performance
 
@@ -25,7 +26,7 @@
 
 ### Other changes
 
-- Components that let React mount Effect components now show those under one `React.Placements` child in Effect UI's tools, and `EffectUI.HostContext` is gone from React DevTools. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+- Build only on Effect UI's public API. Components that let React mount Effect components now show those under one `React.Placements` child in Effect UI's tools, and `EffectUI.HostContext` is gone from React DevTools. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 
 ## 0.5.1 (2026-12-12)
 

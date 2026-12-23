@@ -20,14 +20,21 @@ function getIntrinsicRoot(tag: string): unknown {
   return root
 }
 
+// What JavaScript, `JSON.stringify` and test matchers look up on any object to
+// see if it's a Promise, serializes itself or is a matcher.
+const PROTOCOL_KEYS: ReadonlySet<string> = new Set(["then", "toJSON", "asymmetricMatch"])
+
+// The tag names React accepts, custom elements included.
+const isTagName = (key: string): boolean => /^[a-z][\w:.-]*$/i.test(key) && !PROTOCOL_KEYS.has(key)
+
 /**
  * Wraps an Effect UI view helper `h` in a `Proxy` that adds React's `h.el`,
- * `h.event`, `h.render` and `h.component`, and so any unknown string key
+ * `h.event`, `h.render` and `h.component`, and so any other tag name
  * resolves to a cached React intrinsic element builder (`h.div.props({ ... }).children(...)`,
  * `h.strong("bold")`, `h.input.props({ ... }).ref(...)`).
  *
- * `HelperImpl.prototype.keepAlive` uses `Object.create(this)` and `lazy` invokes
- * `fn(this, ...args)`, so both inherit this Proxy automatically.
+ * `h.lazy` passes the helper it's called on to the view, so lazy views get
+ * this Proxy too.
  */
 export function wrapHelper<H extends object>(
   helper: H,
@@ -51,12 +58,7 @@ export function wrapHelper<H extends object>(
         }
         return wrappedLazy
       }
-      if (
-        typeof prop !== "string" ||
-        prop in target ||
-        prop.startsWith("~") ||
-        prop === "then"
-      ) {
+      if (typeof prop !== "string" || prop in target || !isTagName(prop)) {
         return Reflect.get(target, prop, receiver)
       }
       return getIntrinsicRoot(prop)

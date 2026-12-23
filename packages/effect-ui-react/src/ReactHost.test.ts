@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { Button } from "@base-ui/react/button"
+import { it } from "@effect/vitest"
 import { Command, Component, Mount, Renderer, Subscription, UiSchema } from "effect/ui"
 import { Context, Effect, Exit, Layer, Option, Queue, Schema, Scope, Stream } from "effect"
 import {
@@ -24,6 +25,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test, vi } from "vitest"
 import { React, ReactHost, ReactRefs } from "./index"
 import { ReactDomCommand, ReactDomHost } from "./dom/index"
+import { ReactDomTest } from "./dom/testing/index"
 import { makeInternalHost, mountInternalEffect, type HostNode } from "./internal/host"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -593,6 +595,33 @@ test("onMount runs Mount.make with real DOM node, streams arg changes, maps mess
     })
     element.remove()
   }
+})
+
+it.effect("h.render hands React the element a headless component's view renders, with nothing around it", () => {
+  const Disclosure = Component.define({
+    name: "Disclosure",
+    model: Schema.Boolean,
+    message: Schema.Never
+  }).make({ init: () => true, update: ($) => $.model, parts: (_, open) => ({ open }) })
+  const App = React.component({ name: "HeadlessRenderApp", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      h.el(Button).props({
+        className: "merged",
+        nativeButton: false,
+        render: h.render(Disclosure(h, {
+          view: (parts) => h.a.props({ href: "/open" }).children(parts.open ? "open" : "closed")
+        }))
+      })
+  })
+  return Effect.gen(function* () {
+    const { container } = yield* ReactDomTest.mount(App, {})
+    const link = container.querySelector("a")
+    expect(link?.className).toBe("merged")
+    expect(link?.getAttribute("href")).toBe("/open")
+    expect(link?.textContent).toBe("open")
+  })
 })
 
 test("onMount supports Mount.makeStream with repeated messages and cleanup under StrictMode", async () => {

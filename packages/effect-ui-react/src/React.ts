@@ -13,7 +13,7 @@ import {
   type RenderHelper
 } from "./internal/react-element"
 import { wrapHelper } from "./internal/wrap-helper"
-import { boundaryView, placementsRead, placementsReadKey } from "./internal/child-placement"
+import { makeBoundaryView } from "./internal/child-placement"
 
 export interface HostService {
   /** Completes once any pending React commit has finished. */
@@ -110,10 +110,10 @@ const defineBase = Component.withElements<Elements>({ name, tags: {} })
 /**
  * Defines a component using the renderer-agnostic React vocabulary
  * (`h.el`, intrinsic JSX tag shorthands like `h.div`, `h.event`, `h.render`,
- * `h.component`), wrapping `h` with the `Proxy` that adds them, each view in a
- * `$boundary` host node for per-component React subscriptions. React-created
- * placements remain children of their originating Effect UI tree, preserving
- * shared owners, collected reports and locally provided services.
+ * `h.component`), wrapping `h` with the `Proxy` that adds them, and each view in
+ * a `$boundary` host node for per-component React subscriptions. Effect
+ * components React mounts through the view stay children of this component,
+ * preserving shared owners, collected reports and locally provided services.
  */
 export const component: Component.Define<Elements> = ((
   options: Parameters<Component.Define<Elements>>[0] | Component.Any,
@@ -121,18 +121,11 @@ export const component: Component.Define<Elements> = ((
 ) => {
   const isLogic = Component.isComponent(options) && "~logic" in options
   const definition = isLogic ? options.definition : options as Parameters<Component.Define<Elements>>[0]
-  const name = definition.name
-  // Every component reads the placements React descendants registered for it,
-  // so it can declare them as its own children without a wrapper component.
-  const withPlacements = {
-    ...definition,
-    reads: { ...definition.reads, [placementsReadKey]: placementsRead(name) }
-  }
   // Logic carries non-enumerable markers. Inherit them without changing the
   // original component, which other hosts can still finish independently.
   const input = isLogic
-    ? Object.create(options, { definition: { value: withPlacements } })
-    : withPlacements
+    ? Object.create(options, { definition: { value: definition } })
+    : definition
   const def = (defineBase as unknown as (options: unknown, extra?: object) => {
     make: (rest: Record<string, unknown>) => unknown
   })(input, extra)
@@ -142,6 +135,7 @@ export const component: Component.Define<Elements> = ((
       const made = makeBase(rest)
       return made
     }
+    const boundaryView = makeBoundaryView(definition.name)
     const userView = rest.view as (h: unknown, model: unknown) => View.Input<unknown, unknown>
     return makeBase({
       ...rest,
@@ -150,7 +144,7 @@ export const component: Component.Define<Elements> = ((
         const wrapped = wrapHelper(h as object, (node) => {
           ;(lazyCandidates ??= new Set()).add(node)
         })
-        return boundaryView(name, h as View.Helper<any, any>, userView(wrapped, model), lazyCandidates)
+        return boundaryView(h as View.Helper<any, any>, userView(wrapped, model), lazyCandidates)
       }
     })
   }

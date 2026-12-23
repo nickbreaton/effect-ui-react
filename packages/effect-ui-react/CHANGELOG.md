@@ -14,6 +14,17 @@
 ### Fixes
 
 - Make tags such as `h.div` work in the `fallback` of a root, where they type-checked but failed. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+- Pass the element a headless component's view renders straight to React in `h.render(...)`, so libraries that merge props into it with `cloneElement` (such as Base UI's `render`) reach it. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+- Keep components passed with `h.component` or rendered by `h.render` callbacks children of the component whose view declared them, wherever React renders them. Shared state and locally provided services now come from there, matching where their requirements are type-checked, instead of from the nearest Effect component around them in the React tree. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+- Keep content React is still showing, such as a component passed with `h.component` during its exit animation, when headless siblings before it go away in the same update. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+
+### Performance
+
+- Stop rendering a component again each time React mounts or unmounts an Effect component through its view, and drop the wrapper instance and subscription around each component placed with `h.component(Component)`. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+
+### Other changes
+
+- Components that let React mount Effect components now show those under one `React.Placements` child in Effect UI's tools, and `EffectUI.HostContext` is gone from React DevTools. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 
 ## 0.5.1 (2026-12-12)
 

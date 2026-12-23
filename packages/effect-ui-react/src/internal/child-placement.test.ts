@@ -1,12 +1,23 @@
 // @vitest-environment happy-dom
 import "../dom/intrinsics"
+import { it } from "@effect/vitest"
 import { Component, Subscription, UiSchema, View } from "effect/ui"
 import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
-import { act, createElement, StrictMode, useState, type ComponentType, type ReactNode } from "react"
+import {
+  act,
+  createContext,
+  createElement,
+  StrictMode,
+  useContext,
+  useState,
+  type ComponentType,
+  type ReactNode
+} from "react"
 import { createRoot } from "react-dom/client"
 import { expect, test } from "vitest"
-import { boundaryView } from "./child-placement"
-import { createBridgedEffectComponent } from "./react-component-bridge"
+import { isPlacementOutlet, makeBoundaryView } from "./child-placement"
+import { wrapHelper } from "./wrap-helper"
+import { ReactDomTest } from "../dom/testing/index"
 import { React, ReactHost } from "../index"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -34,7 +45,7 @@ function PlacementLifetime({ Screen, id, label }: Pick<PlacementProps, "Screen">
 }
 
 test.each([false, true].flatMap((strict) =>
-  (["component", "callback", "internal"] as const).map((kind) => ({ strict, kind }))
+  (["component", "callback"] as const).map((kind) => ({ strict, kind }))
 ))("placements preserve ownership and stable instances ($kind, StrictMode=$strict)", async ({ strict, kind }) => {
   class LocalService extends Context.Service<LocalService, { readonly name: string }>()("placement-test/LocalService") {}
   const activeReaders = new Set<string>()
@@ -79,7 +90,6 @@ test.each([false, true].flatMap((strict) =>
       onClick: h.event(1)
     }).children(`${h.props.label}:${model}:${h.reads.owner}`)
   })
-  const BridgedReader = createBridgedEffectComponent(Reader)
   const Message = UiSchema.TaggedEnum({ Relabeled: {} })
   const Registry = React.component({
     name: "PlacementRegistry",
@@ -92,7 +102,7 @@ test.each([false, true].flatMap((strict) =>
       h.button.props({ id: "relabel", onClick: h.event(Message.Relabeled()) }).children("relabel"),
       h.el(PlacementHost).props({
         suffix: kind === "callback" ? "" : suffix,
-        Screen: kind === "component" ? h.component(Reader) : kind === "internal" ? BridgedReader : h.component((ch, props: ScreenProps) => Reader(ch, {
+        Screen: kind === "component" ? h.component(Reader) : h.component((ch, props: ScreenProps) => Reader(ch, {
           props: { ...props, label: props.label + suffix }
         }))
       })
@@ -522,23 +532,303 @@ test("boundaryView skips descending into cached lazy subtrees without scoped chi
   }
 
   const helper = {
-    id: (name: string) => `lazy-test-${name}`,
-    reads: undefined
-  } as unknown as View.Helper<never, unknown> & { readonly reads?: Record<string, unknown> }
+    id: (name: string) => `lazy-test-${name}`
+  } as unknown as View.Helper<never, unknown>
+  const boundaryView = makeBoundaryView("LazySkip")
   const lazyCandidates = new Set<View.Element<any, any>>([cachedRow])
 
-  const first = View.toNode(boundaryView("LazySkip", helper, cachedRow, lazyCandidates)) as View.Element<never>
+  const first = View.toNode(boundaryView(helper, cachedRow, lazyCandidates)) as View.Element<never>
   expect(first.children[0]).toBe(cachedRow)
   expect(leafReads).toBe(1)
 
   leafReads = 0
-  const second = View.toNode(boundaryView("LazySkip", helper, cachedRow, lazyCandidates)) as View.Element<never>
+  const second = View.toNode(boundaryView(helper, cachedRow, lazyCandidates)) as View.Element<never>
   expect(second.children[0]).toBe(cachedRow)
   expect(leafReads).toBe(0)
 
   // Clearing lazy candidates drops the owner's cached set so subsequent renders scan again.
-  boundaryView("LazySkip", helper, View.text("empty"), undefined)
+  boundaryView(helper, View.text("empty"), undefined)
   leafReads = 0
-  boundaryView("LazySkip", helper, cachedRow, lazyCandidates)
+  boundaryView(helper, cachedRow, lazyCandidates)
   expect(leafReads).toBe(1)
+})
+
+const Label = React.component({
+  name: "Label",
+  props: Schema.Struct({ text: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => h.span.props({ "data-label": "true" }).children(h.props.text)
+})
+
+// A headless provider and a component that shows its shared value.
+const Tenant = Component.define({
+  name: "Tenant",
+  props: Schema.Struct({ name: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+  shares: { value: ({ props }) => props.name, schema: Schema.String }
+}).make({ init: () => null, update: ($) => $.model, parts: () => ({}) })
+const TenantLabel = React.component({
+  name: "TenantLabel",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { tenant: Tenant }
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => h.span.props({ "data-label": "true" }).children(h.reads.tenant)
+})
+
+const Show = ({ Item }: { readonly Item: ComponentType }) => createElement(Item)
+
+// Keeps showing the last screen it was given, as exit animations do.
+function Exiting({ Screen }: { readonly Screen?: ComponentType<{ readonly text: string }> | undefined }) {
+  const [last, setLast] = useState(() => Screen)
+  if (Screen !== undefined && Screen !== last) setLast(() => Screen)
+  const [done, setDone] = useState(false)
+  return createElement("div", null,
+    createElement("button", { onClick: () => setDone(true) }),
+    last === undefined || done ? null : createElement(last, { text: Screen === undefined ? "leaving" : "shown" })
+  )
+}
+
+const labels = (container: HTMLElement) =>
+  Array.from(container.querySelectorAll("[data-label]"), (label) => label.textContent)
+
+it.effect("mounting, updating and unmounting a placed child never renders its owner again", () => {
+  function Counted({ Item }: { readonly Item: ComponentType<{ readonly text: string }> }) {
+    const [count, setCount] = useState(1)
+    return createElement("div", null,
+      createElement("button", { id: "more", onClick: () => setCount(count + 1) }),
+      createElement("button", { id: "none", onClick: () => setCount(0) }),
+      ...Array.from({ length: count }, (_, i) => createElement(Item, { key: i, text: `${i} of ${count}` }))
+    )
+  }
+  let renders = 0
+  const Owner = React.component({ name: "Owner", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => {
+      renders++
+      return h.el(Counted).props({ Item: h.component(Label) })
+    }
+  })
+  return Effect.gen(function* () {
+    const { container } = yield* ReactDomTest.mount(Owner, {})
+    const click = (id: string) => act(async () => { container.querySelector<HTMLElement>(id)!.click() })
+    expect(labels(container)).toEqual(["0 of 1"])
+    const before = renders
+    const first = container.querySelector("[data-label]")
+    yield* Effect.promise(() => click("#more"))
+    expect(labels(container)).toEqual(["0 of 2", "1 of 2"])
+    expect(container.querySelector("[data-label]")).toBe(first)
+    yield* Effect.promise(() => click("#none"))
+    expect(labels(container)).toEqual([])
+    expect(renders).toBe(before)
+  })
+})
+
+it.effect("a placed child stays while React still shows it after the view drops its marker", () => {
+  const Message = UiSchema.TaggedEnum({ Closed: {} })
+  const Owner = React.component({ name: "Owner", model: Schema.Boolean, message: Message }).make({
+    init: () => true,
+    update: { Closed: () => false },
+    view: (h, open) => h.el(Exiting).props({ Screen: open ? h.component(Label) : undefined })
+  })
+  return Effect.gen(function* () {
+    const app = yield* ReactDomTest.mount(Owner, {})
+    const label = app.container.querySelector("[data-label]")
+    expect(label?.textContent).toBe("shown")
+    app.root.send(Message.Closed())
+    yield* app.settle
+    expect(app.container.querySelector("[data-label]")).toBe(label)
+    expect(label?.textContent).toBe("leaving")
+    yield* Effect.promise(() => act(async () => { app.container.querySelector("button")!.click() }))
+    expect(labels(app.container)).toEqual([])
+  })
+})
+
+it.effect("a placed child stays while React still shows it after siblings before it go too", () => {
+  const Message = UiSchema.TaggedEnum({ Closed: {} })
+  const box = (name: string) =>
+    Component.define({ name, model: Schema.Null, message: Schema.Never })
+      .make({ init: () => null, update: ($) => $.model, parts: () => ({}) })
+  const Banner = box("Banner")
+  const Modal = box("Modal")
+  const Owner = React.component({ name: "Owner", model: Schema.Boolean, message: Message }).make({
+    init: () => true,
+    update: { Closed: () => false },
+    view: (h, open) =>
+      h.div(
+        open ? Banner(h, { view: () => h.p("banner") }) : null,
+        open ? Modal(h, { key: "first", view: () => h.p("first") }) : null,
+        Modal(h, {
+          key: "second",
+          view: () => h.el(Exiting).props({ Screen: open ? h.component(Label) : undefined })
+        })
+      )
+  })
+  return Effect.gen(function* () {
+    const app = yield* ReactDomTest.mount(Owner, {})
+    const label = app.container.querySelector("[data-label]")
+    expect(label?.textContent).toBe("shown")
+    app.root.send(Message.Closed())
+    yield* app.settle
+    expect(app.container.querySelectorAll("p")).toHaveLength(0)
+    expect(app.container.querySelector("[data-label]")).toBe(label)
+    expect(label?.textContent).toBe("leaving")
+  })
+})
+
+it.effect.each([
+  { placesOwn: false, expected: ["inner", "inner", "inner"] },
+  { placesOwn: true, expected: ["inner", "inner", "inner", "inner"] }
+])("a child placed by a fallback belongs to the view that declared the fallback (view places its own: $placesOwn)", ({
+  placesOwn,
+  expected
+}) => {
+  const Crashing = React.component({
+    name: "Crashing",
+    model: Schema.Null,
+    message: Schema.Never
+  }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: () => {
+      throw new Error("crashed")
+    }
+  })
+  const Pending = Component.lazy("Pending", () => new Promise<typeof Label>(() => {}))
+  const Inner = React.component({ name: "Inner", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => {
+      const fallback = () => h.el(Show).props({ Item: h.component(TenantLabel) })
+      return h.div(
+        Crashing(h, { key: "a", fallback }),
+        Crashing(h, { key: "b", fallback }),
+        Pending(h, { props: { text: "loaded" }, fallback }),
+        placesOwn ? h.el(Show).props({ Item: h.component(TenantLabel) }) : null
+      )
+    }
+  })
+  const App = React.component({ name: "App", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      Tenant(h, {
+        props: { name: "outer" },
+        view: () => h.el(Show).props({
+          Item: h.component((h) => Tenant(h, { props: { name: "inner" }, view: () => Inner(h, {}) }))
+        })
+      })
+  })
+  return Effect.gen(function* () {
+    const { container } = yield* ReactDomTest.mount(App, {})
+    expect(labels(container)).toEqual(expected)
+  })
+})
+
+it.effect("a render callback keeps its shared state after its element is gone", () => {
+  let renderItem: (() => ReactNode) | undefined
+  const Register = (props: { readonly renderItem: () => ReactNode }) => {
+    renderItem = props.renderItem
+    return null
+  }
+  function Outside({ children }: { readonly children?: ReactNode }) {
+    const [node, setNode] = useState<ReactNode>(null)
+    return createElement("div", null,
+      createElement("button", { onClick: () => setNode(renderItem!()) }),
+      node,
+      children
+    )
+  }
+  const Message = UiSchema.TaggedEnum({ Hidden: {} })
+  const App = React.component({ name: "App", model: Schema.Boolean, message: Message }).make({
+    init: () => true,
+    update: { Hidden: () => false },
+    view: (h, shown) =>
+      Tenant(h, {
+        props: { name: "acme" },
+        view: () => h.el(Outside).children(
+          shown ? h.el(Register).props({ renderItem: h.render(() => TenantLabel(h, {})) }) : null
+        )
+      })
+  })
+  return Effect.gen(function* () {
+    const app = yield* ReactDomTest.mount(App, {})
+    app.root.send(Message.Hidden())
+    yield* app.settle
+    yield* Effect.promise(() => act(async () => { app.container.querySelector("button")!.click() }))
+    expect(labels(app.container)).toEqual(["acme"])
+  })
+})
+
+it.effect("a placed child belongs to the view that declared it, wherever React renders it", () => {
+  const Renderer = createContext<ComponentType | undefined>(undefined)
+  const Provide = ({ Item, children }: { readonly Item: ComponentType; readonly children?: ReactNode }) =>
+    createElement(Renderer.Provider, { value: Item }, children)
+  const Consume = () => createElement(useContext(Renderer)!)
+  // Declares no Effect content for React itself, but shows what an ancestor declared.
+  const Nested = React.component({ name: "Nested", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => Tenant(h, { props: { name: "inner" }, view: () => h.el(Consume) })
+  })
+  const App = React.component({ name: "App", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      Tenant(h, {
+        props: { name: "outer" },
+        view: () => h.el(Provide).props({ Item: h.component(TenantLabel) }).children(Nested(h, {}))
+      })
+  })
+  return Effect.gen(function* () {
+    const { container } = yield* ReactDomTest.mount(App, {})
+    expect(labels(container)).toEqual(["outer"])
+  })
+})
+
+test("only containers whose content lets React mount Effect components declare an outlet", () => {
+  const helper = { id: (name: string) => name } as unknown as View.Helper<never, unknown>
+  const boundaryView = makeBoundaryView("Outlets")
+  const childTags = (content: View.Input<any, any>) =>
+    (View.toNode(boundaryView(helper, content)) as View.Element<never>).children.map((node) =>
+      isPlacementOutlet(node) ? "outlet" : node._tag
+    )
+  const h = wrapHelper(helper) as unknown as React.Tags<never>
+  const Slot = (_: { readonly Item?: ComponentType; readonly items?: ReadonlyArray<object> }) => null
+
+  expect(childTags([h.el("div").children("static"), h.el(Slot)])).toEqual(["Element", "Element"])
+  expect(childTags(h.el("div").children(h.el(Slot).props({ Item: h.component(Label) as never })))).toEqual(["Element", "outlet"])
+  // Kept once declared, since React may still show what it mounted.
+  expect(childTags(h.el("div"))).toEqual(["Element", "outlet"])
+
+  for (const marked of [
+    h.el(Slot).prop("Item", h.component(Label) as never),
+    h.el(Slot).props({ items: [{ Item: h.component(Label) }] }),
+    h.el(Slot).props({ items: [{ cell: h.render((id: string) => id) }] })
+  ]) {
+    expect((View.toNode(makeBoundaryView("Fresh")(helper, marked)) as View.Element<never>).children.map(isPlacementOutlet))
+      .toEqual([false, true])
+  }
+})
+
+test("components made from one definition declare outlets on their own", () => {
+  const definition = React.component({ name: "Shared", model: Schema.Null, message: Schema.Never })
+  const Placing = definition.make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => h.el(Show).props({ Item: h.component(TenantLabel) })
+  })
+  const Plain = definition.make({ init: () => null, update: ($) => $.model, view: (h) => h.div("plain") })
+  const outlets = (component: typeof Placing | typeof Plain) =>
+    (component.view(null, {}) as View.Element<never>).children.map(isPlacementOutlet)
+  expect(outlets(Placing)).toEqual([false, true])
+  expect(outlets(Plain)).toEqual([false])
 })

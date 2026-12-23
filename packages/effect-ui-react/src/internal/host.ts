@@ -1,5 +1,4 @@
 import * as Renderer from "effect/ui/Renderer"
-import * as Subscription from "effect/ui/Subscription"
 import type * as View from "effect/ui/View"
 import type * as Component from "effect/ui/Component"
 import type * as AsyncResult from "effect/reactivity/AsyncResult"
@@ -13,10 +12,9 @@ import * as Latch from "effect/Latch"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Predicate from "effect/Predicate"
-import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Scope from "effect/Scope"
-import * as Stream from "effect/Stream"
+import type * as Stream from "effect/Stream"
 import {
   createContext,
   createElement,
@@ -39,10 +37,8 @@ import { jsx, jsxs } from "react/jsx-runtime"
 import * as React from "../React"
 import {
   makeListeners,
-  makeSource,
   PROP_MARKER_COMPONENT,
   PROP_MARKER_RENDER,
-  ReactHostContext,
   scanPropMarkers,
   type BoundaryStore,
   type BridgeTarget,
@@ -50,11 +46,11 @@ import {
   type Listeners,
   type RenderBridgeCacheEntry,
   type EffectComponentAny,
-  type HostBridgeContext,
+  type HostBridge,
   type Source,
   type SubtreeHandle
 } from "./react-component-bridge"
-import { Placements, makePlacementBridge, type PlacementHandle } from "./child-placement"
+import { makePlacementBridge, OUTLET_TAG, type PlacementHandle, type TrackedTarget } from "./child-placement"
 import { renderView } from "./render-view"
 import { type EventBinding, type EventHandlerCache, makeEventBinding, toReactElement } from "./to-react-element"
 import { batchReplacedChildren } from "./child-batch"
@@ -79,7 +75,6 @@ interface InternalIssuedMount {
 
 interface BoundaryProps {
   readonly boundary: BoundaryState
-  readonly bridge?: HostBridgeContext | undefined
 }
 
 interface BoundaryState {
@@ -126,8 +121,10 @@ export interface HostNode {
   refCallback?: (instance: unknown) => void
   /** @internal */
   renderDispatch?: (msg: unknown) => void
-  /** @internal */
-  placementBridge?: HostBridgeContext
+  /** @internal The `React.Placements` node ending this boundary or scope, once its content can place Effect children. */
+  outlet?: HostNode
+  /** @internal Mounts Effect children through `outlet`. */
+  placementBridge?: HostBridge
   /** @internal Stable insertion group for completely replaced intrinsic children. */
   childBatchKey?: number
 }
@@ -163,8 +160,8 @@ export interface InternalHost {
   readonly layer: Layer.Layer<Renderer.Renderer | React.Host>
   readonly container: HostNode
   readonly Root: ComponentType
-  /** The bridge `Root` provides to its output, for rendering bridged components without `Root`. */
-  readonly bridge: HostBridgeContext
+  /** Mounts Effect content as trees of their own, outside any component's view. */
+  readonly bridge: HostBridge
   /** Attaches the live Effect `Context` so bridged `h.component` subtrees inherit app services. */
   readonly setContext: (context: Context.Context<any>) => void
 }
@@ -549,91 +546,74 @@ function sameKeys(
 
 const EMPTY_CONTROLLED: ReadonlySet<string> = new Set()
 
-const SourceChanged = Symbol.for("effect-ui-react/source-changed")
+// React names its helper elements EffectUI.*, Effect UI tools show React.*.
+const PLACEMENT_REACT_NAME = "EffectUI.Placement"
 
-interface SourceChanged {
-  readonly [SourceChanged]: number
-}
+type ContentTarget = Exclude<BridgeTarget, { readonly kind: "component" }>
 
-const isSourceChanged = Predicate.hasProperty(SourceChanged) as Predicate.Refinement<
-  unknown,
-  SourceChanged
->
-
-// Re-renders a shell when React hands its source a new value.
-const followSource = (source: Source<unknown>, name = "source") =>
-  Subscription.make(name, Stream.callback<SourceChanged>(Effect.fnUntraced(function* (queue) {
-    yield* Effect.acquireRelease(
-      Effect.sync(() => source.subscribe(() => {
-        Queue.offerUnsafe(queue, { [SourceChanged]: source.version() })
-      })),
-      (unsubscribe) => Effect.sync(unsubscribe)
-    )
-  })))
-
-// The shells below receive live objects from React (sources, render callbacks,
-// mounted nodes), so their schemas check the shape instead of decoding data.
+// The shell receives live objects from React (render callbacks and mounted
+// nodes), so its schema checks the shape instead of decoding data.
 const isSource = (input: unknown): input is Source<unknown> =>
   Predicate.isObject(input) &&
   Predicate.isFunction(input.current) &&
-  Predicate.isFunction(input.version) &&
   Predicate.isFunction(input.subscribe)
 
-const SourceSchema = <S extends Source<any>>() => Schema.declare((input): input is S => isSource(input))
-
-const BridgeTargetSchema = Schema.declare((input): input is BridgeTarget =>
-  Predicate.hasProperty(input, "kind") && (
-    input.kind === "component"
-      ? Predicate.hasProperty(input, "component")
-      : (input.kind === "render" || input.kind === "node") &&
-        Predicate.hasProperty(input, "source") && isSource(input.source)
-  )
+const ContentTargetSchema = Schema.declare((input): input is ContentTarget =>
+  Predicate.hasProperty(input, "kind") && (input.kind === "render" || input.kind === "node") &&
+  Predicate.hasProperty(input, "source") && isSource(input.source)
 )
 
 const renderDispatchIdentity = (msg: unknown) => msg
 
-// Renders one React-created child inside its Effect owner or as a direct
-// bridged subtree. Its props, render callback or node arrive through sources,
-// so React updates re-render only this shell, never the owner.
-// Effect UI tools show it as React.Placement (React content), React DevTools as
-// EffectUI.Placement (an Effect UI helper).
-const PLACEMENT_REACT_NAME = "EffectUI.Placement"
+// Gives view content React asked for through a callback a component to render
+// in. A placed Effect component needs none and is mounted as it is.
 const PlacementShell = React.component({
   name: "React.Placement",
   props: Schema.Struct({
-    target: BridgeTargetSchema,
-    props: SourceSchema<Source<unknown>>()
+    // Changes with `props` and with what `target` holds.
+    version: Schema.Number,
+    target: ContentTargetSchema,
+    props: Schema.Unknown
   }),
-  model: Schema.Number,
+  model: Schema.Null,
   // Shells forward whatever the content inside them dispatches, so their
   // messages are only known to be values.
   message: Schema.Unknown
 }).make({
-  init: () => 0,
-  subscriptions: ($) => {
-    const { target, props } = $.props
-    return target.kind === "component"
-      ? [followSource(props, "props")]
-      : [followSource(props, "props"), followSource(target.source, target.kind)]
-  },
+  init: () => null,
   update: ($, msg) => {
-    if (isSourceChanged(msg)) return $.model + 1
     const { target } = $.props
     if (target.kind === "node") target.source.current().dispatch(msg)
     return $.model
   },
   view: (h) => {
     const { target, props } = h.props
-    switch (target.kind) {
-      case "node":
-        return target.source.current().node as View.Content<any, never>
-      case "render":
-        return (target.source.current()(h, props.current()) ?? null) as View.Content<never, never>
-      case "component":
-        return (target.component as any)(h, { props: props.current() })
-    }
+    return target.kind === "node"
+      ? target.source.current().node as View.Content<any, never>
+      : (target.source.current()(h, props) ?? null) as View.Content<never, never>
   }
 })
+
+function trackTarget(target: BridgeTarget, initialProps: unknown, onChange: () => void): TrackedTarget {
+  let props = initialProps
+  let version = 0
+  const change = () => {
+    version++
+    onChange()
+  }
+  const unsubscribe = target.kind === "component" ? undefined : target.source.subscribe(change)
+  return {
+    current: () =>
+      target.kind === "component"
+        ? { component: target.component, props }
+        : { component: PlacementShell as unknown as EffectComponentAny, props: { version, target, props } },
+    setProps: (next) => {
+      props = next
+      change()
+    },
+    close: () => unsubscribe?.()
+  }
+}
 
 /**
  * Creates a renderer-agnostic React host instance for `effect/ui`.
@@ -650,7 +630,6 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   const commitLatch = Latch.makeUnsafe(true)
   const boundaryComponents = new Map<string, ComponentType<BoundaryProps>>()
   let attachedContext: Context.Context<any> | undefined
-  const placements = Placements.make()
 
   function markBoundaryPending(boundary: BoundaryState) {
     pendingBoundaries.add(boundary)
@@ -709,12 +688,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   function getBoundaryComponent(name: string): ComponentType<BoundaryProps> {
     let Boundary = boundaryComponents.get(name)
     if (Boundary === undefined) {
-      const Component = ({ boundary, bridge }: BoundaryProps) => {
-        const snapshot = useBoundarySnapshot(boundary)
-        return bridge === undefined
-          ? snapshot
-          : createElement(ReactHostContext.Provider, { value: bridge }, snapshot)
-      }
+      const Component = ({ boundary }: BoundaryProps) => useBoundarySnapshot(boundary)
       Object.defineProperty(Component, "name", { value: name })
       Component.displayName = name
       Boundary = Component
@@ -727,16 +701,25 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     const boundary = target.boundary
     if (boundary === undefined || !boundary.dirty) return
     boundary.dirty = false
-    const rawChildren = target.children
-    const count = rawChildren.length
-    if (count === 0) {
-      boundary.snapshot = jsx(Fragment, {})
-    } else if (count === 1) {
-      boundary.snapshot = jsx(Fragment, { children: toReact(rawChildren[0]!) })
-    } else {
-      const children = new Array<ReactNode>(count)
-      for (let i = 0; i < count; i++) children[i] = toReact(rawChildren[i]!)
-      boundary.snapshot = jsxs(Fragment, { children })
+    const children: Array<ReactNode> = []
+    appendContent(target, children)
+    boundary.snapshot = children.length > 1
+      ? jsxs(Fragment, { children })
+      : jsx(Fragment, children.length === 0 ? {} : { children: children[0] })
+  }
+
+  /** Appends the React children of `target`, inlining scopes, which only exist in the host tree. */
+  function appendContent(target: HostNode, out: Array<ReactNode>) {
+    const children = target.children
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]!
+      if (child.tag === OUTLET_TAG) continue
+      if (child.tag === "$placementScope") {
+        child.dirty = false
+        appendContent(child, out)
+      } else {
+        out.push(toReact(child))
+      }
     }
   }
 
@@ -800,6 +783,8 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   function markDirty(target: HostNode | undefined) {
     let current = target
     while (current !== undefined) {
+      // Placed children show up where React mounted them, not in their owner.
+      if (current.tag === OUTLET_TAG) return
       if (current.boundary !== undefined) {
         if (!current.boundary.dirty) {
           current.boundary.dirty = true
@@ -876,6 +861,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
 
   function hasPropContent(target: HostNode): boolean {
     if (target.tag === "$text") return target.text !== ""
+    if (target.tag === OUTLET_TAG) return false
     if (target.tag === "$placementScope") return target.children.some(hasPropContent)
     return true
   }
@@ -883,7 +869,8 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   function renderPropNode(propNode: HostNode): ReactElement | undefined {
     if (!propNode.dirty) return propNode.cached as ReactElement | undefined
     // Settle descendants even when empty, so later changes can dirty this prop again.
-    const children = propNode.children.map(toReact)
+    const children: Array<ReactNode> = []
+    appendContent(propNode, children)
     if (!propNode.children.some(hasPropContent)) {
       propNode.cached = undefined
       propNode.dirty = false
@@ -931,6 +918,11 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
           }
           continue
         }
+        if (child.tag === "$placementScope") {
+          child.dirty = false
+          appendContent(child, list)
+          continue
+        }
         list.push(toReact(child))
       }
       normalChildren = list.length === 0 ? EMPTY_CHILDREN : list
@@ -943,6 +935,8 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
       ? batchReplacedChildren(target.cached.props.children, normalChildren, target.childBatchKey)
       : undefined
     if (batch !== undefined) target.childBatchKey = batch.key
+    // Found now, since React may call a render callback after its element is gone.
+    const renderBridge = (markers & PROP_MARKER_RENDER) !== 0 ? bridgeOf(target) : undefined
     return toReactElement(target, batch?.children ?? normalChildren, {
       key: target.id,
       binding: events,
@@ -951,12 +945,14 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
       handlerCache: target.handlerCache,
       refCallback: attachRef ? getRefCallback(target) : undefined,
       componentCache: target.componentCache,
+      getBridge: () => bridgeOf(target),
       onDirtyBridge,
       propOverrides,
-      renderDynamic: (markers & PROP_MARKER_RENDER) !== 0
+      renderDynamic: renderBridge !== undefined
         ? (view) => renderView(view, {
             getBinding: () => target.events,
             dispatchMessage: getRenderDispatch(target),
+            bridge: renderBridge,
             onBeforeDispatch: options?.onBeforeDispatch
           })
         : undefined
@@ -968,15 +964,6 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     let next: ReactNode
     if (target.tag === "$text") {
       next = target.text
-    } else if (target.tag === "$placementScope") {
-      // Content a component handed to a headless child or slot: React mounts
-      // inside register with the scope, which that child instance renders.
-      const name = typeof target.props.$name === "string" ? target.props.$name : "EffectComponent"
-      next = createElement(
-        ReactHostContext.Provider,
-        { key: target.id, value: placementBridgeOf(target, name) },
-        ...target.children.map(toReact)
-      )
     } else if (target.tag === "$prop" || target.tag === "$placement") {
       next = null
     } else if (target.boundary !== undefined) {
@@ -985,8 +972,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
         name === PlacementShell.definition.name ? PLACEMENT_REACT_NAME : name
       ), {
         key: target.id,
-        boundary: target.boundary,
-        bridge: placementBridgeOf(target, name)
+        boundary: target.boundary
       })
     } else {
       next = renderElement(target)
@@ -996,13 +982,22 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     return next
   }
 
-  function placementBridgeOf(target: HostNode, name: string): HostBridgeContext | undefined {
-    const owner = target.props.$placementOwner
-    if (typeof owner !== "string") return undefined
-    target.placementBridge ??= makePlacementBridge(
-      name, owner, bridgeContext, placements, PlacementShell as unknown as EffectComponentAny
-    )
-    return target.placementBridge
+  /** The bridge of the boundary or scope whose view declared `target`. */
+  function bridgeOf(target: HostNode): HostBridge {
+    let current = target.parent
+    while (current !== undefined && current.outlet === undefined) current = current.parent
+    // Content outside every `React.component` view has none, such as a root's `fallback`.
+    if (current === undefined) return standaloneBridge
+    const owner = current
+    return owner.placementBridge ??= makePlacementBridge({
+      send: (event, payload) => {
+        const events = owner.outlet?.events
+        const handler = events?.handlers[event]
+        if (handler !== undefined) events!.dispatch(event, handler, payload)
+      },
+      track: trackTarget,
+      renderServer
+    })
   }
 
   const afterCommit: Effect.Effect<void> = commitLatch.await
@@ -1078,9 +1073,6 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
           getSnapshot: () => output
         })
       }
-      if (name === "$placementOwner" && value !== target.props[name]) {
-        target.placementBridge = undefined
-      }
       if (target.props === EMPTY_PROPS) {
         if (value === undefined) return
         target.props = {}
@@ -1095,6 +1087,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     },
     insertBefore: (parent, child, ref) => {
       if (child === ref) return
+      if (child.tag === OUTLET_TAG) parent.outlet = child
       if (ref === undefined && child.parent === undefined) {
         if (parent.children === EMPTY_HOST_CHILDREN) parent.children = [child]
         else parent.children.push(child)
@@ -1192,8 +1185,7 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
   const rawLayer: Layer.Layer<Renderer.Renderer | React.Host> = Layer.mergeAll(
     options?.services ?? Layer.empty,
     Renderer.layer(host),
-    Layer.succeed(React.Host, reactHost),
-    Layer.succeed(Placements.Service, placements)
+    Layer.succeed(React.Host, reactHost)
   )
 
   const layer: Layer.Layer<Renderer.Renderer | React.Host> = Layer.effectContext(
@@ -1273,22 +1265,22 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     }
   }
 
-  function mountTarget(target: BridgeTarget, initialProps: unknown): SubtreeHandle {
-    if (target.kind === "component") {
-      return mountComponent(target.component, initialProps)
-    }
-    const handle = mountComponent(PlacementShell as unknown as EffectComponentAny, {
-      target,
-      props: makeSource(initialProps)
-    })
+  function mountStandalone(target: BridgeTarget, initialProps: unknown): SubtreeHandle {
+    const tracked = trackTarget(target, initialProps, () => handle.setProps(tracked.current().props))
+    const { component, props } = tracked.current()
+    const handle = mountComponent(component, props)
     return {
-      ...handle,
-      setProps: (nextProps) => handle.setProps({ target, props: makeSource(nextProps) })
+      boundary: handle.boundary,
+      setProps: tracked.setProps,
+      close: () => {
+        tracked.close()
+        handle.close()
+      }
     }
   }
 
-  function renderServerTarget(target: BridgeTarget, initialProps: unknown): ReactNode {
-    const handle = mountTarget(target, initialProps)
+  function renderServer(target: BridgeTarget, initialProps: unknown): ReactNode {
+    const handle = mountStandalone(target, initialProps)
     try {
       return handle.boundary.getSnapshot()
     } finally {
@@ -1296,31 +1288,24 @@ export function makeInternalHost(options?: InternalHostOptions): InternalHost {
     }
   }
 
-  const bridgeContext: HostBridgeContext = {
-    mount: mountTarget,
-    renderServer: renderServerTarget
-  }
+  const standaloneBridge: HostBridge = { mount: mountStandalone, renderServer }
 
   const rootBoundary = container.boundary!
 
-  // The providers wrap the snapshot, not Root, so Root can subscribe to the
-  // root boundary itself while its output still sees the host bridge.
+  // The provider wraps the snapshot, not Root, so Root can subscribe to the
+  // root boundary itself.
   function RootComponent() {
-    const bridged = createElement(
-      ReactHostContext.Provider,
-      { value: bridgeContext },
-      useBoundarySnapshot(rootBoundary)
-    )
+    const snapshot = useBoundarySnapshot(rootBoundary)
     const memoMap = attachedContext !== undefined
       ? Context.getOrUndefined(attachedContext, Layer.CurrentMemoMap)
       : undefined
     return memoMap !== undefined
-      ? createElement(MemoMapContext.Provider, { value: memoMap }, bridged)
-      : bridged
+      ? createElement(MemoMapContext.Provider, { value: memoMap }, snapshot)
+      : snapshot
   }
   Object.defineProperty(RootComponent, "name", { value: "EffectUI.Root" })
   RootComponent.displayName = "EffectUI.Root"
 
   const Root: ComponentType = RootComponent
-  return { host, reactHost, rawLayer, layer, container, Root, bridge: bridgeContext, setContext }
+  return { host, reactHost, rawLayer, layer, container, Root, bridge: standaloneBridge, setContext }
 }

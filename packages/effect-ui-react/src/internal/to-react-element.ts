@@ -20,6 +20,7 @@ import {
   isRenderMarker,
   RenderSymbol,
   type ComponentBridgeCache,
+  type HostBridge,
   type RenderBridgeCacheEntry,
   type ComponentMarker,
   type RenderMarker
@@ -99,10 +100,9 @@ function getEventHandler(
 function resolveComponentEntry(
   path: string,
   marker: ComponentMarker,
-  componentCache: ComponentBridgeCache | undefined,
-  onDirtyBridge: ((entry: RenderBridgeCacheEntry) => void) | undefined
+  { componentCache, getBridge, onDirtyBridge }: ElementOptions
 ): unknown {
-  if (componentCache === undefined) {
+  if (componentCache === undefined || getBridge === undefined) {
     throw new Error(
       "renderView cannot mount Effect UI h.component(...) props without an owning ReactHost"
     )
@@ -113,7 +113,7 @@ function resolveComponentEntry(
     if (existing?.kind === "component" && existing.target === spec.component) {
       return existing.Wrapper
     }
-    const Wrapper = createBridgedEffectComponent(spec.component)
+    const Wrapper = createBridgedEffectComponent(spec.component, getBridge())
     componentCache.set(path, { kind: "component", target: spec.component, Wrapper })
     return Wrapper
   }
@@ -123,7 +123,7 @@ function resolveComponentEntry(
     }
     return existing.Wrapper
   }
-  const entry = createRenderBridgeEntry(spec.fn)
+  const entry = createRenderBridgeEntry(spec.fn, getBridge())
   componentCache.set(path, entry)
   return entry.Wrapper
 }
@@ -145,7 +145,7 @@ function resolveMarkers(
   if (!Predicate.isObjectOrArray(value)) return value
   if (isRenderMarker(value)) return resolveRenderMarker(value, options.renderDynamic)
   if (isComponentMarker(value)) {
-    const resolved = resolveComponentEntry(path, value, options.componentCache, options.onDirtyBridge)
+    const resolved = resolveComponentEntry(path, value, options)
     ;(ctx.seenComponentProps ??= new Set()).add(path)
     return resolved
   }
@@ -198,6 +198,8 @@ export interface ElementOptions {
   readonly handlerCache?: EventHandlerCache | undefined
   readonly refCallback?: ((instance: unknown) => void) | undefined
   readonly componentCache?: ComponentBridgeCache | undefined
+  /** The bridge for new `h.component(...)` wrappers; required with `componentCache`. */
+  readonly getBridge?: (() => HostBridge) | undefined
   readonly onDirtyBridge?: ((entry: RenderBridgeCacheEntry) => void) | undefined
   readonly propOverrides?: Readonly<Record<string, ReactNode>> | undefined
   readonly renderDynamic?: ((view: View.Input<any, any>) => ReactElement) | undefined

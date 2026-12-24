@@ -5,10 +5,7 @@ import type * as Effect from "effect/Effect"
 import type * as Option from "effect/Option"
 import type { IntrinsicElements } from "./Intrinsics"
 import {
-  componentProp,
   eventHandler,
-  reactEl,
-  renderProp,
   type ComponentHelper,
   type ElHelper,
   type EventHelper,
@@ -16,7 +13,7 @@ import {
   type RenderHelper
 } from "./internal/react-element"
 import { wrapHelper } from "./internal/wrap-helper"
-import { boundaryView, placementsRead, placementsReadKey } from "./internal/child-placement"
+import { makeBoundaryView } from "./internal/child-placement"
 
 export interface HostService {
   /** Completes once any pending React commit has finished. */
@@ -90,56 +87,47 @@ export type H<Msg> = Omit<View.Helper<Msg, unknown>, "el"> & Tags<Msg>
 
 export const name = "react" as const
 
-export const vocabulary: View.Vocabulary<Elements> = {
-  name,
-  // Static helpers installed on the helper prototype; intrinsic JSX tags are
-  // resolved lazily by `wrapHelper` inside `React.component`.
-  tags: {
-    el: reactEl,
-    event: eventHandler,
-    render: renderProp,
-    component: componentProp
-  } as unknown as View.Vocabulary<Elements>["tags"],
-  Elements: undefined
+/** What `vocabulary` declares by itself: no names on `h`. */
+export interface VocabularyElements extends View.Elements {
+  readonly Tags: {}
+  readonly Host: Host
 }
 
-const defineBase = Component.withElements<Elements>(vocabulary)
+/**
+ * The vocabulary Effect UI knows React components by.
+ *
+ * **Gotchas**
+ *
+ * It adds nothing to `h`. The names on `h` (`h.div`, `h.event`, `h.render`,
+ * `h.component` and an `h.el` that takes React components) come from
+ * `component`, so define components with that and not
+ * `Component.withElements(React.vocabulary)`.
+ */
+export const vocabulary: View.Vocabulary<VocabularyElements> = { name, tags: {} }
+
+const defineBase = Component.withElements<Elements>({ name, tags: {} })
 
 /**
  * Defines a component using the renderer-agnostic React vocabulary
  * (`h.el`, intrinsic JSX tag shorthands like `h.div`, `h.event`, `h.render`,
- * `h.component`), wrapping `h` with the intrinsic tag `Proxy`, each view in a
- * `$boundary` host node for per-component React subscriptions. React-created
- * placements remain children of their originating Effect UI tree, preserving
- * shared owners, collected reports and locally provided services.
+ * `h.component`), wrapping `h` with the `Proxy` that adds them, and each view in
+ * a `$boundary` host node for per-component React subscriptions. Effect
+ * components React mounts through the view stay children of this component,
+ * preserving shared owners, collected reports and locally provided services.
  */
 export const component: Component.Define<Elements> = ((
-  options: Parameters<Component.Define<Elements>>[0] | Component.Any,
+  options: { readonly name: string } | Component.Any,
   extra?: object
 ) => {
-  const isLogic = Component.isComponent(options) && "~logic" in options
-  const definition = isLogic ? options.definition : options as Parameters<Component.Define<Elements>>[0]
-  const name = definition.name
-  // Every component reads the placements React descendants registered for it,
-  // so it can declare them as its own children without a wrapper component.
-  const withPlacements = {
-    ...definition,
-    reads: { ...definition.reads, [placementsReadKey]: placementsRead(name) }
-  }
-  // Logic carries non-enumerable markers. Inherit them without changing the
-  // original component, which other hosts can still finish independently.
-  const input = isLogic
-    ? Object.create(options, { definition: { value: withPlacements } })
-    : withPlacements
+  // A Logic is a component, which other hosts can finish too.
+  const name = Component.isComponent(options) ? options.definition.name : options.name
   const def = (defineBase as unknown as (options: unknown, extra?: object) => {
     make: (rest: Record<string, unknown>) => unknown
-  })(input, extra)
-  const makeBase = def.make as (rest: Record<string, unknown>) => unknown
-  ;(def as { make: unknown }).make = (rest: Record<string, unknown>) => {
-    if (typeof rest.view !== "function") {
-      const made = makeBase(rest)
-      return made
-    }
+  })(options, extra)
+  const makeBase = def.make
+  def.make = (rest) => {
+    if (typeof rest.view !== "function") return makeBase(rest)
+    const boundaryView = makeBoundaryView(name)
     const userView = rest.view as (h: unknown, model: unknown) => View.Input<unknown, unknown>
     return makeBase({
       ...rest,
@@ -148,7 +136,7 @@ export const component: Component.Define<Elements> = ((
         const wrapped = wrapHelper(h as object, (node) => {
           ;(lazyCandidates ??= new Set()).add(node)
         })
-        return boundaryView(name, h as View.Helper<any, any>, userView(wrapped, model), lazyCandidates)
+        return boundaryView(h as View.Helper<any, any>, userView(wrapped, model), lazyCandidates)
       }
     })
   }

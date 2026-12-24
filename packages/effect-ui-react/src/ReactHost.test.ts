@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { Button } from "@base-ui/react/button"
+import { it } from "@effect/vitest"
 import { Command, Component, Mount, Renderer, Subscription, UiSchema } from "effect/ui"
 import { Context, Effect, Exit, Layer, Option, Queue, Schema, Scope, Stream } from "effect"
 import {
@@ -24,6 +25,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test, vi } from "vitest"
 import { React, ReactHost, ReactRefs } from "./index"
 import { ReactDomCommand, ReactDomHost } from "./dom/index"
+import { ReactDomTest } from "./dom/testing/index"
 import { makeInternalHost, mountInternalEffect, type HostNode } from "./internal/host"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -593,6 +595,102 @@ test("onMount runs Mount.make with real DOM node, streams arg changes, maps mess
     })
     element.remove()
   }
+})
+
+it.effect("a mount keeps what it acquired until its element goes, even after its body returns", () => {
+  const log: Array<string> = []
+  const Track = Mount.make("Track", {}, (node: HTMLElement) =>
+    Effect.acquireRelease(
+      Effect.sync(() => { log.push(`acquired ${node.localName}`) }),
+      () => Effect.sync(() => { log.push("released") })
+    ).pipe(Effect.as(Component.noop)))
+  const Message = UiSchema.TaggedEnum({ Renamed: {}, Hidden: {} })
+  const App = React.component({
+    name: "TrackApp",
+    model: Schema.Struct({ label: Schema.String, visible: Schema.Boolean }),
+    message: Message
+  }).make({
+    init: () => ({ label: "a", visible: true }),
+    update: {
+      Renamed: ($) => $.evolve({ label: "b" }),
+      Hidden: ($) => $.evolve({ visible: false })
+    },
+    view: (h, model) => h.div(model.visible ? h.p.onMount(Track()).children(model.label) : null)
+  })
+  return Effect.gen(function* () {
+    const app = yield* ReactDomTest.mount(App, {})
+    app.root.send(Message.Renamed())
+    yield* app.settle
+    expect(app.container.textContent).toBe("b")
+    expect(log).toEqual(["acquired p"])
+    app.root.send(Message.Hidden())
+    yield* app.settle
+    expect(log).toEqual(["acquired p", "released"])
+  })
+})
+
+it.effect("a mount stops before what it acquired is released", () => {
+  const log: Array<string> = []
+  const Draw = Mount.make("Draw", { args: { label: Schema.String } }, (_node: HTMLElement, _args, changes) =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => { log.push("acquired") }),
+        () => Effect.sync(() => { log.push("released") })
+      )
+      yield* Stream.runForEach(changes, ({ label }) => Effect.sync(() => { log.push(`drew ${label}`) })).pipe(
+        Effect.ensuring(Effect.sync(() => { log.push("stopped") }))
+      )
+      log.push("ran on")
+      return Component.noop
+    }))
+  const Message = UiSchema.TaggedEnum({ Renamed: {}, Hidden: {} })
+  const App = React.component({
+    name: "DrawApp",
+    model: Schema.Struct({ label: Schema.String, visible: Schema.Boolean }),
+    message: Message
+  }).make({
+    init: () => ({ label: "a", visible: true }),
+    update: {
+      Renamed: ($) => $.evolve({ label: "b" }),
+      Hidden: ($) => $.evolve({ visible: false })
+    },
+    view: (h, model) => h.div(model.visible ? h.p.onMount(Draw({ label: model.label })) : null)
+  })
+  return Effect.gen(function* () {
+    const app = yield* ReactDomTest.mount(App, {})
+    app.root.send(Message.Renamed())
+    yield* app.settle
+    app.root.send(Message.Hidden())
+    yield* app.settle
+    expect(log).toEqual(["acquired", "drew a", "drew b", "stopped", "released"])
+  })
+})
+
+it.effect("h.render hands React the element a headless component's view renders, with nothing around it", () => {
+  const Disclosure = Component.define({
+    name: "Disclosure",
+    model: Schema.Boolean,
+    message: Schema.Never
+  }).make({ init: () => true, update: ($) => $.model, parts: (_, open) => ({ open }) })
+  const App = React.component({ name: "HeadlessRenderApp", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      h.el(Button).props({
+        className: "merged",
+        nativeButton: false,
+        render: h.render(Disclosure(h, {
+          view: (parts) => h.a.props({ href: "/open" }).children(parts.open ? "open" : "closed")
+        }))
+      })
+  })
+  return Effect.gen(function* () {
+    const { container } = yield* ReactDomTest.mount(App, {})
+    const link = container.querySelector("a")
+    expect(link?.className).toBe("merged")
+    expect(link?.getAttribute("href")).toBe("/open")
+    expect(link?.textContent).toBe("open")
+  })
 })
 
 test("onMount supports Mount.makeStream with repeated messages and cleanup under StrictMode", async () => {
@@ -2262,6 +2360,39 @@ test("ReactHost.mount runs the render cleanup function when its Scope closes", a
     })
     expect(cleanups).toBe(1)
     expect(element.textContent).toBe("")
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+  }
+})
+
+test("a root's fallback has the same h as a view", async () => {
+  const Notice = ({ icon, children }: { readonly icon?: ReactNode; readonly children?: ReactNode }) =>
+    createElement("p", null, icon, children)
+  const App = React.component({ name: "FailingApp", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: {},
+    view: () => {
+      throw new Error("boom")
+    }
+  })
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  try {
+    await act(async () => {
+      await Effect.runPromise(
+        Layer.buildWithScope(
+          ReactDomHost.mount(App, {}, element, {
+            fallback: (_, h) => h.div.props({ role: "alert" }).children(
+              h.el(Notice).props({ icon: h.render(h.strong("!")) }).children("Failed")
+            )
+          }),
+          scope
+        )
+      )
+    })
+    expect(element.innerHTML).toBe('<div role="alert"><p><strong>!</strong>Failed</p></div>')
   } finally {
     await act(async () => {
       await Effect.runPromise(Scope.close(scope, Exit.void))

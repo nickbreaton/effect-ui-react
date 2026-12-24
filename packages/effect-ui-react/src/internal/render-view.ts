@@ -1,7 +1,14 @@
 import type * as Renderer from "effect/ui/Renderer"
 import * as View from "effect/ui/View"
+import * as Predicate from "effect/Predicate"
 import { createElement, Fragment, type Key, type ReactElement, type ReactNode } from "react"
-import { containsComponentMarker, DynamicNodeBridge } from "./react-component-bridge"
+import { isPlacementOutlet } from "./child-placement"
+import {
+  containsComponentMarker,
+  dispatchRendered,
+  DynamicNodeBridge,
+  type HostBridge
+} from "./react-component-bridge"
 import { toReactElement } from "./to-react-element"
 
 /**
@@ -12,6 +19,8 @@ import { toReactElement } from "./to-react-element"
 export interface RenderViewRuntime {
   readonly getBinding: () => Renderer.Events | undefined
   readonly dispatchMessage: (msg: unknown) => void
+  /** Mounts the parts of the content that need the Effect UI runtime. */
+  readonly bridge: HostBridge
   readonly onBeforeDispatch?: ((payload: unknown) => void) | undefined
 }
 
@@ -46,7 +55,12 @@ export function renderView<Msg>(
     missingRuntimeMessage = UNSUPPORTED_NODE_ERROR
   ): ReactElement {
     if (runtime === undefined) throw new Error(missingRuntimeMessage)
-    return createElement(DynamicNodeBridge, { key, node, dispatch: runtime.dispatchMessage })
+    return createElement(DynamicNodeBridge, {
+      key,
+      bridge: runtime.bridge,
+      node,
+      dispatch: runtime.dispatchMessage
+    })
   }
 
   function renderElement(
@@ -83,7 +97,8 @@ export function renderView<Msg>(
       return createElement(
         Fragment,
         key !== undefined ? { key } : null,
-        ...normalChildren.map(render)
+        // Placements belong to the outlet of the view that renders this content.
+        ...normalChildren.filter((child) => !isPlacementOutlet(child)).map(render)
       )
     }
 
@@ -92,18 +107,15 @@ export function renderView<Msg>(
         ? {
             handlers: node.handlers,
             options: node.eventOptions,
-            dispatch: (event, handler, payload, onMessage) => {
-              const parentBinding = runtime.getBinding()
-              if (parentBinding === undefined) return false
-              return parentBinding.dispatch(
+            dispatch: (event, handler, payload, onMessage) =>
+              dispatchRendered(
+                runtime.getBinding(),
                 event,
-                handler,
-                payload,
+                () => Predicate.isFunction(handler) ? handler(payload) : handler,
                 onMessage !== undefined
                   ? () => onMessage(node.eventOptions[event] ?? {})
                   : undefined
               )
-            }
           }
         : undefined
 

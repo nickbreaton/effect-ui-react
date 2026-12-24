@@ -2,10 +2,18 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- `React.vocabulary` no longer adds `h.el`, `h.event`, `h.render` and `h.component` by itself, and its type no longer promises them or tags such as `h.div`, which already failed at runtime. Define components with `React.component(options)` instead of `Component.withElements(React.vocabulary)(options)` or `Component.define({ ...options, elements: React.vocabulary })`. The `h` that Effect UI's `Scene` gives `slots` and a headless component's `view` has only Effect UI's own `h.el` too. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+
 ### Features
 
 - Add `act` at `effect-ui-react/testing` and `ReactDomTest.mount` at `effect-ui-react/dom/testing` for React DOM component tests. ([#18](https://github.com/nickbreaton/effect-ui-react/pull/18))
 - Add Effect wrappers for Testing Library (`screen`, `within`, `userEvent`, `waitFor`, `waitForElementToBeRemoved`) at `effect-ui-react/dom/testing/library`, with `@testing-library/dom` and `@testing-library/user-event` as optional peer dependencies. ([#20](https://github.com/nickbreaton/effect-ui-react/pull/20))
+
+### Fixes
+
+- Make tags such as `h.div` work in the `fallback` of a root, where they type-checked but failed. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 
 ## 0.5.1 (2026-12-12)
 

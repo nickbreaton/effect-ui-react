@@ -58,6 +58,7 @@ import { Placements, makePlacementBridge, type PlacementHandle } from "./child-p
 import { renderView } from "./render-view"
 import { type EventBinding, type EventHandlerCache, makeEventBinding, toReactElement } from "./to-react-element"
 import { batchReplacedChildren } from "./child-batch"
+import { wrapHelper } from "./wrap-helper"
 
 const useIsomorphicLayoutEffect =
   typeof globalThis !== "undefined" && "document" in globalThis ? useLayoutEffect : useEffect
@@ -250,7 +251,13 @@ export const mountInternalEffect = Effect.fnUntraced(function* <
   const hostContext = yield* buildInCurrentMemoMap(internal.rawLayer)
   const fullContext = Context.merge(outerContext, hostContext)
   internal.setContext(fullContext)
-  return yield* Renderer.mount(component, props, internal.container, options).pipe(
+  const fallback = options?.fallback
+  // Effect UI makes this `h` itself, so it lacks what `React.component` adds.
+  const mountOptions = fallback === undefined ? options : {
+    ...options,
+    fallback: ((failure, h) => fallback(failure, wrapHelper(h))) satisfies typeof fallback
+  }
+  return yield* Renderer.mount(component, props, internal.container, mountOptions).pipe(
     Effect.provide(fullContext)
   ) as Effect.Effect<Renderer.Root<Model, Msg, Props>, never, Exclude<R | RF | RP, React.Host> | Scope.Scope>
 })

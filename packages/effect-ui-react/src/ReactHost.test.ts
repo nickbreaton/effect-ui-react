@@ -2269,6 +2269,39 @@ test("ReactHost.mount runs the render cleanup function when its Scope closes", a
   }
 })
 
+test("a root's fallback has the same h as a view", async () => {
+  const Notice = ({ icon, children }: { readonly icon?: ReactNode; readonly children?: ReactNode }) =>
+    createElement("p", null, icon, children)
+  const App = React.component({ name: "FailingApp", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: {},
+    view: () => {
+      throw new Error("boom")
+    }
+  })
+  const scope = Effect.runSync(Scope.make())
+  const element = document.createElement("div")
+  try {
+    await act(async () => {
+      await Effect.runPromise(
+        Layer.buildWithScope(
+          ReactDomHost.mount(App, {}, element, {
+            fallback: (_, h) => h.div.props({ role: "alert" }).children(
+              h.el(Notice).props({ icon: h.render(h.strong("!")) }).children("Failed")
+            )
+          }),
+          scope
+        )
+      )
+    })
+    expect(element.innerHTML).toBe('<div role="alert"><p><strong>!</strong>Failed</p></div>')
+  } finally {
+    await act(async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void))
+    })
+  }
+})
+
 test("ReactHost.mount shares MemoMap layers with a nested toReactComponent", async () => {
   class SharedService extends Context.Service<SharedService, { readonly id: number }>()("test/SharedService") {}
   class ChildService extends Context.Service<ChildService, { readonly id: number }>()("test/ChildService") {}

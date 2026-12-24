@@ -1,5 +1,13 @@
 import type * as View from "effect/ui/View"
-import { createIntrinsicRoot } from "./react-element"
+import { componentProp, createIntrinsicRoot, eventHandler, reactEl, renderProp } from "./react-element"
+
+// Take the place of Effect UI's own, such as its `h.el`, which only takes tag names.
+const helpers: ReadonlyMap<string | symbol, unknown> = new Map<string | symbol, unknown>([
+  ["el", reactEl],
+  ["event", eventHandler],
+  ["render", renderProp],
+  ["component", componentProp]
+])
 
 const intrinsicRoots = new Map<string, unknown>()
 
@@ -13,7 +21,8 @@ function getIntrinsicRoot(tag: string): unknown {
 }
 
 /**
- * Wraps an Effect UI view helper `h` in a `Proxy` so any unknown string key
+ * Wraps an Effect UI view helper `h` in a `Proxy` that adds React's `h.el`,
+ * `h.event`, `h.render` and `h.component`, and so any unknown string key
  * resolves to a cached React intrinsic element builder (`h.div.props({ ... }).children(...)`,
  * `h.strong("bold")`, `h.input.props({ ... }).ref(...)`).
  *
@@ -27,6 +36,8 @@ export function wrapHelper<H extends object>(
   let wrappedLazy: ((...args: ReadonlyArray<unknown>) => unknown) | undefined
   return new Proxy(helper, {
     get(target, prop, receiver) {
+      const own = helpers.get(prop)
+      if (own !== undefined) return own
       if (prop === "lazy" && onLazyElement !== undefined) {
         if (wrappedLazy === undefined) {
           const baseLazy = Reflect.get(target, "lazy", target) as Function

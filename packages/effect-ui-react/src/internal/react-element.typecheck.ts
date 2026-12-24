@@ -573,3 +573,22 @@ export function checkPartsEvent(
   // @ts-expect-error Parts of another vocabulary bind events their own way.
   React.event(html, { _tag: "Pressed" })
 }
+
+// `React.vocabulary` alone adds nothing to `h`: `React.component` does.
+Component.withElements(React.vocabulary)({ name: "Bare", model: Schema.Null, message: Schema.Never }).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => {
+    // @ts-expect-error Intrinsic tags need `React.component`.
+    void h.button
+    // @ts-expect-error `h.event` needs `React.component`.
+    void h.event
+    // @ts-expect-error `h.render` needs `React.component`.
+    void h.render
+    // @ts-expect-error `h.component` needs `React.component`.
+    void h.component
+    // @ts-expect-error React components need `React.component`.
+    h.el(Optional)
+    return h.el("button")
+  }
+})

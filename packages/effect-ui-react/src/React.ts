@@ -5,10 +5,7 @@ import type * as Effect from "effect/Effect"
 import type * as Option from "effect/Option"
 import type { IntrinsicElements } from "./Intrinsics"
 import {
-  componentProp,
   eventHandler,
-  reactEl,
-  renderProp,
   type ComponentHelper,
   type ElHelper,
   type EventHelper,
@@ -90,25 +87,30 @@ export type H<Msg> = Omit<View.Helper<Msg, unknown>, "el"> & Tags<Msg>
 
 export const name = "react" as const
 
-export const vocabulary: View.Vocabulary<Elements> = {
-  name,
-  // Static helpers installed on the helper prototype; intrinsic JSX tags are
-  // resolved lazily by `wrapHelper` inside `React.component`.
-  tags: {
-    el: reactEl,
-    event: eventHandler,
-    render: renderProp,
-    component: componentProp
-  } as unknown as View.Vocabulary<Elements>["tags"],
-  Elements: undefined
+/** What `vocabulary` declares by itself: no names on `h`. */
+export interface VocabularyElements extends View.Elements {
+  readonly Tags: {}
+  readonly Host: Host
 }
 
-const defineBase = Component.withElements<Elements>(vocabulary)
+/**
+ * The vocabulary Effect UI knows React components by.
+ *
+ * **Gotchas**
+ *
+ * It adds nothing to `h`. The names on `h` (`h.div`, `h.event`, `h.render`,
+ * `h.component` and an `h.el` that takes React components) come from
+ * `component`, so define components with that and not
+ * `Component.withElements(React.vocabulary)`.
+ */
+export const vocabulary: View.Vocabulary<VocabularyElements> = { name, tags: {} }
+
+const defineBase = Component.withElements<Elements>({ name, tags: {} })
 
 /**
  * Defines a component using the renderer-agnostic React vocabulary
  * (`h.el`, intrinsic JSX tag shorthands like `h.div`, `h.event`, `h.render`,
- * `h.component`), wrapping `h` with the intrinsic tag `Proxy`, each view in a
+ * `h.component`), wrapping `h` with the `Proxy` that adds them, each view in a
  * `$boundary` host node for per-component React subscriptions. React-created
  * placements remain children of their originating Effect UI tree, preserving
  * shared owners, collected reports and locally provided services.

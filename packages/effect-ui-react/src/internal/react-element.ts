@@ -22,10 +22,12 @@ import {
   MAX_NESTED_PROP_DEPTH,
   PROP_PATH_SEPARATOR,
   RenderSymbol,
+  isComponentMarker,
   isEffectComponent,
   isEventMarker,
   isNestedPropsContainer,
   isRenderMarker,
+  withRenderHandler,
   type BridgedComponent,
   type ComponentPropMarker
 } from "./react-component-bridge"
@@ -125,15 +127,24 @@ export type HostNodeOfProps<P> = P extends unknown
     : unknown
   : never
 
-type RefValue<R> =
-  | R
-  | (ExtractRefTarget<R> extends never
-      ? never
-      : Renderer.Ref<any> & { readonly "~Node"?: (_: never) => ExtractRefTarget<R> })
-
-export type RefParam<P> = P extends unknown
+// What a component's `ref` prop hands out, or `never` when it takes no ref.
+type RefTargetOf<P> = P extends unknown
   ? "ref" extends keyof P
-    ? RefValue<NonNullable<P["ref"]>>
+    ? ExtractRefTarget<P["ref"]>
+    : never
+  : never
+
+// An Effect UI ref, or `never` when the component takes no ref: `any` would
+// otherwise match, whatever the target.
+type EffectRefOf<P, N> = P extends unknown
+  ? "ref" extends keyof P
+    ? [NonNullable<P["ref"]>] extends [ReactRef<any>] ? Renderer.Ref<N> : never
+    : never
+  : never
+
+type ReactRefOf<P> = P extends unknown
+  ? "ref" extends keyof P
+    ? NonNullable<P["ref"]>
     : never
   : never
 
@@ -397,9 +408,12 @@ export interface ReactElementBuilder<
    */
   on(event: never, handler: never, options?: never): this
 
-  ref(ref: RefParam<P>): this
   /** @internal Keeps `ReactElementBuilder` structurally assignable to `View.ElementBuilder`. */
   ref(ref: never): this
+  // `N` may be more specific than the declared target: libraries often type
+  // `ref` as `Ref<HTMLElement>` whatever element they render. Last, since
+  // TypeScript reports a mismatch against the last overload.
+  ref<N extends RefTargetOf<P>>(ref: ReactRefOf<P> | EffectRefOf<P, N>): this
 
   onMount<This, R2 = never>(
     this: This,
@@ -501,12 +515,9 @@ export function renderProp(value: unknown): unknown {
   return { [RenderSymbol]: { kind: "view", view: value } }
 }
 
-const renderDispatchIdentity = (msg: unknown) => msg
-
 type AnyBuilder = View.ElementBuilder<any, any, any, any>
 
 const baseProto = View.ElementBuilder.prototype
-const emptyElementProps = new View.ElementBuilder("").elementProps
 
 function applyRef(builder: AnyBuilder, ref: unknown): AnyBuilder {
   if (isEffectRef(ref)) {
@@ -520,16 +531,11 @@ function applyOnMount(builder: AnyBuilder, mount: unknown): AnyBuilder {
   return baseProto.prop.call(baseProto.onMount.call(builder, mount as any), "$hasRef", true)
 }
 
-function withRenderCallback(
-  builder: AnyBuilder,
-  marker: unknown
-): AnyBuilder {
-  return baseProto.on.call(
-    baseProto.prop.call(builder, "children", marker),
-    "$renderDispatch",
-    renderDispatchIdentity
-  )
-}
+// Tells the view's boundary that React may mount an Effect component from here.
+const applyHasComponent = (builder: AnyBuilder): AnyBuilder => baseProto.prop.call(builder, "$hasComponent", true)
+
+const withRenderCallback = (builder: AnyBuilder, marker: unknown): AnyBuilder =>
+  withRenderHandler(baseProto.prop.call(builder, "children", marker))
 
 // Both `.children(...)` and props bags use the same child normalization.
 function applyChildren(
@@ -620,6 +626,21 @@ interface NestedPropCollector {
   current: AnyBuilder
   propNodes: Array<View.Input<any, any>> | undefined
   hasRenderCallback: boolean
+  hasComponent: boolean
+}
+
+const makeCollector = (current: AnyBuilder): NestedPropCollector => ({
+  current,
+  propNodes: undefined,
+  hasRenderCallback: false,
+  hasComponent: false
+})
+
+function applyCollected(collector: NestedPropCollector): AnyBuilder {
+  let current = collector.current
+  if (collector.hasRenderCallback) current = withRenderHandler(current)
+  if (collector.hasComponent) current = applyHasComponent(current)
+  return collector.propNodes === undefined ? current : View.withContent(current, collector.propNodes)
 }
 
 function collectNestedPropMarkers(
@@ -645,6 +666,10 @@ function collectNestedPropMarkers(
       wrapEventHandler(value.handler),
       value.options
     )
+    return
+  }
+  if (isComponentMarker(value)) {
+    collector.hasComponent = true
     return
   }
   if (depth >= MAX_NESTED_PROP_DEPTH || !isNestedPropsContainer(value)) return
@@ -690,29 +715,18 @@ function applyReactProp(builder: AnyBuilder, name: string, value: unknown): AnyB
     if (spec.kind === "view") {
       return View.withContent(builder, [makePropNode(name, spec.view)])
     }
-    return baseProto.on.call(
-      baseProto.prop.call(builder, name, value),
-      "$renderDispatch",
-      renderDispatchIdentity
-    )
+    return withRenderHandler(baseProto.prop.call(builder, name, value))
+  }
+  if (isComponentMarker(value)) {
+    return applyHasComponent(baseProto.prop.call(builder, name, value))
   }
   if (!isNestedPropsContainer(value)) {
     return baseProto.prop.call(builder, name, value)
   }
-  const collector: NestedPropCollector = {
-    current: builder,
-    propNodes: undefined,
-    hasRenderCallback: false
-  }
+  const collector = makeCollector(builder)
   collectNestedPropMarkers(collector, value, name, 0)
-  let current = baseProto.prop.call(collector.current, name, value)
-  if (collector.hasRenderCallback) {
-    current = baseProto.on.call(current, "$renderDispatch", renderDispatchIdentity)
-  }
-  if (collector.propNodes !== undefined) {
-    current = View.withContent(current, collector.propNodes)
-  }
-  return current
+  collector.current = baseProto.prop.call(collector.current, name, value)
+  return applyCollected(collector)
 }
 
 /**
@@ -723,11 +737,7 @@ function applyReactProps(
   builder: AnyBuilder,
   rawProps: Readonly<Record<string, unknown>>
 ): AnyBuilder {
-  const collector: NestedPropCollector = {
-    current: builder,
-    propNodes: undefined,
-    hasRenderCallback: false
-  }
+  const collector = makeCollector(builder)
   let nextProps: Record<string, unknown> | undefined
 
   const flushProps = () => {
@@ -776,24 +786,18 @@ function applyReactProps(
           continue
         }
         collector.hasRenderCallback = true
+      } else if (isComponentMarker(value)) {
+        collector.hasComponent = true
       } else if (isNestedPropsContainer(value)) {
         collectNestedPropMarkers(collector, value, name, 0)
       }
     }
-    nextProps ??= collector.current.elementProps === emptyElementProps
-      ? {}
-      : { ...collector.current.elementProps }
+    nextProps ??= { ...collector.current.elementProps }
     Record.assignProperty(nextProps, name, value)
   }
 
   flushProps()
-  if (collector.hasRenderCallback) {
-    collector.current = baseProto.on.call(collector.current, "$renderDispatch", renderDispatchIdentity)
-  }
-  if (collector.propNodes !== undefined) {
-    collector.current = View.withContent(collector.current, collector.propNodes)
-  }
-  return collector.current
+  return applyCollected(collector)
 }
 
 Object.defineProperties(ReactElementBuilder.prototype, {

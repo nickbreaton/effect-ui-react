@@ -1,12 +1,10 @@
 import * as Component from "effect/ui/Component"
+import type * as Renderer from "effect/ui/Renderer"
 import type * as View from "effect/ui/View"
 import * as Equivalence from "effect/Equivalence"
 import * as Predicate from "effect/Predicate"
 import {
-  createContext,
-  createElement,
   isValidElement,
-  useContext,
   useState,
   useSyncExternalStore,
   type ComponentType,
@@ -61,6 +59,34 @@ export function isNestedPropsContainer(value: unknown): value is object {
   if (!Predicate.isObject(value) || "$$typeof" in value || isValidElement(value)) return false
   const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
+}
+
+const RENDER_EVENT = "$renderDispatch"
+
+/** Whether an element with these handlers renders dynamic content (`h.render(fn)`). */
+export const hasRenderHandler = (handlers: Readonly<Record<string, unknown>>): boolean => RENDER_EVENT in handlers
+
+/**
+ * Lets content rendered inside React callbacks send messages through the
+ * element that declared the callback. The renderer only accepts handlers it
+ * gave the host, and it never sees the ones inside a callback's content, so
+ * the element carries this one, whose payload produces the message.
+ */
+export const withRenderHandler = (
+  builder: View.ElementBuilder<any, any, any, any>
+): View.ElementBuilder<any, any, any, any> => builder.on(RENDER_EVENT, runRendered)
+
+const runRendered = (produce: () => unknown): unknown => produce()
+
+/** Sends the message `produce` returns through an element's render handler, reported as `event`. */
+export function dispatchRendered(
+  events: Renderer.Events | undefined,
+  event: string,
+  produce: () => unknown,
+  onMessage?: (() => void) | undefined
+): boolean {
+  const handler = events?.handlers[RENDER_EVENT]
+  return handler === undefined ? false : events!.dispatch(event, handler, produce, onMessage)
 }
 
 /**
@@ -175,7 +201,6 @@ export interface SubtreeHandle {
  */
 export interface Source<A> {
   readonly current: () => A
-  readonly version: () => number
   readonly subscribe: (listener: () => void) => () => void
 }
 
@@ -230,34 +255,32 @@ export function makeListeners(hooks?: {
 
 export function makeSource<A>(initial: A): WritableSource<A> {
   let value = initial
-  let version = 0
   const listeners = makeListeners()
   return {
     current: () => value,
-    version: () => version,
     subscribe: listeners.subscribe,
     stage: (next) => {
       if (Object.is(value, next)) return false
       value = next
-      version++
       return true
     },
     notify: listeners.notify,
     set: (next) => {
       value = next
-      version++
       listeners.notify()
     }
   }
 }
 
-export interface HostBridgeContext {
+/**
+ * Mounts Effect content for React wrappers. Each wrapper keeps the bridge of
+ * the view that declared it, so what it shows belongs to that view's
+ * component wherever React renders it.
+ */
+export interface HostBridge {
   readonly mount: (target: BridgeTarget, initialProps: unknown) => SubtreeHandle
   readonly renderServer: (target: BridgeTarget, initialProps: unknown) => ReactNode
 }
-
-export const ReactHostContext = createContext<HostBridgeContext | undefined>(undefined)
-ReactHostContext.displayName = "EffectUI.HostContext"
 
 const shallowRecordEqual = Equivalence.Record(Equivalence.make<unknown>(Object.is))
 
@@ -266,15 +289,14 @@ function shallowEqual(a: unknown, b: unknown): boolean {
 }
 
 interface BridgeInstanceBox extends BoundaryStore {
-  readonly update: (bridge: HostBridgeContext, props: unknown) => void
+  readonly update: (props: unknown) => void
   readonly getServerSnapshot: () => ReactNode
 }
 
 function createBridgeInstanceBox(
-  bridge: HostBridgeContext,
-  initialProps: unknown,
-  mount: (bridge: HostBridgeContext, props: unknown) => SubtreeHandle,
-  renderServer: (bridge: HostBridgeContext, props: unknown) => ReactNode
+  bridge: HostBridge,
+  target: BridgeTarget,
+  initialProps: unknown
 ): BridgeInstanceBox {
   let mounted: { readonly handle: SubtreeHandle; readonly unsubscribe: () => void } | undefined
   let latestProps = initialProps
@@ -283,7 +305,7 @@ function createBridgeInstanceBox(
   const listeners = makeListeners({
     onFirst: () => {
       if (mounted !== undefined) return
-      const handle = mount(bridge, latestProps)
+      const handle = bridge.mount(target, latestProps)
       const unsubscribe = handle.boundary.subscribe(() => {
         if (!updatingProps) listeners.notify()
       })
@@ -299,8 +321,7 @@ function createBridgeInstanceBox(
   })
 
   return {
-    update: (nextBridge, props) => {
-      bridge = nextBridge
+    update: (props) => {
       if (shallowEqual(latestProps, props)) return
       latestProps = props
       // React is already rendering these props; don't notify it recursively.
@@ -315,48 +336,32 @@ function createBridgeInstanceBox(
     getSnapshot: () => mounted?.handle.boundary.getSnapshot() ?? null,
     getServerSnapshot: () => {
       if (serverSnapshot === undefined || !shallowEqual(serverSnapshot.props, latestProps)) {
-        serverSnapshot = { props: latestProps, value: renderServer(bridge, latestProps) }
+        serverSnapshot = { props: latestProps, value: bridge.renderServer(target, latestProps) }
       }
       return serverSnapshot.value
     }
   }
 }
 
-function useHostBridge(
-  target: BridgeTarget,
-  props: unknown,
-  missingHostMessage: string
-): ReactNode {
-  const bridge = useContext(ReactHostContext)
-  if (bridge === undefined) {
-    throw new Error(missingHostMessage)
-  }
-  const [box] = useState(() =>
-    createBridgeInstanceBox(
-      bridge,
-      props,
-      (currentBridge, nextProps) => currentBridge.mount(target, nextProps),
-      (currentBridge, nextProps) => currentBridge.renderServer(target, nextProps)
-    )
-  )
-  box.update(bridge, props)
+function useHostBridge(bridge: HostBridge, target: BridgeTarget, props: unknown): ReactNode {
+  const [box] = useState(() => createBridgeInstanceBox(bridge, target, props))
+  box.update(props)
   return useSyncExternalStore(box.subscribe, box.getSnapshot, box.getServerSnapshot)
 }
 
 /**
- * Creates a React `ComponentType` that mounts an Effect UI component inside
- * the enclosing `ReactHost` context via `useSyncExternalStore` (zero `useEffect`
- * or `useLayoutEffect`), forwarding React props straight through and rendering
- * synchronously on SSR via `getServerSnapshot`.
+ * Creates a React `ComponentType` that mounts an Effect UI component through
+ * `bridge` via `useSyncExternalStore` (zero `useEffect` or `useLayoutEffect`),
+ * forwarding React props straight through and rendering synchronously on SSR
+ * via `getServerSnapshot`.
  */
 export function createBridgedEffectComponent(
-  component: EffectComponentAny
+  component: EffectComponentAny,
+  bridge: HostBridge
 ): ComponentType<any> {
   const name = component.definition.name
   const target: BridgeTarget = { kind: "component", component }
-  const missingHostMessage = `effect-ui-react: <${name} /> must be rendered inside a ReactHost / ReactDomHost tree.`
-  const Bridged = (reactProps: Record<string, unknown>) =>
-    useHostBridge(target, reactProps, missingHostMessage)
+  const Bridged = (reactProps: Record<string, unknown>) => useHostBridge(bridge, target, reactProps)
   Object.defineProperty(Bridged, "name", { value: `EffectUI(${name})` })
   Bridged.displayName = `EffectUI(${name})`
   return Bridged
@@ -383,15 +388,12 @@ export type ComponentBridgeCache = Map<string, ComponentBridgeCacheEntry>
  * The `Wrapper` identity stays constant while `entry.source` updates in place.
  */
 export function createRenderBridgeEntry(
-  initialFn: (h: any, props: any) => View.Input<any, any>
+  initialFn: (h: any, props: any) => View.Input<any, any>,
+  bridge: HostBridge
 ): RenderBridgeCacheEntry {
   const source = makeSource(initialFn)
   const target: BridgeTarget = { kind: "render", source }
-  const missingHostMessage =
-    "effect-ui-react: h.component(...) must be rendered inside a ReactHost / ReactDomHost tree."
-
-  const RenderBridged = (reactProps: Record<string, unknown>) =>
-    useHostBridge(target, reactProps, missingHostMessage)
+  const RenderBridged = (reactProps: Record<string, unknown>) => useHostBridge(bridge, target, reactProps)
 
   RenderBridged.displayName = "EffectUI.Component"
   return {
@@ -402,6 +404,7 @@ export function createRenderBridgeEntry(
 }
 
 export interface DynamicNodeBridgeProps {
+  readonly bridge: HostBridge
   readonly node: View.Node<any, any>
   readonly dispatch: (msg: unknown) => void
 }
@@ -417,10 +420,6 @@ export function DynamicNodeBridge(props: DynamicNodeBridgeProps): ReactNode {
   if (prev.node !== props.node || prev.dispatch !== props.dispatch) {
     source.set({ node: props.node, dispatch: props.dispatch })
   }
-  return useHostBridge(
-    { kind: "node", source },
-    undefined,
-    "effect-ui-react: dynamic render callbacks with Effect UI child components or onMount require an owning ReactHost / ReactDomHost."
-  )
+  return useHostBridge(props.bridge, { kind: "node", source }, undefined)
 }
 DynamicNodeBridge.displayName = "EffectUI.Render"

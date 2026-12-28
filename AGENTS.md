@@ -1,5 +1,6 @@
 - Commits: Conventional Commits without scope (`type: description`).
 - Effect: before writing Effect code, read `packages/effect-ui-react/node_modules/effect/AGENTS.md` (and `node_modules/effect/src` when needed).
+- Effect internals: build only on Effect's public API. Internal means anything its published `.d.ts` files don't declare or document, and any `~` key whose docs don't tell extenders to use it (`~With` does). Don't reach internals with casts or by copying runtime shapes; read `effect/src` to understand behavior, not to depend on it. Confirm with the user before adding an exception.
 - Tests: colocate unit tests (`Foo.ts` → `Foo.test.ts`); add cases there instead of creating standalone test files.
 - E2E tests: assert only user-visible behavior (roles, labels, text), never Effect UI internals.
 - Naming: name library helpers for the tree they live in — `EffectUI.<Role>` / `EffectUI(<Name>)` for React components/contexts, `React.<Role>` for Effect UI components; boundaries keep the Effect component's name.

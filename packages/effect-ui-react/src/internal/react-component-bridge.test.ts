@@ -2,6 +2,7 @@
 import { Command, Component, Renderer, Subscription, UiSchema } from "effect/ui"
 import { Context, Effect, Exit, Layer, Schema, Scope, Stream } from "effect"
 import {
+  Fragment,
   StrictMode,
   act,
   createContext,
@@ -16,8 +17,7 @@ import {
   ComponentSymbol,
   containsComponentMarker,
   createBridgedEffectComponent,
-  createRenderBridgeEntry,
-  ReactHostContext
+  createRenderBridgeEntry
 } from "./react-component-bridge"
 import { makeInternalHost } from "./host"
 import { React, ReactHost } from "../index"
@@ -327,7 +327,7 @@ test("React component taking a Component prop mounts Effect UI components via h.
   }
 })
 
-test("h.component((h, props) => ...) and internal component bridges maintain stable identity and clean up under StrictMode", async () => {
+test("h.component((h, props) => ...) and nested h.component(...) maintain stable identity and clean up under StrictMode", async () => {
   const seenComponents: Array<ComponentType<any>> = []
   let activeSubscriptions = 0
 
@@ -388,8 +388,7 @@ test("h.component((h, props) => ...) and internal component bridges maintain sta
       )
   })
 
-  // Also test module-style internal component bridges inside a nested config array.
-  const InnerPageReact = createBridgedEffectComponent(InnerPage)
+  // Also test a marker inside a nested config array.
   function RouteTable({
     routes
   }: {
@@ -443,7 +442,7 @@ test("h.component((h, props) => ...) and internal component bridges maintain sta
         }),
         model.open
           ? h.el(RouteTable).props({
-              routes: [{ label: "table-row", Component: InnerPageReact }]
+              routes: [{ label: "table-row", Component: h.component(InnerPage) }]
             })
           : null
       )
@@ -488,7 +487,7 @@ test("h.component((h, props) => ...) and internal component bridges maintain sta
   }
 })
 
-test("SSR renderToStaticMarkup renders bridged h.component and internal component bridges children without leaking Scopes", async () => {
+test("SSR renderToStaticMarkup renders bridged h.component children without leaking Scopes", async () => {
   let openScopes = 0
 
   function SsrRouter({
@@ -546,8 +545,6 @@ test("SSR renderToStaticMarkup renders bridged h.component and internal componen
     view: (h) => h.footer(`foot:${h.props.label}`)
   })
 
-  const SsrFooterReact = createBridgedEffectComponent(SsrFooter)
-
   const SsrApp = React.component({
     name: "SsrApp",
     model: Schema.Struct({}),
@@ -560,14 +557,14 @@ test("SSR renderToStaticMarkup renders bridged h.component and internal componen
         h.el(SsrRouter).props({
           route: "/docs",
           Component: h.component(SsrPage),
-          Footer: SsrFooterReact
+          Footer: h.component(SsrFooter)
         }),
         h.el(SsrRouter).props({
           route: "/about",
           Component: h.component((ch, props) =>
             SsrPage(ch, { props: { route: `wrapped:${props.route}` } })
           ),
-          Footer: SsrFooterReact
+          Footer: h.component(SsrFooter)
         })
       )
   })
@@ -608,14 +605,14 @@ test.each(["component", "render"] as const)("direct root %s bridges update props
     update: ($, amount) => $.model + amount,
     view: (h, count) => h.button.props({ onClick: h.event(1) }).children(`${h.props.label}:${count}`)
   })
-  const Wrapper = kind === "component"
-    ? createBridgedEffectComponent(Counter)
-    : createRenderBridgeEntry((h, props) => Counter(h, { props })).Wrapper
   const host = makeInternalHost()
+  const Wrapper = kind === "component"
+    ? createBridgedEffectComponent(Counter, host.bridge)
+    : createRenderBridgeEntry((h, props) => Counter(h, { props }), host.bridge).Wrapper
   const scope = Effect.runSync(Scope.make())
   const element = document.createElement("div")
   const root = createRoot(element)
-  const tree = (label: string) => createElement(ReactHostContext.Provider, { value: host.bridge }, createElement(Wrapper, { label }))
+  const tree = (label: string) => createElement(Wrapper, { label })
   try {
     await Effect.runPromise(Layer.buildWithScope(host.layer, scope))
     expect(renderToStaticMarkup(tree("server"))).toBe("<button>server:0</button>")
@@ -671,11 +668,11 @@ test("standalone React bridges inherit app services and references and close wit
     await Effect.runPromise(Layer.buildWithScope(host.layer.pipe(Layer.provide(layer)), scope).pipe(
       Effect.provideService(Reference, "app reference")
     ))
-    const BridgedChild = createBridgedEffectComponent(Child)
+    const BridgedChild = createBridgedEffectComponent(Child, host.bridge)
     await act(async () => {
       root.render(createElement(
-        ReactHostContext.Provider,
-        { value: host.bridge },
+        Fragment,
+        null,
         createElement(BridgedChild),
         createElement(BridgedChild)
       ))

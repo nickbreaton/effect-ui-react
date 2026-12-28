@@ -156,6 +156,10 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   const inputRef = Renderer.ref<HTMLInputElement>("Draft")
   const divRef = Renderer.ref<HTMLDivElement>("Box")
   const numRef = Renderer.ref<number>("Num")
+  const untyped: any = divRef
+  const UnknownProps: ComponentType<unknown> = () => null
+  const AnyProps: ComponentType<any> = () => null
+  const AnyElement = (_: { readonly ref?: Ref<HTMLElement> | undefined }) => null
 
   h.div
     .props({
@@ -291,7 +295,13 @@ export function checkBaseReactTypes(h: React.H<Message>) {
 
   h.el(Required).props({ title: "Save", onSave: h.event({ _tag: "Pressed" }) })
   h.el(TypedInput).ref(inputRef).props({ value: "hi" })
+  h.el(AnyElement).ref(divRef)
+  h.el(AnyElement).ref(untyped)
+  h.el(AnyProps).ref(divRef)
   h.el(Input).ref((_el) => {}).props({ value: "hi" })
+  h.input.ref((element) => {
+    expectTypeOf(element).toEqualTypeOf<HTMLInputElement | null>()
+  })
   h.el(StringOnlyText).props({ color: 0xffffffff }).children("Hello")
   h.el(StringOnlyText).children(["first", "second"])
   h.el(NumberOnly).children(42)
@@ -394,12 +404,20 @@ export function checkBaseReactTypes(h: React.H<Message>) {
   h.el(Slider).props({ value: 50, formatValue: h.event((v: number) => ({ _tag: "Volume", volume: v })) })
   // @ts-expect-error Ref element type must match the intrinsic element's ref target.
   h.input.ref(divRef)
+  // @ts-expect-error A ref to any element is too general for an input.
+  h.input.ref(Renderer.ref<HTMLElement>("AnyElement"))
   // @ts-expect-error Ref element type must match the component's ref target.
   h.el(TypedInput).ref(divRef)
   // @ts-expect-error Non-element refs are rejected for element-targeted components.
   h.el(Input).ref(numRef)
   // @ts-expect-error Components without a ref prop reject Effect UI refs.
   h.el(Required).ref(divRef)
+  // @ts-expect-error Even one that could hold anything.
+  h.el(Required).ref(Renderer.ref<never>("Never"))
+  // @ts-expect-error Or whose type is unknown to TypeScript.
+  h.el(Required).ref(untyped)
+  // @ts-expect-error A component whose props are unknown declares no ref either.
+  h.el(UnknownProps).ref(untyped)
 
   // h.component for React components taking a Component prop.
   const RoutePage = React.component({
@@ -573,3 +591,28 @@ export function checkPartsEvent(
   // @ts-expect-error Parts of another vocabulary bind events their own way.
   React.event(html, { _tag: "Pressed" })
 }
+
+// `React.vocabulary` alone adds nothing to `h`: `React.component` does.
+Component.withElements(React.vocabulary)({ name: "Bare", model: Schema.Null, message: Schema.Never }).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => {
+    // @ts-expect-error Intrinsic tags need `React.component`.
+    void h.button
+    // @ts-expect-error `h.event` needs `React.component`.
+    void h.event
+    // @ts-expect-error `h.render` needs `React.component`.
+    void h.render
+    // @ts-expect-error `h.component` needs `React.component`.
+    void h.component
+    // @ts-expect-error React components need `React.component`.
+    h.el(Optional)
+    return h.el("button")
+  }
+})
+
+export const refsOfGenericTargets = <E extends HTMLElement>(
+  h: React.H<Message>,
+  Target: ComponentType<{ readonly ref?: Ref<E> }>,
+  ref: Renderer.Ref<E>
+) => h.el(Target).ref(ref)

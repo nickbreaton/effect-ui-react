@@ -5,6 +5,7 @@
 ### Breaking changes
 
 - `React.vocabulary` no longer adds `h.el`, `h.event`, `h.render` and `h.component` by itself, and its type no longer promises them or tags such as `h.div`, which already failed at runtime. Define components with `React.component(options)` instead of `Component.withElements(React.vocabulary)(options)` or `Component.define({ ...options, elements: React.vocabulary })`. The `h` that Effect UI's `Scene` gives `slots` and a headless component's `view` has only Effect UI's own `h.el` too. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+- Reject `.ref(cond ? inputRef : divRef)` at compile time when the two Effect UI refs hold different element types, even if the component's `ref` takes any `HTMLElement`. Call `.ref(...)` in each branch instead. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 
 ### Features
 
@@ -18,6 +19,7 @@
 - Keep components passed with `h.component` or rendered by `h.render` callbacks children of the component whose view declared them, wherever React renders them. Shared state and locally provided services now come from there, matching where their requirements are type-checked, instead of from the nearest Effect component around them in the React tree. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 - Keep content React is still showing, such as a component passed with `h.component` during its exit animation, when headless siblings before it go away in the same update. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 - Ignore events from `h.render(...)` callback content once the element it was passed to is gone, as with that element's own events. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+- Interrupt a mount's body before releasing what it acquired when its element goes. Before, the body's `changes` ended first, so code after a loop over them still ran. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 - Stop `h` from turning `toJSON`, `asymmetricMatch` and keys that aren't valid tag names into elements, so it can be serialized and compared. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 
 ### Performance
@@ -26,7 +28,8 @@
 
 ### Other changes
 
-- Build only on Effect UI's public API. Components that let React mount Effect components now show those under one `React.Placements` child in Effect UI's tools, and `EffectUI.HostContext` is gone from React DevTools. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+- Stop depending on Effect UI's internal implementation. This package now builds only on its public API, so an Effect update is less likely to break it. The supported range is still `effect@~4.2.1`. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
+- Show Effect components that React mounts under a `React.Placements` child in Effect UI's tools, without a `React.Placement` around ones passed with `h.component(Component)`, and remove `EffectUI.HostContext` from React DevTools. ([#27](https://github.com/nickbreaton/effect-ui-react/pull/27))
 
 ## 0.5.1 (2026-12-12)
 
